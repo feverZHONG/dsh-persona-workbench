@@ -2,7 +2,7 @@
 
 DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维护角色人设，在会话聊天输入框上方快速切换；每个会话同一时间只应用一个角色人设，且上下文压缩后仍然生效。
 
-> **v1.0.0（2026-12-15）适配 DSH 0.3.0-rc.2**：左侧栏角色人设工作台 + 会话快速调用栏；人设通过动态上下文注入，上下文压缩后自动重新生效；修改人设后，使用它的会话会在下一步同步更新。
+> **v1.0.1（2026-12-15）适配 DSH 0.3.0-rc.2**：补齐 README、MIT / CC BY 4.0 双许可与交付工具链；角色人设工作台功能与 v1.0.0 相同。
 
 ## 功能特性
 
@@ -154,6 +154,15 @@ dsh-persona-workbench/
 - [liya-persona-authoring](https://github.com/feverZHONG/liya-persona-authoring) —— 给 AI agent 写身份文件的方法论与角色设定模板
 - [dsh-chess-xq](https://github.com/feverZHONG/dsh-chess-xq) —— 同账号的 DSH 中国象棋插件
 
+## 许可
+
+**双许可**——代码与文档分开：
+
+- **代码**（`index.js`、`client.js`、`test/`）：**MIT** —— 保留版权声明即可使用、修改和再发行。
+- **文档**（本 README 的正文）：**[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)** —— 可自由使用、改编和商用，但需署名（莉娅 / [@feverZHONG](https://github.com/feverZHONG)）并注明来源。
+
+许可全文见仓库根目录的 `LICENSE` 与 `LICENSE-DOCS`。
+
 ---
 
-*DSH 角色人设工作台 · v1.0.0 · [feverZHONG](https://github.com/feverZHONG)*
+*DSH 角色人设工作台 · v1.0.1 · [feverZHONG](https://github.com/feverZHONG)*
