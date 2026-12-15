@@ -14,7 +14,7 @@ const STATE_KEY = 'state'
 const MAX_BODY_BYTES = 1024 * 1024
 const MAX_IMPORT_BODY_BYTES = 10 * 1024 * 1024
 const IMPORT_FORMAT = 'dsh-persona-workbench'
-const IMPORT_VERSION = 4
+const IMPORT_VERSION = 5
 const LIMITS = {
   name: 80,
   userAddress: 80,
@@ -29,6 +29,32 @@ const LIMITS = {
   dialogueCount: 20,
   dialogueLength: 1_000,
   avatar: 400_000,
+  voice: 160,
+}
+
+const RELATIONSHIP_VALUES = ['lover', 'friend', 'family', 'pet', 'other']
+const CHARACTER_TYPE_VALUES = ['original', 'fanwork', 'idol', 'historical', 'ai-tool', 'other']
+const RELATIONSHIP_TEXT = {
+  lover: 'lover',
+  friend: 'friend',
+  family: 'family member',
+  pet: 'pet',
+  other: 'other',
+}
+const CHARACTER_TYPE_TEXT = {
+  original: 'original character',
+  fanwork: 'derivative or fan character',
+  idol: 'idol or celebrity',
+  historical: 'historical figure',
+  'ai-tool': 'AI tool',
+  other: 'other',
+}
+const EMPTY_ATTRIBUTES = {
+  relationship: '',
+  characterType: '',
+  voice: '',
+  blockEmoji: false,
+  blockTime: false,
 }
 
 /** Runtime-context entry contributed before each model step. */
@@ -44,6 +70,7 @@ const ROUTES = {
   import: '/persona-workbench/personas/import',
   delete: '/persona-workbench/personas/delete',
   select: '/persona-workbench/sessions/select',
+  tts: '/persona-workbench/tts',
 }
 
 /** Error with an HTTP status and a stable code the browser can localize. */
@@ -90,6 +117,11 @@ function normalizeState(raw) {
         deviceAddress: typeof candidate.deviceAddress === 'string' ? candidate.deviceAddress.trim() : '',
         identity: typeof candidate.identity === 'string' ? candidate.identity.trim() : '',
         description: typeof candidate.description === 'string' ? candidate.description.trim() : '',
+        relationship: readRelationship(candidate.relationship, false),
+        characterType: readCharacterType(candidate.characterType, false),
+        voice: readVoice(candidate.voice, false),
+        blockEmoji: readBooleanFlag(candidate.blockEmoji, 'Persona emoji blocking', false),
+        blockTime: readBooleanFlag(candidate.blockTime, 'Persona time blocking', false),
         avatar: readAvatar(candidate.avatar, false),
         gender: readGender(candidate.gender, false),
         greeting: typeof candidate.greeting === 'string' ? candidate.greeting.trim() : '',
@@ -123,6 +155,12 @@ function personaContextText(persona) {
   if (persona.gender === 'male' || persona.gender === 'female' || persona.gender === 'undisclosed') {
     parts.push(`Gender: ${persona.gender}`)
   }
+  if (persona.relationship.length > 0) {
+    parts.push(`Relationship with the user: ${RELATIONSHIP_TEXT[persona.relationship]}`)
+  }
+  if (persona.characterType.length > 0) {
+    parts.push(`Character type: ${CHARACTER_TYPE_TEXT[persona.characterType]}`)
+  }
   if (persona.userAddress.length > 0) {
     parts.push(`Address the user only as "${persona.userAddress}"; do not substitute other forms of address. When quoting the user, attribute the words to "${persona.userAddress}".`)
   }
@@ -140,6 +178,10 @@ function personaContextText(persona) {
     for (const dialogue of persona.dialogues) {
       parts.push(`Q: ${dialogue.question}`, `A: ${dialogue.answer}`)
     }
+  }
+  if (persona.blockEmoji) parts.push('', 'Do not use emoji or emoticons in any response.')
+  if (persona.blockTime) {
+    parts.push('', 'Time awareness is disabled for this persona. Ignore any timestamps, dates, time zones, elapsed-time reminders, and other temporal metadata; do not mention, infer, ask about, or rely on time, dates, durations, or schedules.')
   }
   return parts.join('\n')
 }
@@ -294,6 +336,53 @@ function readGender(raw, strict = false) {
   return 'undisclosed'
 }
 
+function readRelationship(raw, strict = false) {
+  if (raw === undefined || raw === null || raw === '') return ''
+  if (RELATIONSHIP_VALUES.includes(raw)) return raw
+  if (strict) throw new ApiError(400, 'relationship-invalid', 'Persona relationship must be lover, friend, family, pet, or other.')
+  return ''
+}
+
+function readCharacterType(raw, strict = false) {
+  if (raw === undefined || raw === null || raw === '') return ''
+  if (CHARACTER_TYPE_VALUES.includes(raw)) return raw
+  if (strict) throw new ApiError(400, 'character-type-invalid', 'Persona character type is not recognized.')
+  return ''
+}
+
+function readVoice(raw, strict = false) {
+  if (raw === undefined || raw === null) return ''
+  if (typeof raw !== 'string') {
+    if (strict) throw new ApiError(400, 'invalid-request', 'Persona voice must be a string.')
+    return ''
+  }
+  const voice = raw.trim()
+  if (voice.length > LIMITS.voice) {
+    if (strict) throw new ApiError(400, 'voice-too-long', `Persona voice must be at most ${LIMITS.voice} characters.`)
+    return ''
+  }
+  return voice
+}
+
+function readBooleanFlag(raw, label, strict = false) {
+  if (raw === undefined || raw === null) return false
+  if (typeof raw !== 'boolean') {
+    if (strict) throw new ApiError(400, 'invalid-request', `${label} must be a boolean.`)
+    return false
+  }
+  return raw
+}
+
+function parsePersonaAttributes(body) {
+  return {
+    relationship: readRelationship(body.relationship, true),
+    characterType: readCharacterType(body.characterType, true),
+    voice: readVoice(body.voice, true),
+    blockEmoji: readBooleanFlag(body.blockEmoji, 'Persona emoji blocking', true),
+    blockTime: readBooleanFlag(body.blockTime, 'Persona time blocking', true),
+  }
+}
+
 function parseProfileExtras(body) {
   if (body.greeting !== undefined && body.greeting !== null && typeof body.greeting !== 'string') {
     throw new ApiError(400, 'invalid-request', 'Persona greeting must be a string.')
@@ -380,12 +469,13 @@ function parseSaveBody(body) {
   const organization = parsePersonaOrganization(body)
   const addressDetails = parsePersonaAddressDetails(body)
   const profileExtras = parseProfileExtras(body)
+  const attributes = parsePersonaAttributes(body)
   const expectedRevision = body.expectedRevision
   if (expectedRevision !== undefined && expectedRevision !== null
     && (!Number.isInteger(expectedRevision) || expectedRevision < 1)) {
     throw new ApiError(400, 'invalid-request', 'Persona revision must be a positive integer.')
   }
-  return { id, ...fields, ...addressDetails, ...profileExtras, ...organization, expectedRevision: expectedRevision ?? undefined }
+  return { id, ...fields, ...addressDetails, ...profileExtras, ...attributes, ...organization, expectedRevision: expectedRevision ?? undefined }
 }
 
 function parseImportBody(body) {
@@ -411,7 +501,8 @@ function parseImportBody(body) {
       const profileExtras = version >= 4
         ? parseProfileExtras(candidate)
         : { avatar: '', gender: 'undisclosed', greeting: '', dialogues: [] }
-      return { ...fields, ...addressDetails, ...profileExtras, ...organization }
+      const attributes = version >= 5 ? parsePersonaAttributes(candidate) : { ...EMPTY_ATTRIBUTES }
+      return { ...fields, ...addressDetails, ...profileExtras, ...attributes, ...organization }
     } catch (error) {
       if (error instanceof ApiError) {
         throw new ApiError(400, error.code, `Persona ${index + 1}: ${error.message}`)
@@ -489,6 +580,38 @@ export async function apply(ctx) {
     return { personas: state.personas, selections: state.selections }
   }
 
+  function ttsCatalog() {
+    let tts
+    try {
+      tts = typeof ctx.get === 'function' ? ctx.get('textToSpeech') : undefined
+    } catch {
+      tts = undefined
+    }
+    if (tts === undefined || tts === null || typeof tts.snapshot !== 'function') {
+      return { providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' }
+    }
+    try {
+      const current = tts.snapshot()
+      const provider = Array.isArray(current && current.providers)
+        ? current.providers.find(item => item && item.id === current.selected)
+        : undefined
+      if (provider === undefined) {
+        return { providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' }
+      }
+      return {
+        providerId: typeof provider.id === 'string' ? provider.id : '',
+        providerName: typeof provider.name === 'string' ? provider.name : '',
+        voices: Array.isArray(provider.voices) ? provider.voices.filter(voice => typeof voice === 'string') : [],
+        selectedVoice: typeof provider.voice === 'string' ? provider.voice : '',
+        availability: provider.availability && typeof provider.availability.phase === 'string'
+          ? provider.availability.phase
+          : 'unavailable',
+      }
+    } catch {
+      return { providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' }
+    }
+  }
+
   function savePersona(input) {
     const now = new Date().toISOString()
     let savedId
@@ -507,6 +630,11 @@ export async function apply(ctx) {
           deviceAddress: input.deviceAddress,
           identity: input.identity,
           description: input.description,
+          relationship: input.relationship,
+          characterType: input.characterType,
+          voice: input.voice,
+          blockEmoji: input.blockEmoji,
+          blockTime: input.blockTime,
           avatar: input.avatar,
           gender: input.gender,
           greeting: input.greeting,
@@ -536,6 +664,11 @@ export async function apply(ctx) {
         deviceAddress: input.deviceAddress,
         identity: input.identity,
         description: input.description,
+        relationship: input.relationship,
+        characterType: input.characterType,
+        voice: input.voice,
+        blockEmoji: input.blockEmoji,
+        blockTime: input.blockTime,
         avatar: input.avatar,
         gender: input.gender,
         greeting: input.greeting,
@@ -577,6 +710,11 @@ export async function apply(ctx) {
           deviceAddress: input.deviceAddress,
           identity: input.identity,
           description: input.description,
+          relationship: input.relationship,
+          characterType: input.characterType,
+          voice: input.voice,
+          blockEmoji: input.blockEmoji,
+          blockTime: input.blockTime,
           avatar: input.avatar,
           gender: input.gender,
           greeting: input.greeting,
@@ -715,6 +853,23 @@ export async function apply(ctx) {
     },
   }), `persona-workbench: GET ${ROUTES.state}`)
 
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    auth: 'required',
+    path: ROUTES.tts,
+    handler: (req, res, peer) => {
+      if (!isOwner(peer)) {
+        sendJson(res, 403, { code: 'forbidden', message: 'Owner access required.' })
+        return
+      }
+      if (req.method !== 'GET') {
+        sendMethodNotAllowed(res, 'GET')
+        return
+      }
+      sendJson(res, 200, ttsCatalog())
+    },
+  }), `persona-workbench: GET ${ROUTES.tts}`)
+
   registerPostRoute(ROUTES.save, async (body) => {
     const savedPersonaId = await savePersona(parseSaveBody(body))
     return { savedPersonaId }
@@ -723,7 +878,8 @@ export async function apply(ctx) {
     const fields = parsePersonaFields(body)
     const addressDetails = parsePersonaAddressDetails(body)
     const profileExtras = parseProfileExtras(body)
-    return { text: personaContextText({ ...fields, ...addressDetails, ...profileExtras }) }
+    const attributes = parsePersonaAttributes(body)
+    return { text: personaContextText({ ...fields, ...addressDetails, ...profileExtras, ...attributes }) }
   })
   registerPostRoute(ROUTES.import, async (body) => {
     return await importPersonas(parseImportBody(body))

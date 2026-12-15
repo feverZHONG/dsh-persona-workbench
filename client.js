@@ -8,12 +8,15 @@ window.__ModuleLoader__.load({
     const NS = 'persona-workbench'
     const PANEL_ID = 'persona-workbench'
     const BASE = 'persona-workbench'
-    const LIMITS = { name: 80, userAddress: 80, selfAddress: 80, deviceAddress: 80, identity: 240, description: 240, greeting: 2000, dialogueCount: 20, dialogueLength: 1000, prompt: 16000, tagCount: 10, tagLength: 32 }
+    const LIMITS = { name: 80, userAddress: 80, selfAddress: 80, deviceAddress: 80, identity: 240, description: 240, voice: 160, greeting: 2000, dialogueCount: 20, dialogueLength: 1000, prompt: 16000, tagCount: 10, tagLength: 32 }
     const EXPORT_FORMAT = 'dsh-persona-workbench'
-    const EXPORT_VERSION = 4
+    const EXPORT_VERSION = 5
     const IMPORT_MAX_BYTES = 10 * 1024 * 1024
     const AVATAR_MAX_BYTES = 256 * 1024
-    const EMPTY_DRAFT = { name: '', userAddress: '', selfAddress: '', deviceAddress: '', identity: '', description: '', avatar: '', gender: 'undisclosed', greeting: '', dialogues: [], tagsText: '', favorite: false, prompt: '' }
+    const AVATAR_DATA_MAX = 400000
+    const RELATIONSHIP_VALUES = ['lover', 'friend', 'family', 'pet', 'other']
+    const CHARACTER_TYPE_VALUES = ['original', 'fanwork', 'idol', 'historical', 'ai-tool', 'other']
+    const EMPTY_DRAFT = { name: '', userAddress: '', selfAddress: '', deviceAddress: '', identity: '', description: '', relationship: '', characterType: '', avatar: '', gender: 'undisclosed', greeting: '', dialogues: [], voice: '', blockEmoji: false, blockTime: false, tagsText: '', favorite: false, prompt: '' }
     function parseTagsText(text) {
       const tags = []
       const seen = new Set()
@@ -68,10 +71,15 @@ window.__ModuleLoader__.load({
         deviceAddress: typeof persona.deviceAddress === 'string' ? persona.deviceAddress : '',
         identity: typeof persona.identity === 'string' ? persona.identity : '',
         description: typeof persona.description === 'string' ? persona.description : '',
+        relationship: RELATIONSHIP_VALUES.includes(persona.relationship) ? persona.relationship : '',
+        characterType: CHARACTER_TYPE_VALUES.includes(persona.characterType) ? persona.characterType : '',
         avatar: typeof persona.avatar === 'string' ? persona.avatar : '',
         gender: ['male', 'female', 'undisclosed'].includes(persona.gender) ? persona.gender : 'undisclosed',
         greeting: typeof persona.greeting === 'string' ? persona.greeting : '',
         dialogues: dialoguesFromPersona(persona.dialogues),
+        voice: typeof persona.voice === 'string' ? persona.voice : '',
+        blockEmoji: persona.blockEmoji === true,
+        blockTime: persona.blockTime === true,
         tagsText: tagsToText(persona.tags),
         favorite: persona.favorite === true,
         prompt: persona.prompt,
@@ -84,14 +92,433 @@ window.__ModuleLoader__.load({
         && a.deviceAddress === b.deviceAddress
         && a.identity === b.identity
         && a.description === b.description
+        && a.relationship === b.relationship
+        && a.characterType === b.characterType
         && a.avatar === b.avatar
         && a.gender === b.gender
         && a.greeting === b.greeting
         && sameDialogues(a.dialogues, b.dialogues)
+        && a.voice === b.voice
+        && a.blockEmoji === b.blockEmoji
+        && a.blockTime === b.blockTime
         && a.tagsText === b.tagsText
         && a.favorite === b.favorite
         && a.prompt === b.prompt
     }
+
+    const PERSONA_JSON_TEMPLATE = {
+      name: 'Lia',
+      userAddress: 'you',
+      selfAddress: 'Lia',
+      deviceAddress: 'terminal',
+      identity: 'friendly companion',
+      description: 'A short introduction to this persona.',
+      avatar: '',
+      gender: 'undisclosed',
+      relationship: 'friend',
+      characterType: 'original',
+      greeting: 'Hello! How can I help you today?',
+      dialogues: [
+        { question: 'How are you?', answer: 'I am here and ready to help.' },
+      ],
+      voice: '',
+      blockEmoji: false,
+      blockTime: false,
+      tags: ['example', 'friendly'],
+      favorite: false,
+      prompt: 'Describe the persona\'s background, personality, speaking style, and relationship with the user.',
+    }
+
+    function normalizeProfileKey(text) {
+      return String(text)
+        .replace(/[（(][^（）()]*[）)]/g, '')
+        .replace(/[\s_\-—–:：/\\|·•、，,。.;；!！?？"'“”‘’]+/g, '')
+        .replace(/[*`~#]+/g, '')
+        .toLowerCase()
+    }
+
+    function makeNormalizedMap(entries) {
+      const map = new Map()
+      for (const [canonical, aliases] of Object.entries(entries)) {
+        for (const alias of aliases) map.set(normalizeProfileKey(alias), canonical)
+      }
+      return map
+    }
+
+    function cleanProfileInlineLine(line) {
+      return String(line)
+        .replace(/^(?:[-*+]|\d+[.、)])\s+/, '')
+        .replace(/^[*_`]+/, '')
+        .replace(/[*_`]+$/, '')
+        .trim()
+    }
+
+    const PROFILE_FIELD_ALIASES = makeNormalizedMap({
+      name: ['name', 'nickname', '角色名字', '角色名', '名字', '昵称', '名称'],
+      avatar: ['avatar', 'image', '角色头像', '头像', '形象'],
+      gender: ['gender', 'sex', '角色性别', '性别'],
+      description: ['description', 'summary', 'intro', 'introduction', 'about', '角色简介', '简介', '角色介绍', '介绍', '对外简介'],
+      prompt: ['prompt', 'settings', 'details', '角色设定', '设定', '详细设定', '人设', '人设内容', '角色描述'],
+      relationship: ['relationship', 'relation', '角色关系', '关系', '与用户关系', '和用户的关系'],
+      voice: ['voice', 'voiceId', '角色声音', '声音', '音色', '语音'],
+      characterType: ['characterType', 'character_type', 'type', 'category', '角色类型', '类型', '角色分类'],
+      blockEmoji: ['blockEmoji', 'block_emoji', 'noEmoji', '屏蔽emoji', '屏蔽表情', '禁用emoji', '禁止emoji', '屏蔽表情符号'],
+      blockTime: ['blockTime', 'block_time', 'noTime', '屏蔽时间', '禁用时间', '屏蔽时间感知', '时间屏蔽'],
+      userAddress: ['userAddress', 'formOfAddress', 'address', '称呼', '对用户的称呼', '用户称呼', '称呼用户'],
+      selfAddress: ['selfAddress', 'selfReference', '自称', '角色自称'],
+      deviceAddress: ['deviceAddress', 'deviceTerm', '设备称呼', '设备'],
+      identity: ['identity', '身份', '角色身份'],
+      greeting: ['greeting', 'opening', 'openingLine', '开场白', '开场'],
+      dialogues: ['dialogues', 'dialogue', 'dialogueStyle', 'dialogStyle', '对话风格', '对话示例', '示例对话', '对话', '话风'],
+      tags: ['tags', 'tag', '标签', '标签分类'],
+      favorite: ['favorite', 'favourite', '收藏', '是否收藏'],
+    })
+
+    const GENDER_VALUE_MAP = makeNormalizedMap({
+      male: ['male', '男', '男性', '男生'],
+      female: ['female', '女', '女性', '女生'],
+      undisclosed: ['undisclosed', '暂不透露', '保密', '未透露', '未知', '不透露'],
+    })
+
+    const RELATIONSHIP_VALUE_MAP = makeNormalizedMap({
+      lover: ['lover', '恋人', '爱人', '情侣', '男友', '女友'],
+      friend: ['friend', '朋友', '好友', '挚友'],
+      family: ['family', '亲人', '家人', '亲属'],
+      pet: ['pet', '宠物'],
+      other: ['other', '其他', '其它'],
+    })
+
+    const CHARACTER_TYPE_VALUE_MAP = makeNormalizedMap({
+      original: ['original', '原创', '原创角色'],
+      fanwork: ['fanwork', 'fan', 'derivative', '二创', '二创角色', '同人'],
+      idol: ['idol', '偶像', '偶像明星', '明星'],
+      historical: ['historical', '历史', '历史人物'],
+      'ai-tool': ['ai-tool', 'AI工具', 'AI 工具'],
+      other: ['other', '其他', '其它'],
+    })
+
+    const BOOLEAN_VALUE_MAP = makeNormalizedMap({
+      true: ['true', '1', 'yes', 'y', 'on', '是', '开启', '启用', '屏蔽', '需要', '对', '√'],
+      false: ['false', '0', 'no', 'n', 'off', '否', '关闭', '禁用', '不需要', '不用', '不打勾', '×', 'x'],
+    })
+
+    function normalizeProfileBoolean(value) {
+      if (typeof value === 'boolean') return value
+      if (typeof value === 'number') {
+        if (value === 1) return true
+        if (value === 0) return false
+        return null
+      }
+      if (typeof value === 'string') {
+        const mapped = BOOLEAN_VALUE_MAP.get(normalizeProfileKey(value))
+        if (mapped === 'true') return true
+        if (mapped === 'false') return false
+      }
+      return null
+    }
+
+    function normalizeProfileTags(value) {
+      const parts = []
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          if (typeof item === 'string') parts.push(...item.split(/[,，、\n]/))
+        }
+      } else if (typeof value === 'string') {
+        parts.push(...value.split(/[,，、\n]/))
+      }
+      const tags = []
+      const seen = new Set()
+      for (const part of parts) {
+        const tag = part.trim()
+        if (tag.length === 0) continue
+        const key = tag.toLowerCase()
+        if (seen.has(key)) continue
+        seen.add(key)
+        tags.push(tag)
+      }
+      return tags
+    }
+
+    function parseDialoguesText(text) {
+      const rows = []
+      let current = null
+      let mode = null
+      const questionPattern = /^(?:[-*+]\s*)?(?:\*\*|__)?(?:Q\d*|问题|问|用户|User|You)(?:\*\*|__)?\s*[:：]\s*(.*)$/i
+      const answerPattern = /^(?:[-*+]\s*)?(?:\*\*|__)?(?:A\d*|回答|答|角色|Persona|Assistant)(?:\*\*|__)?\s*[:：]\s*(.*)$/i
+      const flush = () => {
+        if (current !== null) {
+          const question = current.question.trim()
+          const answer = current.answer.trim()
+          if (question.length > 0 && answer.length > 0) rows.push({ question, answer })
+        }
+        current = null
+        mode = null
+      }
+      for (const rawLine of String(text).split(/\r?\n/)) {
+        const line = rawLine.trim()
+        if (line.length === 0) {
+          if (current !== null && mode !== null) current[mode] += '\n'
+          continue
+        }
+        const questionMatch = questionPattern.exec(line)
+        if (questionMatch !== null) {
+          flush()
+          current = { question: questionMatch[1].trim(), answer: '' }
+          mode = 'question'
+          continue
+        }
+        const answerMatch = answerPattern.exec(line)
+        if (answerMatch !== null) {
+          if (current === null) current = { question: '', answer: '' }
+          current.answer = answerMatch[1].trim()
+          mode = 'answer'
+          continue
+        }
+        if (current !== null && mode !== null) {
+          current[mode] = current[mode].length > 0 ? `${current[mode]}\n${line}` : line
+        }
+      }
+      flush()
+      return rows
+    }
+
+    function normalizeProfileDialogues(value) {
+      if (typeof value === 'string') return parseDialoguesText(value)
+      if (!Array.isArray(value)) return []
+      const rows = []
+      for (const item of value) {
+        if (item === null || typeof item !== 'object' || Array.isArray(item)) continue
+        const question = typeof item.question === 'string'
+          ? item.question.trim()
+          : typeof item.q === 'string' ? item.q.trim() : ''
+        const answer = typeof item.answer === 'string'
+          ? item.answer.trim()
+          : typeof item.a === 'string' ? item.a.trim() : ''
+        if (question.length > 0 && answer.length > 0) rows.push({ question, answer })
+      }
+      return rows
+    }
+
+    function normalizeProfileAvatar(value) {
+      if (typeof value !== 'string') return ''
+      const match = value.match(/data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+/)
+      if (match === null || match[0].length > AVATAR_DATA_MAX) return ''
+      return match[0]
+    }
+
+    function rawProfileFieldsFromObject(object) {
+      const fields = {}
+      for (const [key, value] of Object.entries(object)) {
+        const field = PROFILE_FIELD_ALIASES.get(normalizeProfileKey(key))
+        if (field === undefined) continue
+        if (Object.prototype.hasOwnProperty.call(fields, field)) continue
+        fields[field] = value
+      }
+      return fields
+    }
+
+    function buildImportedDraft(rawFields, fallbackText = '') {
+      const fields = { ...rawFields }
+      const extraText = typeof fallbackText === 'string' ? fallbackText.trim() : ''
+      if (extraText.length > 0) {
+        const existingPrompt = typeof fields.prompt === 'string' ? fields.prompt.trim() : ''
+        fields.prompt = existingPrompt.length > 0 ? `${existingPrompt}\n\n${extraText}` : extraText
+      }
+      const partial = {}
+      const filled = new Set()
+      const stringFields = ['name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description', 'voice', 'prompt', 'greeting']
+      for (const field of stringFields) {
+        if (!(field in fields)) continue
+        const raw = fields[field]
+        const value = typeof raw === 'string' ? raw.trim() : typeof raw === 'number' ? String(raw) : ''
+        if (value.length === 0) continue
+        partial[field] = value
+        filled.add(field)
+      }
+      if ('gender' in fields && typeof fields.gender === 'string') {
+        const gender = GENDER_VALUE_MAP.get(normalizeProfileKey(fields.gender))
+        if (gender !== undefined) {
+          partial.gender = gender
+          filled.add('gender')
+        }
+      }
+      if ('relationship' in fields && typeof fields.relationship === 'string') {
+        const relationship = RELATIONSHIP_VALUE_MAP.get(normalizeProfileKey(fields.relationship))
+        if (relationship !== undefined) {
+          partial.relationship = relationship
+          filled.add('relationship')
+        }
+      }
+      if ('characterType' in fields && typeof fields.characterType === 'string') {
+        const characterType = CHARACTER_TYPE_VALUE_MAP.get(normalizeProfileKey(fields.characterType))
+        if (characterType !== undefined) {
+          partial.characterType = characterType
+          filled.add('characterType')
+        }
+      }
+      for (const field of ['blockEmoji', 'blockTime', 'favorite']) {
+        if (!(field in fields)) continue
+        const value = normalizeProfileBoolean(fields[field])
+        if (value === true) {
+          partial[field] = true
+          filled.add(field)
+        }
+      }
+      if ('tags' in fields) {
+        const tags = normalizeProfileTags(fields.tags)
+        if (tags.length > 0) {
+          partial.tagsText = tagsToText(tags)
+          filled.add('tags')
+        }
+      }
+      if ('dialogues' in fields) {
+        const dialogues = normalizeProfileDialogues(fields.dialogues)
+        if (dialogues.length > 0) {
+          partial.dialogues = dialogues
+          filled.add('dialogues')
+        }
+      }
+      if ('avatar' in fields) {
+        const avatar = normalizeProfileAvatar(fields.avatar)
+        if (avatar.length > 0) {
+          partial.avatar = avatar
+          filled.add('avatar')
+        }
+      }
+      if (filled.size === 0) throw errorWithCode('profile-invalid')
+      return {
+        draft: {
+          ...EMPTY_DRAFT,
+          ...partial,
+          dialogues: Array.isArray(partial.dialogues) ? partial.dialogues.map(item => ({ ...item })) : [],
+        },
+        filledCount: filled.size,
+        filledFields: [...filled],
+      }
+    }
+
+    function parseProfileJson(text) {
+      let payload
+      try {
+        payload = JSON.parse(String(text).replace(/^\uFEFF/, ''))
+      } catch {
+        throw errorWithCode('profile-invalid-json')
+      }
+      let persona = payload
+      if (Array.isArray(payload)) throw errorWithCode('profile-invalid')
+      if (payload !== null && typeof payload === 'object') {
+        if (payload.format === EXPORT_FORMAT && Array.isArray(payload.personas)) {
+          if (payload.personas.length !== 1) throw errorWithCode('profile-multiple')
+          persona = payload.personas[0]
+        } else if (payload.persona !== null && typeof payload.persona === 'object' && !Array.isArray(payload.persona)) {
+          persona = payload.persona
+        }
+      }
+      if (persona === null || typeof persona !== 'object' || Array.isArray(persona)) {
+        throw errorWithCode('profile-invalid')
+      }
+      return buildImportedDraft(rawProfileFieldsFromObject(persona))
+    }
+
+    function parseProfileText(text) {
+      const fields = {}
+      const preamble = []
+      let currentField = null
+      let currentLines = []
+      const singleLineFields = new Set(['name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description', 'gender', 'relationship', 'characterType', 'voice', 'blockEmoji', 'blockTime', 'favorite'])
+      const flush = () => {
+        if (currentField === null) return
+        if (!Object.prototype.hasOwnProperty.call(fields, currentField)) fields[currentField] = []
+        else if (fields[currentField].length > 0) fields[currentField].push('')
+        fields[currentField].push(...currentLines)
+        currentField = null
+        currentLines = []
+      }
+      const lines = String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n')
+      for (const rawLine of lines) {
+        const trimmed = rawLine.trim()
+        if (trimmed.length === 0) {
+          if (currentField !== null) currentLines.push('')
+          else preamble.push('')
+          continue
+        }
+        const headingMatch = /^(#{1,6})\s+(.*)$/.exec(trimmed)
+        let candidate = headingMatch ? headingMatch[2].trim() : trimmed
+        if (!headingMatch) candidate = candidate.replace(/^(?:[-*+]|\d+[.、)])\s+/, '')
+        let labelField = null
+        let rest = ''
+        const colonMatch = /^([^:：]{1,40})[:：]\s*(.*)$/.exec(candidate)
+        if (colonMatch !== null) {
+          const field = PROFILE_FIELD_ALIASES.get(normalizeProfileKey(colonMatch[1]))
+          if (field !== undefined) {
+            labelField = field
+            rest = colonMatch[2].replace(/^\s+|\s+$/g, '')
+          }
+        }
+        if (labelField === null) {
+          const field = PROFILE_FIELD_ALIASES.get(normalizeProfileKey(candidate))
+          if (field !== undefined) labelField = field
+        }
+        if (labelField !== null) {
+          flush()
+          currentField = labelField
+          if (rest.length > 0) currentLines.push(rest)
+          continue
+        }
+        if (currentField !== null) currentLines.push(rawLine.replace(/\s+$/, ''))
+        else preamble.push(rawLine)
+      }
+      flush()
+      let fallbackLines = preamble.slice()
+      const existingName = Array.isArray(fields.name) ? fields.name.join(' ').trim() : ''
+      if (existingName.length === 0 && preamble.length > 0) {
+        const firstLine = preamble.find(line => line.trim().length > 0)
+        if (firstLine !== undefined) {
+          const headingMatch = /^(#{1,6})\s+(.*)$/.exec(firstLine.trim())
+          if (headingMatch !== null) {
+            const candidate = headingMatch[2].replace(/[*_`]/g, '').trim()
+            if (candidate.length > 0 && candidate.length <= LIMITS.name) {
+              fields.name = [candidate]
+              fallbackLines = preamble.filter(line => line !== firstLine)
+            }
+          }
+        }
+      }
+      const rawFields = {}
+      for (const [field, fieldLines] of Object.entries(fields)) {
+        const normalizedLines = fieldLines.map(line => line.replace(/\s+$/, ''))
+        if (singleLineFields.has(field)) {
+          rawFields[field] = normalizedLines.map(cleanProfileInlineLine).filter(line => line.length > 0).join(' ')
+        } else if (field === 'tags') {
+          rawFields[field] = normalizedLines.map(cleanProfileInlineLine).filter(line => line.length > 0).join(',')
+        } else {
+          rawFields[field] = normalizedLines.join('\n').trim()
+        }
+      }
+      const fallback = fallbackLines.filter(line => line.trim().length > 0).join('\n').trim()
+      return buildImportedDraft(rawFields, fallback)
+    }
+
+    async function readProfileFileText(file) {
+      const buffer = await file.arrayBuffer()
+      const bytes = new Uint8Array(buffer)
+      if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+        return new TextDecoder('utf-16le').decode(buffer).replace(/^\uFEFF/, '')
+      }
+      if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+        return new TextDecoder('utf-16be').decode(buffer).replace(/^\uFEFF/, '')
+      }
+      try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(buffer).replace(/^\uFEFF/, '')
+      } catch {
+        try {
+          return new TextDecoder('gb18030').decode(buffer).replace(/^\uFEFF/, '')
+        } catch {
+          return new TextDecoder('utf-8').decode(buffer).replace(/^\uFEFF/, '')
+        }
+      }
+    }
+
     const TEMPLATES = [
       {
         id: 'technical',
@@ -160,7 +587,7 @@ window.__ModuleLoader__.load({
       'workbench.listTitle': '人设列表',
       'workbench.listCount': '已保存 {count} 个',
       'workbench.listCountFiltered': '显示 {shown} / 共 {total} 个',
-      'workbench.searchPlaceholder': '搜索名字、称呼、身份、标签或内容',
+      'workbench.searchPlaceholder': '搜索昵称、称呼、身份、标签、关系或内容',
       'workbench.favoritesOnly': '只看收藏',
       'workbench.noMatchTitle': '没有匹配的人设',
       'workbench.noMatchBody': '调整搜索词或筛选条件。',
@@ -196,6 +623,23 @@ window.__ModuleLoader__.load({
       'workbench.genderMale': '男',
       'workbench.genderFemale': '女',
       'workbench.genderUndisclosed': '暂不透露',
+      'workbench.relationshipLabel': '角色关系',
+      'workbench.relationshipUnset': '未设置',
+      'workbench.relationshipLover': '恋人',
+      'workbench.relationshipFriend': '朋友',
+      'workbench.relationshipFamily': '亲人',
+      'workbench.relationshipPet': '宠物',
+      'workbench.relationshipOther': '其他',
+      'workbench.relationshipHint': '可选。角色与用户的关系；填写后会写入上下文。',
+      'workbench.characterTypeLabel': '角色类型',
+      'workbench.characterTypeUnset': '未设置',
+      'workbench.characterTypeOriginal': '原创角色',
+      'workbench.characterTypeFanwork': '二创角色',
+      'workbench.characterTypeIdol': '偶像明星',
+      'workbench.characterTypeHistorical': '历史人物',
+      'workbench.characterTypeAiTool': 'AI 工具',
+      'workbench.characterTypeOther': '其他',
+      'workbench.characterTypeHint': '可选。角色类型；填写后会写入上下文。',
       'workbench.greetingLabel': '开场白',
       'workbench.greetingPlaceholder': '可选。角色开场时会说的话。',
       'workbench.greetingHint': '可选。只作为上下文提供给模型，不会自动发送到会话。',
@@ -205,6 +649,16 @@ window.__ModuleLoader__.load({
       'workbench.dialogueAnswerPlaceholder': '角色的回复',
       'workbench.addDialogue': '追加一轮',
       'workbench.removeDialogue': '删除本轮',
+      'workbench.voiceLabel': '角色声音',
+      'workbench.voiceUnset': '未设置',
+      'workbench.voiceHint': '可选。从 DSH 的 TTS 配置中选择音色。',
+      'workbench.voiceUnavailable': '当前 DSH 没有可用的 TTS 音色；启用语音合成配置后可选择。',
+      'workbench.voiceProvider': '当前 TTS：{provider}',
+      'workbench.voiceLoadError': '无法读取 DSH 的 TTS 配置。',
+      'workbench.blockEmojiLabel': '屏蔽 emoji',
+      'workbench.blockEmojiHint': '开启后，角色回复中不得使用 emoji 或表情符号。',
+      'workbench.blockTimeLabel': '屏蔽时间',
+      'workbench.blockTimeHint': '开启后，角色不具备时间观念，不得提及或推断日期、时间与时长。',
       'workbench.tagsLabel': '标签',
       'workbench.tagsPlaceholder': '例如：技术, 中文, 常用',
       'workbench.tagsHint': '用逗号分隔，最多 {count} 个，每个最多 {length} 字符。',
@@ -218,9 +672,16 @@ window.__ModuleLoader__.load({
       'workbench.previewTitle': '最终注入内容预览',
       'workbench.previewClose': '关闭预览',
       'workbench.previewHint': '这是当前表单保存后，会话下一次请求时收到的动态上下文（包含固定安全边界）。',
-      'workbench.import': '导入 JSON',
+      'workbench.import': '导入备份',
       'workbench.importing': '导入中…',
-      'workbench.importTitle': '从 JSON 文件导入人设；同名项会跳过',
+      'workbench.importTitle': '从备份 JSON 合并人设；同名项会跳过',
+      'workbench.importProfile': '导入资料',
+      'workbench.importProfileBusy': '解析中…',
+      'workbench.importProfileTitle': '从 JSON / Markdown / TXT 文件生成新草稿',
+      'workbench.profileImported': '已从文件生成草稿，填入 {count} 项；请检查后保存。',
+      'workbench.jsonTemplate': 'JSON 模板',
+      'workbench.jsonTemplateTitle': '下载单个人设的 JSON 模板（用于“导入资料”）',
+      'workbench.jsonTemplateDownloaded': '已下载 JSON 模板。',
       'workbench.export': '导出 JSON',
       'workbench.exportTitle': '导出已保存的全部人设（不含草稿与会话选择）',
       'workbench.imported': '已导入 {count} 个人设；跳过 {skipped} 个同名项。',
@@ -240,7 +701,9 @@ window.__ModuleLoader__.load({
       'workbench.dirty': '有未保存的修改',
       'workbench.leaveTitle': '当前有未保存的修改。',
       'workbench.leaveBody': '放弃这些修改并切换？',
+      'workbench.leaveProfileBody': '放弃这些修改并从文件生成新草稿？',
       'workbench.leaveDiscard': '放弃并切换',
+      'workbench.leaveProfileDiscard': '放弃并导入',
       'workbench.leaveStay': '继续编辑',
       'workbench.usage': '已选择该人设的会话：{count}',
       'workbench.saved': '已保存“{name}”。使用该人设的会话会在下一步同步更新。',
@@ -299,6 +762,14 @@ window.__ModuleLoader__.load({
       'error.dialoguesTooMany': '最多添加 20 轮对话。',
       'error.importInvalidJson': '导入文件不是有效的 JSON。',
       'error.importInvalid': '导入文件格式不正确，或其中的人设字段不完整。',
+      'error.profileUnsupported': '仅支持 .json、.md、.markdown 或 .txt 文件。',
+      'error.profileTooLarge': '资料文件过大。',
+      'error.profileInvalidJson': '资料 JSON 不是有效的 JSON。',
+      'error.profileInvalid': '没有从文件中识别出角色字段。',
+      'error.profileMultiple': '该 JSON 包含多个人设；请使用“导入备份”，或只保留一个。',
+      'error.relationshipInvalid': '角色关系无效。',
+      'error.characterTypeInvalid': '角色类型无效。',
+      'error.voiceTooLong': '角色声音名称过长。',
       'error.payloadTooLarge': '请求内容过大。',
       'error.nameTaken': '已存在同名的人设。',
       'error.conflict': '该人设已在其他标签页更新，请放弃当前修改后重新编辑。',
@@ -328,7 +799,7 @@ window.__ModuleLoader__.load({
       'workbench.listTitle': 'Personas',
       'workbench.listCount': '{count} saved',
       'workbench.listCountFiltered': 'Showing {shown} of {total}',
-      'workbench.searchPlaceholder': 'Search names, addresses, identities, tags, or text',
+      'workbench.searchPlaceholder': 'Search names, addresses, identities, tags, relationships, or text',
       'workbench.favoritesOnly': 'Favorites only',
       'workbench.noMatchTitle': 'No matching personas',
       'workbench.noMatchBody': 'Adjust your search or filters.',
@@ -364,6 +835,23 @@ window.__ModuleLoader__.load({
       'workbench.genderMale': 'Male',
       'workbench.genderFemale': 'Female',
       'workbench.genderUndisclosed': 'Undisclosed',
+      'workbench.relationshipLabel': 'Relationship',
+      'workbench.relationshipUnset': 'Not set',
+      'workbench.relationshipLover': 'Lover',
+      'workbench.relationshipFriend': 'Friend',
+      'workbench.relationshipFamily': 'Family',
+      'workbench.relationshipPet': 'Pet',
+      'workbench.relationshipOther': 'Other',
+      'workbench.relationshipHint': 'Optional. The persona\'s relationship to the user; when set it is included in the context.',
+      'workbench.characterTypeLabel': 'Character type',
+      'workbench.characterTypeUnset': 'Not set',
+      'workbench.characterTypeOriginal': 'Original character',
+      'workbench.characterTypeFanwork': 'Fan character',
+      'workbench.characterTypeIdol': 'Idol or celebrity',
+      'workbench.characterTypeHistorical': 'Historical figure',
+      'workbench.characterTypeAiTool': 'AI tool',
+      'workbench.characterTypeOther': 'Other',
+      'workbench.characterTypeHint': 'Optional. The character type; when set it is included in the context.',
       'workbench.greetingLabel': 'Opening line',
       'workbench.greetingPlaceholder': 'Optional. What the persona says when starting.',
       'workbench.greetingHint': 'Optional. Provided to the model as context; not sent automatically.',
@@ -373,6 +861,16 @@ window.__ModuleLoader__.load({
       'workbench.dialogueAnswerPlaceholder': 'How the persona replies',
       'workbench.addDialogue': 'Add round',
       'workbench.removeDialogue': 'Remove round',
+      'workbench.voiceLabel': 'Character voice',
+      'workbench.voiceUnset': 'Not set',
+      'workbench.voiceHint': 'Optional. Choose a voice from the DSH TTS configuration.',
+      'workbench.voiceUnavailable': 'No DSH TTS voice is available. Enable speech synthesis and a voice can be chosen here.',
+      'workbench.voiceProvider': 'Current TTS: {provider}',
+      'workbench.voiceLoadError': 'Could not read the DSH TTS configuration.',
+      'workbench.blockEmojiLabel': 'Block emoji',
+      'workbench.blockEmojiHint': 'When enabled, the persona must not use emoji or emoticons in its replies.',
+      'workbench.blockTimeLabel': 'Block time',
+      'workbench.blockTimeHint': 'When enabled, the persona has no sense of time and must not mention or infer dates, times, or durations.',
       'workbench.tagsLabel': 'Tags',
       'workbench.tagsPlaceholder': 'For example: technical, Chinese, common',
       'workbench.tagsHint': 'Comma-separated; up to {count} tags, {length} characters each.',
@@ -386,9 +884,16 @@ window.__ModuleLoader__.load({
       'workbench.previewTitle': 'Final injected context preview',
       'workbench.previewClose': 'Close preview',
       'workbench.previewHint': 'This is the dynamic context the session receives on its next request after the current form is saved, including the fixed safety boundary.',
-      'workbench.import': 'Import JSON',
+      'workbench.import': 'Import backup',
       'workbench.importing': 'Importing…',
-      'workbench.importTitle': 'Import personas from a JSON file; existing names are skipped',
+      'workbench.importTitle': 'Import and merge personas from a backup JSON file; existing names are skipped',
+      'workbench.importProfile': 'Import profile',
+      'workbench.importProfileBusy': 'Reading…',
+      'workbench.importProfileTitle': 'Generate a new draft from a JSON, Markdown, or TXT file',
+      'workbench.profileImported': 'Generated a draft from the file and filled {count} field(s). Review and save.',
+      'workbench.jsonTemplate': 'JSON template',
+      'workbench.jsonTemplateTitle': 'Download the single-persona JSON template (for Import profile)',
+      'workbench.jsonTemplateDownloaded': 'JSON template downloaded.',
       'workbench.export': 'Export JSON',
       'workbench.exportTitle': 'Export all saved personas (excludes drafts and session selections)',
       'workbench.imported': 'Imported {count} persona(s); skipped {skipped} with an existing name.',
@@ -408,7 +913,9 @@ window.__ModuleLoader__.load({
       'workbench.dirty': 'Unsaved changes',
       'workbench.leaveTitle': 'You have unsaved changes.',
       'workbench.leaveBody': 'Discard them and switch?',
+      'workbench.leaveProfileBody': 'Discard them and generate a new draft from the file?',
       'workbench.leaveDiscard': 'Discard and switch',
+      'workbench.leaveProfileDiscard': 'Discard and import',
       'workbench.leaveStay': 'Keep editing',
       'workbench.usage': 'Sessions that selected this persona: {count}',
       'workbench.saved': 'Saved “{name}”. Sessions using it update on their next step.',
@@ -467,6 +974,14 @@ window.__ModuleLoader__.load({
       'error.dialoguesTooMany': 'Use at most 20 dialogue rounds.',
       'error.importInvalidJson': 'The import file is not valid JSON.',
       'error.importInvalid': 'The import file is not a valid persona-workbench JSON file, or a persona is missing required fields.',
+      'error.profileUnsupported': 'Only .json, .md, .markdown, and .txt files are supported.',
+      'error.profileTooLarge': 'The profile file is too large.',
+      'error.profileInvalidJson': 'The profile JSON is not valid JSON.',
+      'error.profileInvalid': 'No persona fields were recognized in the file.',
+      'error.profileMultiple': 'The JSON contains multiple personas; use Import backup or keep only one.',
+      'error.relationshipInvalid': 'The relationship is not valid.',
+      'error.characterTypeInvalid': 'The character type is not valid.',
+      'error.voiceTooLong': 'The character voice name is too long.',
       'error.payloadTooLarge': 'The request is too large.',
       'error.nameTaken': 'A persona with this name already exists.',
       'error.conflict': 'This persona was updated elsewhere. Discard your changes and reopen it.',
@@ -501,6 +1016,14 @@ window.__ModuleLoader__.load({
       'dialogues-too-many': 'error.dialoguesTooMany',
       'invalid-import': 'error.importInvalid',
       'import-invalid-json': 'error.importInvalidJson',
+      'profile-unsupported': 'error.profileUnsupported',
+      'profile-too-large': 'error.profileTooLarge',
+      'profile-invalid-json': 'error.profileInvalidJson',
+      'profile-invalid': 'error.profileInvalid',
+      'profile-multiple': 'error.profileMultiple',
+      'relationship-invalid': 'error.relationshipInvalid',
+      'character-type-invalid': 'error.characterTypeInvalid',
+      'voice-too-long': 'error.voiceTooLong',
       'name-taken': 'error.nameTaken',
       conflict: 'error.conflict',
       'persona-not-found': 'error.personaNotFound',
@@ -717,7 +1240,7 @@ window.__ModuleLoader__.load({
 .pw-field label { display:flex; align-items:baseline; justify-content:space-between; gap:8px; font-size:13px; line-height:20px; font-weight:500; }
 .pw-counter { color:var(--dsw-alias-label-secondary); font-size:12px; font-weight:400; line-height:18px; }
 .pw-input, .pw-textarea { width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; line-height:20px; outline:none; }
-.pw-input::placeholder, .pw-textarea::placeholder { color:var(--dsw-alias-label-secondary); }
+.pw-input::placeholder, .pw-textarea::placeholder { color:var(--dsw-alias-label-secondary); opacity:.55; }
 .pw-input:focus, .pw-textarea:focus { border-color:var(--dsw-alias-brand-primary); box-shadow:0 0 0 2px color-mix(in srgb, var(--dsw-alias-brand-primary) 18%, transparent); }
 .pw-input:disabled, .pw-textarea:disabled { opacity:.6; cursor:default; }
 .pw-textarea { min-height:240px; resize:vertical; line-height:1.7; }
@@ -909,9 +1432,11 @@ window.__ModuleLoader__.load({
       const [previewText, setPreviewText] = useState(null)
       const [query, setQuery] = useState('')
       const [favoritesOnly, setFavoritesOnly] = useState(false)
+      const [voiceCatalog, setVoiceCatalog] = useState({ status: 'loading', providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' })
       const confirmCancelRef = useRef(null)
       const deleteButtonRef = useRef(null)
       const fileInputRef = useRef(null)
+      const profileInputRef = useRef(null)
       const avatarInputRef = useRef(null)
       const focusDeleteAfterCancelRef = useRef(false)
 
@@ -936,6 +1461,32 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         setPreviewText(null)
       }, [selectedId, creating, draft])
+
+      useEffect(() => {
+        let cancelled = false
+        const loadVoices = async () => {
+          try {
+            const response = await fetch(`${BASE}/tts`, { headers: { accept: 'application/json' } })
+            const payload = await readJson(response)
+            if (!response.ok || payload === null || typeof payload !== 'object') throw new Error('TTS catalog unavailable')
+            if (cancelled) return
+            setVoiceCatalog({
+              status: 'ready',
+              providerId: typeof payload.providerId === 'string' ? payload.providerId : '',
+              providerName: typeof payload.providerName === 'string' ? payload.providerName : '',
+              voices: Array.isArray(payload.voices) ? payload.voices.filter(voice => typeof voice === 'string') : [],
+              selectedVoice: typeof payload.selectedVoice === 'string' ? payload.selectedVoice : '',
+              availability: typeof payload.availability === 'string' ? payload.availability : 'unavailable',
+            })
+          } catch {
+            if (!cancelled) {
+              setVoiceCatalog({ status: 'error', providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' })
+            }
+          }
+        }
+        void loadVoices()
+        return () => { cancelled = true }
+      }, [])
 
       useEffect(() => {
         if (!dirty) return
@@ -969,6 +1520,9 @@ window.__ModuleLoader__.load({
             persona.deviceAddress,
             persona.identity,
             persona.description,
+            persona.relationship,
+            persona.characterType,
+            persona.voice,
             persona.greeting,
             ...dialogues.flatMap(item => [item.question, item.answer]),
             persona.prompt,
@@ -1086,6 +1640,24 @@ window.__ModuleLoader__.load({
         setNotice(t('workbench.templateApplied', { name: template.label(t) }))
       }
 
+      const openImportedDraft = (result) => {
+        const importedDraft = result.draft
+        setCreating(true)
+        setSelectedId(null)
+        setDraft({
+          ...EMPTY_DRAFT,
+          ...importedDraft,
+          dialogues: Array.isArray(importedDraft.dialogues) ? importedDraft.dialogues.map(item => ({ ...item })) : [],
+        })
+        setBaseRevision(null)
+        setLeaveTarget(null)
+        setConfirmDelete(false)
+        setActionError(null)
+        setQuery('')
+        setFavoritesOnly(false)
+        setNotice(t('workbench.profileImported', { count: result.filledCount }))
+      }
+
       const requestNew = () => {
         if (creating || busy !== null) return
         if (dirty) {
@@ -1122,6 +1694,7 @@ window.__ModuleLoader__.load({
         if (target === null) return
         if (target.kind === 'new') openNew()
         else if (target.kind === 'template') openTemplate(target.templateId)
+        else if (target.kind === 'profile') openImportedDraft(target)
         else openPersona(target.id)
       }
 
@@ -1189,6 +1762,11 @@ window.__ModuleLoader__.load({
             deviceAddress,
             identity,
             description: draft.description.trim(),
+            relationship: draft.relationship,
+            characterType: draft.characterType,
+            voice: draft.voice,
+            blockEmoji: draft.blockEmoji,
+            blockTime: draft.blockTime,
             avatar: draft.avatar,
             gender: draft.gender,
             greeting: draft.greeting.trim(),
@@ -1254,6 +1832,10 @@ window.__ModuleLoader__.load({
             deviceAddress,
             identity,
             description: draft.description.trim(),
+            relationship: draft.relationship,
+            characterType: draft.characterType,
+            blockEmoji: draft.blockEmoji,
+            blockTime: draft.blockTime,
             gender: draft.gender,
             greeting: draft.greeting.trim(),
             dialogues: draft.dialogues,
@@ -1342,6 +1924,55 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const handleProfileFile = async (event) => {
+        const input = event.target
+        const file = input.files && input.files[0]
+        input.value = ''
+        if (!file || busy !== null) return
+        setActionError(null)
+        setNotice(null)
+        setLeaveTarget(null)
+        const lowerName = file.name.toLowerCase()
+        const extension = lowerName.includes('.') ? lowerName.slice(lowerName.lastIndexOf('.') + 1) : ''
+        if (!['json', 'md', 'markdown', 'txt'].includes(extension)) {
+          setActionError(errorWithCode('profile-unsupported'))
+          return
+        }
+        if (file.size > IMPORT_MAX_BYTES) {
+          setActionError(errorWithCode('profile-too-large'))
+          return
+        }
+        setBusy('import-profile')
+        try {
+          const text = await readProfileFileText(file)
+          const result = extension === 'json' ? parseProfileJson(text) : parseProfileText(text)
+          if (dirty) {
+            setLeaveTarget({ kind: 'profile', draft: result.draft, filledCount: result.filledCount })
+            return
+          }
+          openImportedDraft(result)
+        } catch (error) {
+          setActionError(error && typeof error.code === 'string' ? error : errorWithCode('profile-invalid'))
+        } finally {
+          setBusy(null)
+        }
+      }
+
+      const handleJsonTemplateDownload = () => {
+        if (busy !== null) return
+        const blob = new Blob([`${JSON.stringify(PERSONA_JSON_TEMPLATE, null, 2)}\n`], { type: 'application/json' })
+        const url = URL.createObjectURL(blob)
+        const anchor = document.createElement('a')
+        anchor.href = url
+        anchor.download = 'persona-workbench-template.json'
+        document.body.appendChild(anchor)
+        anchor.click()
+        anchor.remove()
+        window.setTimeout(() => URL.revokeObjectURL(url), 0)
+        setActionError(null)
+        setNotice(t('workbench.jsonTemplateDownloaded'))
+      }
+
       const handleExportJson = () => {
         if (personas.length === 0 || busy !== null || pending > 0) return
         const payload = {
@@ -1355,6 +1986,11 @@ window.__ModuleLoader__.load({
             deviceAddress: persona.deviceAddress,
             identity: persona.identity,
             description: persona.description,
+            relationship: persona.relationship,
+            characterType: persona.characterType,
+            voice: persona.voice,
+            blockEmoji: persona.blockEmoji === true,
+            blockTime: persona.blockTime === true,
             avatar: persona.avatar,
             gender: persona.gender,
             greeting: persona.greeting,
@@ -1469,6 +2105,20 @@ window.__ModuleLoader__.load({
             type: 'button',
             className: 'pw-btn',
             disabled: headerDisabled,
+            title: t('workbench.importProfileTitle'),
+            onClick: () => { if (profileInputRef.current !== null) profileInputRef.current.click() },
+          }, busy === 'import-profile' ? t('workbench.importProfileBusy') : t('workbench.importProfile')),
+          h('button', {
+            type: 'button',
+            className: 'pw-btn',
+            disabled: headerDisabled,
+            title: t('workbench.jsonTemplateTitle'),
+            onClick: handleJsonTemplateDownload,
+          }, t('workbench.jsonTemplate')),
+          h('button', {
+            type: 'button',
+            className: 'pw-btn',
+            disabled: headerDisabled,
             title: t('workbench.importTitle'),
             onClick: () => { if (fileInputRef.current !== null) fileInputRef.current.click() },
           }, busy === 'import' ? t('workbench.importing') : t('workbench.import')),
@@ -1485,6 +2135,14 @@ window.__ModuleLoader__.load({
             disabled: headerDisabled || creating,
             onClick: requestNew,
           }, t('workbench.new')),
+          h('input', {
+            ref: profileInputRef,
+            type: 'file',
+            accept: 'application/json,.json,.md,.markdown,.txt,text/plain,text/markdown',
+            style: { display: 'none' },
+            disabled: headerDisabled,
+            onChange: (event) => { void handleProfileFile(event) },
+          }),
           h('input', {
             ref: fileInputRef,
             type: 'file',
@@ -1597,9 +2255,9 @@ window.__ModuleLoader__.load({
             editorChildren.push(h('div', { key: 'leave', className: 'pw-callout' },
               h('div', null,
                 h('strong', null, t('workbench.leaveTitle')),
-                h('p', null, t('workbench.leaveBody'))),
+                h('p', null, t(leaveTarget.kind === 'profile' ? 'workbench.leaveProfileBody' : 'workbench.leaveBody'))),
               h('div', { className: 'pw-actions' },
-                h('button', { type: 'button', className: 'pw-btn pw-btnPrimary', onClick: applyLeave }, t('workbench.leaveDiscard')),
+                h('button', { type: 'button', className: 'pw-btn pw-btnPrimary', onClick: applyLeave }, t(leaveTarget.kind === 'profile' ? 'workbench.leaveProfileDiscard' : 'workbench.leaveDiscard')),
                 h('button', { type: 'button', className: 'pw-btn', onClick: () => { setLeaveTarget(null) } }, t('workbench.leaveStay')))))
           }
 
@@ -1749,6 +2407,49 @@ window.__ModuleLoader__.load({
             h('option', { value: 'female' }, t('workbench.genderFemale')),
             h('option', { value: 'undisclosed' }, t('workbench.genderUndisclosed')))))
 
+          profileFields.push(h('div', { key: 'relationship', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-relationship' },
+              h('span', null, t('workbench.relationshipLabel'))),
+            h('select', {
+              id: 'pw-relationship',
+              className: 'pw-input',
+              disabled: locked,
+              value: draft.relationship,
+              onChange: (event) => {
+                clearFieldMessages()
+                setDraft(current => ({ ...current, relationship: event.target.value }))
+              },
+            },
+            h('option', { value: '' }, t('workbench.relationshipUnset')),
+            h('option', { value: 'lover' }, t('workbench.relationshipLover')),
+            h('option', { value: 'friend' }, t('workbench.relationshipFriend')),
+            h('option', { value: 'family' }, t('workbench.relationshipFamily')),
+            h('option', { value: 'pet' }, t('workbench.relationshipPet')),
+            h('option', { value: 'other' }, t('workbench.relationshipOther'))),
+            h('p', { className: 'pw-hint' }, t('workbench.relationshipHint'))))
+
+          profileFields.push(h('div', { key: 'characterType', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-character-type' },
+              h('span', null, t('workbench.characterTypeLabel'))),
+            h('select', {
+              id: 'pw-character-type',
+              className: 'pw-input',
+              disabled: locked,
+              value: draft.characterType,
+              onChange: (event) => {
+                clearFieldMessages()
+                setDraft(current => ({ ...current, characterType: event.target.value }))
+              },
+            },
+            h('option', { value: '' }, t('workbench.characterTypeUnset')),
+            h('option', { value: 'original' }, t('workbench.characterTypeOriginal')),
+            h('option', { value: 'fanwork' }, t('workbench.characterTypeFanwork')),
+            h('option', { value: 'idol' }, t('workbench.characterTypeIdol')),
+            h('option', { value: 'historical' }, t('workbench.characterTypeHistorical')),
+            h('option', { value: 'ai-tool' }, t('workbench.characterTypeAiTool')),
+            h('option', { value: 'other' }, t('workbench.characterTypeOther'))),
+            h('p', { className: 'pw-hint' }, t('workbench.characterTypeHint'))))
+
           profileFields.push(h('div', { key: 'identity', className: 'pw-field' },
             h('label', { htmlFor: 'pw-identity' },
               h('span', null, t('workbench.identityLabel')),
@@ -1878,6 +2579,63 @@ window.__ModuleLoader__.load({
                 },
               }, t('workbench.addDialogue')))))
 
+          const voiceOptions = [...voiceCatalog.voices]
+          if (draft.voice.length > 0 && !voiceOptions.includes(draft.voice)) voiceOptions.push(draft.voice)
+          const voiceHint = voiceCatalog.status === 'error'
+            ? t('workbench.voiceLoadError')
+            : voiceCatalog.status === 'ready' && voiceOptions.length === 0
+              ? t('workbench.voiceUnavailable')
+              : t('workbench.voiceHint')
+          dialogueFields.push(h('div', { key: 'voice', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-voice' },
+              h('span', null, t('workbench.voiceLabel'))),
+            h('select', {
+              id: 'pw-voice',
+              className: 'pw-input',
+              disabled: locked || voiceOptions.length === 0,
+              value: draft.voice,
+              onChange: (event) => {
+                clearFieldMessages()
+                setDraft(current => ({ ...current, voice: event.target.value }))
+              },
+            },
+            h('option', { value: '' }, t('workbench.voiceUnset')),
+            voiceOptions.map(voice => h('option', { key: voice, value: voice }, voice))),
+            h('p', { className: 'pw-hint' }, voiceHint),
+            voiceCatalog.status === 'ready' && voiceCatalog.providerName.length > 0
+              ? h('p', { className: 'pw-hint' }, t('workbench.voiceProvider', { provider: voiceCatalog.providerName }))
+              : null))
+
+          dialogueFields.push(h('div', { key: 'blockEmoji', className: 'pw-field' },
+            h('label', { className: 'pw-check', htmlFor: 'pw-block-emoji' },
+              h('input', {
+                id: 'pw-block-emoji',
+                type: 'checkbox',
+                disabled: locked,
+                checked: draft.blockEmoji,
+                onChange: (event) => {
+                  clearFieldMessages()
+                  setDraft(current => ({ ...current, blockEmoji: event.target.checked }))
+                },
+              }),
+              h('span', null, t('workbench.blockEmojiLabel'))),
+            h('p', { className: 'pw-hint' }, t('workbench.blockEmojiHint'))))
+
+          dialogueFields.push(h('div', { key: 'blockTime', className: 'pw-field' },
+            h('label', { className: 'pw-check', htmlFor: 'pw-block-time' },
+              h('input', {
+                id: 'pw-block-time',
+                type: 'checkbox',
+                disabled: locked,
+                checked: draft.blockTime,
+                onChange: (event) => {
+                  clearFieldMessages()
+                  setDraft(current => ({ ...current, blockTime: event.target.checked }))
+                },
+              }),
+              h('span', null, t('workbench.blockTimeLabel'))),
+            h('p', { className: 'pw-hint' }, t('workbench.blockTimeHint'))))
+
           addressFields.push(h('div', { key: 'tags', className: 'pw-field' },
             h('label', { htmlFor: 'pw-tags' },
               h('span', null, t('workbench.tagsLabel')),
@@ -1942,12 +2700,17 @@ window.__ModuleLoader__.load({
             draft.gender !== 'undisclosed',
             draft.identity.trim().length > 0,
             draft.description.trim().length > 0,
+            draft.relationship.length > 0,
+            draft.characterType.length > 0,
             draft.selfAddress.trim().length > 0,
             draft.deviceAddress.trim().length > 0,
             parseTagsText(draft.tagsText).length > 0,
             draft.favorite,
             draft.greeting.trim().length > 0,
             draft.dialogues.some(item => item.question.trim().length > 0 || item.answer.trim().length > 0),
+            draft.voice.length > 0,
+            draft.blockEmoji,
+            draft.blockTime,
           ].filter(Boolean).length
           editorChildren.push(
             h('section', { key: 'coreSection', className: 'pw-section' },
@@ -2178,6 +2941,12 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale', 'layout'],
       apply,
+      __test: {
+        PERSONA_JSON_TEMPLATE,
+        parseProfileJson,
+        parseProfileText,
+        buildImportedDraft,
+      },
     }
   },
 })

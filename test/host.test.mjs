@@ -7,8 +7,9 @@ const PREVIEW = '/persona-workbench/personas/preview'
 const IMPORT = '/persona-workbench/personas/import'
 const DELETE = '/persona-workbench/personas/delete'
 const SELECT = '/persona-workbench/sessions/select'
+const TTS = '/persona-workbench/tts'
 
-async function createRuntime(storageValue) {
+async function createRuntime(storageValue, options = {}) {
   const routes = new Map()
   const contexts = []
   let stored = storageValue
@@ -20,6 +21,9 @@ async function createRuntime(storageValue) {
     async storageDomain() {},
     systemPrompt: {},
     webServer: {},
+    get(name) {
+      return name === 'textToSpeech' ? options.textToSpeech : undefined
+    },
   }
   ctx.storageDomain = {
     async open(spec) {
@@ -100,7 +104,8 @@ const previewRoute = rt.routes.get(PREVIEW)
 const importRoute = rt.routes.get(IMPORT)
 const deleteRoute = rt.routes.get(DELETE)
 const selectRoute = rt.routes.get(SELECT)
-assert.ok(stateRoute && saveRoute && previewRoute && importRoute && deleteRoute && selectRoute)
+const ttsRoute = rt.routes.get(TTS)
+assert.ok(stateRoute && saveRoute && previewRoute && importRoute && deleteRoute && selectRoute && ttsRoute)
 assert.equal(rt.contexts.length, 1)
 const context = rt.contexts[0]
 assert.equal(context.name, 'persona-workbench:persona')
@@ -112,6 +117,14 @@ assert.equal(textFor('s1'), '')
 let result = await request(stateRoute, 'GET')
 assert.equal(result.status, 200)
 assert.deepEqual(result.body, { personas: [], selections: {} })
+
+result = await request(ttsRoute, 'GET')
+assert.equal(result.status, 200)
+assert.equal(result.body.providerId, '')
+assert.equal(result.body.providerName, '')
+assert.deepEqual(result.body.voices, [])
+assert.equal(result.body.selectedVoice, '')
+assert.equal(result.body.availability, 'unavailable')
 
 result = await request(saveRoute, 'POST', { name: ' ', userAddress: 'you', identity: 'reviewer', prompt: 'x' })
 assert.equal(result.status, 400)
@@ -275,6 +288,11 @@ result = await request(saveRoute, 'POST', {
   gender: 'female',
   greeting: 'Hello there.',
   dialogues: [{ question: 'Hi', answer: 'Hello.' }],
+  relationship: 'friend',
+  characterType: 'historical',
+  voice: 'stella',
+  blockEmoji: true,
+  blockTime: true,
   prompt: 'Address test.',
 })
 assert.equal(result.status, 200)
@@ -285,6 +303,11 @@ assert.equal(addressed.avatar, 'data:image/png;base64,AAAA')
 assert.equal(addressed.gender, 'female')
 assert.equal(addressed.greeting, 'Hello there.')
 assert.deepEqual(addressed.dialogues, [{ question: 'Hi', answer: 'Hello.' }])
+assert.equal(addressed.relationship, 'friend')
+assert.equal(addressed.characterType, 'historical')
+assert.equal(addressed.voice, 'stella')
+assert.equal(addressed.blockEmoji, true)
+assert.equal(addressed.blockTime, true)
 result = await request(selectRoute, 'POST', { sessionId: 's4', personaId: addressed.id })
 assert.equal(result.status, 200)
 assert.equal(textFor('s4').includes('Address the user only as "friend"'), true)
@@ -296,6 +319,10 @@ assert.equal(textFor('s4').includes('Opening line: Hello there.'), true)
 assert.equal(textFor('s4').includes('Dialogue style examples'), true)
 assert.equal(textFor('s4').includes('Q: Hi'), true)
 assert.equal(textFor('s4').includes('A: Hello.'), true)
+assert.equal(textFor('s4').includes('Relationship with the user: friend'), true)
+assert.equal(textFor('s4').includes('Character type: historical figure'), true)
+assert.equal(textFor('s4').includes('Do not use emoji or emoticons in any response.'), true)
+assert.equal(textFor('s4').includes('Time awareness is disabled for this persona.'), true)
 result = await request(previewRoute, 'POST', {
   name: 'Addressed',
   userAddress: 'friend',
@@ -306,6 +333,11 @@ result = await request(previewRoute, 'POST', {
   gender: 'female',
   greeting: 'Hello there.',
   dialogues: [{ question: 'Hi', answer: 'Hello.' }],
+  relationship: 'friend',
+  characterType: 'historical',
+  voice: 'stella',
+  blockEmoji: true,
+  blockTime: true,
   prompt: 'Address test.',
 })
 assert.equal(result.status, 200)
@@ -331,6 +363,18 @@ assert.equal(result.body.code, 'dialogue-incomplete')
 result = await request(saveRoute, 'POST', { name: 'Too many dialogues', userAddress: 'you', prompt: 'x', dialogues: Array.from({ length: 21 }, (_, index) => ({ question: `Q${index}`, answer: `A${index}` })) })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'dialogues-too-many')
+result = await request(saveRoute, 'POST', { name: 'Bad relationship', userAddress: 'you', prompt: 'x', relationship: 'enemy' })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'relationship-invalid')
+result = await request(saveRoute, 'POST', { name: 'Bad character type', userAddress: 'you', prompt: 'x', characterType: 'wizard' })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'character-type-invalid')
+result = await request(saveRoute, 'POST', { name: 'Long voice', userAddress: 'you', prompt: 'x', voice: 'x'.repeat(161) })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'voice-too-long')
+result = await request(saveRoute, 'POST', { name: 'Bad emoji flag', userAddress: 'you', prompt: 'x', blockEmoji: 'yes' })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'invalid-request')
 
 // Import merges new personas atomically and skips names that already exist.
 result = await request(importRoute, 'POST', {
@@ -359,6 +403,11 @@ assert.equal(importedOne.avatar, '')
 assert.equal(importedOne.gender, 'undisclosed')
 assert.equal(importedOne.greeting, '')
 assert.deepEqual(importedOne.dialogues, [])
+assert.equal(importedOne.relationship, '')
+assert.equal(importedOne.characterType, '')
+assert.equal(importedOne.voice, '')
+assert.equal(importedOne.blockEmoji, false)
+assert.equal(importedOne.blockTime, false)
 assert.deepEqual(importedOne.tags, ['Imported', 'friend'])
 assert.equal(importedOne.favorite, true)
 result = await request(selectRoute, 'POST', { sessionId: 's3', personaId: importedOne.id })
@@ -383,7 +432,7 @@ assert.equal(result.body.personas.some(p => p.name === 'Should Not Land'), false
 // Wrong envelope version is refused.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
-  version: 5,
+  version: 6,
   personas: [{ name: 'Wrong', userAddress: 'you', identity: 'x', prompt: 'x' }],
 })
 assert.equal(result.status, 400)
@@ -412,6 +461,11 @@ assert.equal(importedAddress.avatar, '')
 assert.equal(importedAddress.gender, 'undisclosed')
 assert.equal(importedAddress.greeting, '')
 assert.deepEqual(importedAddress.dialogues, [])
+assert.equal(importedAddress.relationship, '')
+assert.equal(importedAddress.characterType, '')
+assert.equal(importedAddress.voice, '')
+assert.equal(importedAddress.blockEmoji, false)
+assert.equal(importedAddress.blockTime, false)
 assert.equal(importedAddress.favorite, true)
 
 // Version 4 imports the image, gender, opening line, and dialogue style.
@@ -435,7 +489,41 @@ assert.equal(importedProfile.avatar, 'data:image/png;base64,AAAA')
 assert.equal(importedProfile.gender, 'male')
 assert.equal(importedProfile.greeting, 'Hi there.')
 assert.deepEqual(importedProfile.dialogues, [{ question: 'Hello', answer: 'Hi.' }])
+assert.equal(importedProfile.relationship, '')
+assert.equal(importedProfile.characterType, '')
+assert.equal(importedProfile.voice, '')
+assert.equal(importedProfile.blockEmoji, false)
+assert.equal(importedProfile.blockTime, false)
 assert.equal(importedProfile.identity, '')
+
+// Version 5 imports relationship, character type, voice, and guard flags.
+result = await request(importRoute, 'POST', {
+  format: 'dsh-persona-workbench',
+  version: 5,
+  personas: [{
+    name: 'Imported Attributes',
+    userAddress: 'friend',
+    relationship: 'lover',
+    characterType: 'ai-tool',
+    voice: 'tide',
+    blockEmoji: true,
+    blockTime: true,
+    prompt: 'Imported attributes.',
+  }],
+})
+assert.equal(result.status, 200)
+const importedAttributes = result.body.personas.find(p => p.name === 'Imported Attributes')
+assert.equal(importedAttributes.relationship, 'lover')
+assert.equal(importedAttributes.characterType, 'ai-tool')
+assert.equal(importedAttributes.voice, 'tide')
+assert.equal(importedAttributes.blockEmoji, true)
+assert.equal(importedAttributes.blockTime, true)
+result = await request(selectRoute, 'POST', { sessionId: 's10', personaId: importedAttributes.id })
+assert.equal(result.status, 200)
+assert.equal(textFor('s10').includes('Relationship with the user: lover'), true)
+assert.equal(textFor('s10').includes('Character type: AI tool'), true)
+assert.equal(textFor('s10').includes('Do not use emoji or emoticons in any response.'), true)
+assert.equal(textFor('s10').includes('Time awareness is disabled for this persona.'), true)
 
 // Legacy entries without required structured fields can still be imported.
 result = await request(importRoute, 'POST', {
@@ -453,6 +541,11 @@ assert.equal(importedLegacy.avatar, '')
 assert.equal(importedLegacy.gender, 'undisclosed')
 assert.equal(importedLegacy.greeting, '')
 assert.deepEqual(importedLegacy.dialogues, [])
+assert.equal(importedLegacy.relationship, '')
+assert.equal(importedLegacy.characterType, '')
+assert.equal(importedLegacy.voice, '')
+assert.equal(importedLegacy.blockEmoji, false)
+assert.equal(importedLegacy.blockTime, false)
 assert.deepEqual(importedLegacy.tags, [])
 assert.equal(importedLegacy.favorite, false)
 
@@ -483,6 +576,11 @@ assert.equal(legacyState.body.personas[0].avatar, '')
 assert.equal(legacyState.body.personas[0].gender, 'undisclosed')
 assert.equal(legacyState.body.personas[0].greeting, '')
 assert.deepEqual(legacyState.body.personas[0].dialogues, [])
+assert.equal(legacyState.body.personas[0].relationship, '')
+assert.equal(legacyState.body.personas[0].characterType, '')
+assert.equal(legacyState.body.personas[0].voice, '')
+assert.equal(legacyState.body.personas[0].blockEmoji, false)
+assert.equal(legacyState.body.personas[0].blockTime, false)
 assert.deepEqual(legacyState.body.personas[0].tags, [])
 assert.equal(legacyState.body.personas[0].favorite, false)
 assert.equal(legacy.contexts[0].text({ session: { id: 's9' } }).includes('Legacy instructions.'), true)
@@ -516,6 +614,29 @@ assert.equal(noIdentity.identity, '')
 result = await request(optionalIdentity.routes.get(SELECT), 'POST', { sessionId: 's5', personaId: noIdentity.id })
 assert.equal(result.status, 200)
 assert.equal(optionalIdentity.contexts[0].text({ session: { id: 's5' } }).includes('Persona identity:'), false)
+
+// The TTS route exposes the configured speech provider and its voices.
+const speechRuntime = await createRuntime(undefined, {
+  textToSpeech: {
+    snapshot: () => ({
+      selected: 'deepseek-tts',
+      providers: [{
+        id: 'deepseek-tts',
+        name: 'DeepSeek TTS',
+        voices: ['stella', 'tide'],
+        voice: 'stella',
+        availability: { phase: 'ready' },
+      }],
+    }),
+  },
+})
+result = await request(speechRuntime.routes.get(TTS), 'GET')
+assert.equal(result.status, 200)
+assert.equal(result.body.providerId, 'deepseek-tts')
+assert.equal(result.body.providerName, 'DeepSeek TTS')
+assert.deepEqual(result.body.voices, ['stella', 'tide'])
+assert.equal(result.body.selectedVoice, 'stella')
+assert.equal(result.body.availability, 'ready')
 
 // Import accepts payloads larger than the normal 64 KB request limit.
 const largeRuntime = await createRuntime(undefined)
