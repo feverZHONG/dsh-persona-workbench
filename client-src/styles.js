@@ -110,11 +110,11 @@
 .pw-birthdayRow { display:grid; grid-template-columns:minmax(0, 0.8fr) minmax(0, 0.6fr) minmax(0, 0.6fr); gap:8px; }
 .pw-relationshipEditor { display:flex; flex-direction:column; gap:10px; }
 .pw-relationshipList { display:flex; flex-direction:column; gap:10px; }
-.pw-relationshipRow { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px; padding:10px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-base); }
+.pw-relationshipRow { display:flex; flex-wrap:wrap; align-items:flex-start; gap:8px; padding:10px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-base); }
 .pw-relationshipColumn { display:flex; flex:1 1 150px; flex-direction:column; gap:4px; min-width:130px; }
 .pw-relationshipColumn label { display:block; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; font-weight:500; }
 .pw-relationshipColumnDetail { flex:2 1 260px; }
-.pw-relationshipRemove { flex:none; }
+.pw-relationshipRemove { flex:none; align-self:flex-end; }
 .pw-emotionEditor { display:flex; flex-direction:column; gap:10px; }
 .pw-emotionGrid { display:grid; grid-template-columns:minmax(64px, auto) repeat(3, minmax(0, 1fr)); gap:6px 8px; align-items:center; }
 .pw-emotionHeader, .pw-emotionRowLabel { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; font-weight:500; }
