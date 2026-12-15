@@ -1,9 +1,9 @@
 {
   "name": "@local/persona-workbench",
-  "version": "1.12.1",
+  "version": "1.12.2",
   "private": true,
   "type": "module",
-  "description": "Role persona workbench for DSH with a flat UI, grouped persona editor, AI one-click import, structured emotion feedback, JSON/Markdown/TXT import preview, JSON template, TTS voice picker, injected-context preview, backups, search, and per-session quick switching.",
+  "description": "Role persona workbench for DSH with a flat UI, grouped editing, AI one-click import, dynamic context, import preview, backups, and per-session switching.",
   "license": "MIT",
   "exports": {
     ".": "./index.js",
