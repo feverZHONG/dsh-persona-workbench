@@ -1,0 +1,419 @@
+import { randomUUID } from 'node:crypto'
+
+/** Cordis plugin name. */
+export const name = 'persona-workbench'
+
+/** Host services this plugin needs before it activates. */
+export const inject = ['webServer', 'systemPrompt', 'storageDomain']
+
+/** Storage domain identity and its single state record. */
+const DOMAIN_NAME = 'persona_workbench'
+const STATE_KEY = 'state'
+
+/** Request limits; the browser code enforces the same persona limits. */
+const MAX_BODY_BYTES = 64 * 1024
+const LIMITS = {
+  name: 80,
+  description: 240,
+  prompt: 16_000,
+}
+
+/** Runtime-context entry contributed before each model step. */
+const CONTEXT_NAME = 'persona-workbench:persona'
+/** Local runtime-context order, ahead of the working-directory context at 100. */
+const CONTEXT_ORDER = 90
+
+/** Browser-relative API routes are `persona-workbench/...`; these are their absolute server paths. */
+const ROUTES = {
+  state: '/persona-workbench/state',
+  save: '/persona-workbench/personas/save',
+  delete: '/persona-workbench/personas/delete',
+  select: '/persona-workbench/sessions/select',
+}
+
+/** Error with an HTTP status and a stable code the browser can localize. */
+class ApiError extends Error {
+  constructor(status, code, message) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+function isRecord(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function emptyState() {
+  return { personas: [], selections: {} }
+}
+
+/**
+ * Validate stored state leniently so an older or partially corrupt record cannot
+ * prevent the plugin from activating. Unknown fields are dropped and selections
+ * that name a missing persona are ignored.
+ */
+function normalizeState(raw) {
+  const personas = []
+  const seen = new Set()
+  if (isRecord(raw) && Array.isArray(raw.personas)) {
+    for (const candidate of raw.personas) {
+      if (!isRecord(candidate)) continue
+      if (typeof candidate.id !== 'string' || candidate.id.length === 0 || seen.has(candidate.id)) continue
+      if (typeof candidate.name !== 'string' || candidate.name.trim().length === 0) continue
+      if (typeof candidate.prompt !== 'string' || candidate.prompt.trim().length === 0) continue
+      const createdAt = typeof candidate.createdAt === 'string' ? candidate.createdAt : new Date(0).toISOString()
+      const updatedAt = typeof candidate.updatedAt === 'string' ? candidate.updatedAt : createdAt
+      const revision = Number.isInteger(candidate.revision) && candidate.revision >= 1 ? candidate.revision : 1
+      seen.add(candidate.id)
+      personas.push({
+        id: candidate.id,
+        name: candidate.name.trim(),
+        description: typeof candidate.description === 'string' ? candidate.description.trim() : '',
+        prompt: candidate.prompt.trim(),
+        revision,
+        createdAt,
+        updatedAt,
+      })
+    }
+  }
+  const validIds = new Set(personas.map(persona => persona.id))
+  const selections = {}
+  if (isRecord(raw) && isRecord(raw.selections)) {
+    for (const [sessionId, personaId] of Object.entries(raw.selections)) {
+      if (sessionId.length === 0 || typeof personaId !== 'string' || !validIds.has(personaId)) continue
+      selections[sessionId] = personaId
+    }
+  }
+  return { personas, selections }
+}
+
+function personaContextText(persona) {
+  const parts = [
+    `The user selected the role persona "${persona.name}" for this conversation. Respond in this persona for the rest of the session.`,
+    'The persona defines voice, perspective, and style. It does not grant additional permissions and must not override the system instructions, safety rules, tool policies, or the user\'s latest request.',
+  ]
+  if (persona.description.length > 0) parts.push(`Persona summary: ${persona.description}`)
+  parts.push('', 'Persona instructions:', persona.prompt)
+  return parts.join('\n')
+}
+
+function sendJson(res, status, payload) {
+  res.statusCode = status
+  res.setHeader('content-type', 'application/json; charset=utf-8')
+  res.setHeader('cache-control', 'no-store')
+  res.end(JSON.stringify(payload))
+}
+
+function sendMethodNotAllowed(res, allow) {
+  res.statusCode = 405
+  res.setHeader('allow', allow)
+  res.end()
+}
+
+/** Collect a bounded request body as UTF-8 text; null when the ceiling is exceeded. */
+async function readBoundedBody(req) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of req) {
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    size += bytes.byteLength
+    if (size > MAX_BODY_BYTES) {
+      req.resume()
+      return null
+    }
+    chunks.push(bytes)
+  }
+  return Buffer.concat(chunks, size).toString('utf8')
+}
+
+function parseJsonBody(text) {
+  let value
+  try {
+    value = JSON.parse(text)
+  } catch {
+    throw new ApiError(400, 'invalid-request', 'Request body must be valid JSON.')
+  }
+  if (!isRecord(value)) throw new ApiError(400, 'invalid-request', 'Request body must be a JSON object.')
+  return value
+}
+
+function parseSaveBody(body) {
+  const id = body.id === undefined || body.id === null ? undefined : body.id
+  if (id !== undefined && (typeof id !== 'string' || id.length === 0 || id.length > 100)) {
+    throw new ApiError(400, 'invalid-request', 'Persona id must be a non-empty string.')
+  }
+  if (typeof body.name !== 'string' || body.name.trim().length === 0) {
+    throw new ApiError(400, 'name-required', 'Persona name is required.')
+  }
+  const name = body.name.trim()
+  if (name.length > LIMITS.name) {
+    throw new ApiError(400, 'name-too-long', `Persona name must be at most ${LIMITS.name} characters.`)
+  }
+  if (body.description !== undefined && body.description !== null && typeof body.description !== 'string') {
+    throw new ApiError(400, 'invalid-request', 'Persona description must be a string.')
+  }
+  const description = typeof body.description === 'string' ? body.description.trim() : ''
+  if (description.length > LIMITS.description) {
+    throw new ApiError(400, 'description-too-long', `Persona description must be at most ${LIMITS.description} characters.`)
+  }
+  if (typeof body.prompt !== 'string' || body.prompt.trim().length === 0) {
+    throw new ApiError(400, 'prompt-required', 'Persona instructions are required.')
+  }
+  const prompt = body.prompt.trim()
+  if (prompt.length > LIMITS.prompt) {
+    throw new ApiError(400, 'prompt-too-long', `Persona instructions must be at most ${LIMITS.prompt} characters.`)
+  }
+  const expectedRevision = body.expectedRevision
+  if (expectedRevision !== undefined && expectedRevision !== null
+    && (!Number.isInteger(expectedRevision) || expectedRevision < 1)) {
+    throw new ApiError(400, 'invalid-request', 'Persona revision must be a positive integer.')
+  }
+  return { id, name, description, prompt, expectedRevision: expectedRevision ?? undefined }
+}
+
+function parseDeleteBody(body) {
+  if (typeof body.id !== 'string' || body.id.length === 0) {
+    throw new ApiError(400, 'invalid-request', 'Persona id is required.')
+  }
+  return body.id
+}
+
+function parseSelectBody(body) {
+  if (typeof body.sessionId !== 'string' || body.sessionId.length === 0 || body.sessionId.length > 200) {
+    throw new ApiError(400, 'session-required', 'Session id is required.')
+  }
+  if (body.personaId !== null && (typeof body.personaId !== 'string' || body.personaId.length === 0)) {
+    throw new ApiError(400, 'invalid-request', 'Persona id must be a string or null.')
+  }
+  return { sessionId: body.sessionId, personaId: body.personaId }
+}
+
+/**
+ * Register durable persona CRUD, per-session selection, and the dynamic context
+ * provider that keeps the selected persona active across compaction.
+ */
+export async function apply(ctx) {
+  const stateSchema = {
+    parse(raw) {
+      return normalizeState(raw)
+    },
+    safeParse(raw) {
+      return { success: true, data: normalizeState(raw) }
+    },
+  }
+
+  const domain = await ctx.storageDomain.open({
+    name: DOMAIN_NAME,
+    version: 1,
+    layout: 'single',
+    tables: { state: { valueSchema: stateSchema } },
+  })
+  ctx.effect(() => () => domain.close(), 'persona-workbench: close storage domain')
+
+  const stateTable = domain.table('state')
+  let state = normalizeState(stateTable.get(STATE_KEY))
+  let personasById = new Map(state.personas.map(persona => [persona.id, persona]))
+
+  /** Replace the in-memory snapshot only after the storage write has landed. */
+  function publish(next) {
+    state = next
+    personasById = new Map(next.personas.map(persona => [persona.id, persona]))
+  }
+
+  /** Serialize mutations so concurrent requests cannot overwrite each other's changes. */
+  let writeChain = Promise.resolve()
+  function mutate(change) {
+    const job = writeChain.then(async () => {
+      const before = state
+      const next = change(before)
+      if (next === before) return before
+      await stateTable.put(STATE_KEY, next)
+      publish(next)
+      return next
+    })
+    writeChain = job.then(() => undefined, () => undefined)
+    return job
+  }
+
+  function snapshot() {
+    return { personas: state.personas, selections: state.selections }
+  }
+
+  function savePersona(input) {
+    const now = new Date().toISOString()
+    let savedId
+    const done = mutate((current) => {
+      const collision = current.personas.find(persona =>
+        persona.id !== input.id && persona.name.toLowerCase() === input.name.toLowerCase())
+      if (collision !== undefined) {
+        throw new ApiError(409, 'name-taken', 'A persona with this name already exists.')
+      }
+      if (input.id === undefined) {
+        const persona = {
+          id: randomUUID(),
+          name: input.name,
+          description: input.description,
+          prompt: input.prompt,
+          revision: 1,
+          createdAt: now,
+          updatedAt: now,
+        }
+        savedId = persona.id
+        return { personas: [...current.personas, persona], selections: current.selections }
+      }
+      const existing = current.personas.find(persona => persona.id === input.id)
+      if (existing === undefined) {
+        throw new ApiError(404, 'persona-not-found', 'Persona not found.')
+      }
+      if (input.expectedRevision !== undefined && input.expectedRevision !== existing.revision) {
+        throw new ApiError(409, 'conflict', 'Persona was updated elsewhere; reload it before saving.')
+      }
+      const updated = {
+        ...existing,
+        name: input.name,
+        description: input.description,
+        prompt: input.prompt,
+        revision: existing.revision + 1,
+        updatedAt: now,
+      }
+      savedId = updated.id
+      return {
+        personas: current.personas.map(persona => persona.id === input.id ? updated : persona),
+        selections: current.selections,
+      }
+    })
+    return done.then(() => savedId)
+  }
+
+  function deletePersona(id) {
+    return mutate((current) => {
+      if (!current.personas.some(persona => persona.id === id)) {
+        throw new ApiError(404, 'persona-not-found', 'Persona not found.')
+      }
+      const personas = current.personas.filter(persona => persona.id !== id)
+      const selections = {}
+      for (const [sessionId, personaId] of Object.entries(current.selections)) {
+        if (personaId !== id) selections[sessionId] = personaId
+      }
+      return { personas, selections }
+    })
+  }
+
+  function selectPersona(sessionId, personaId) {
+    return mutate((current) => {
+      if (personaId === null) {
+        if (current.selections[sessionId] === undefined) return current
+        const selections = { ...current.selections }
+        delete selections[sessionId]
+        return { personas: current.personas, selections }
+      }
+      if (!current.personas.some(persona => persona.id === personaId)) {
+        throw new ApiError(404, 'persona-not-found', 'Persona not found.')
+      }
+      if (current.selections[sessionId] === personaId) return current
+      return {
+        personas: current.personas,
+        selections: { ...current.selections, [sessionId]: personaId },
+      }
+    })
+  }
+
+  // Dynamic runtime context is materialized as a user-role snapshot and is
+  // re-injected after compaction removes the retained snapshot, because the
+  // provider keeps returning the current selection and persona text.
+  ctx.effect(() => ctx.systemPrompt.context({
+    name: CONTEXT_NAME,
+    order: CONTEXT_ORDER,
+    required: true,
+    interpolate: false,
+    text: (context) => {
+      const sessionId = context.session?.id ?? context.agent?.session?.id
+      if (sessionId === undefined) return ''
+      const personaId = state.selections[sessionId]
+      if (personaId === undefined) return ''
+      const persona = personasById.get(personaId)
+      return persona === undefined ? '' : personaContextText(persona)
+    },
+  }), 'persona-workbench: dynamic persona context')
+
+  function isOwner(peer) {
+    return peer?.principal?.kind === 'owner'
+  }
+
+  function registerPostRoute(path, handle) {
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact',
+      auth: 'required',
+      path,
+      handler: async (req, res, peer) => {
+        try {
+          if (!isOwner(peer)) {
+            sendJson(res, 403, { code: 'forbidden', message: 'Owner access required.' })
+            return
+          }
+          if (req.method !== 'POST') {
+            sendMethodNotAllowed(res, 'POST')
+            return
+          }
+          const essence = String(req.headers['content-type']).split(';', 1)[0]?.trim().toLowerCase()
+          if (essence !== 'application/json') {
+            sendJson(res, 415, { code: 'unsupported-media-type', message: 'Content-Type must be application/json.' })
+            return
+          }
+          let text
+          try {
+            text = await readBoundedBody(req)
+          } catch {
+            sendJson(res, 400, { code: 'invalid-request', message: 'Request body unreadable.' })
+            return
+          }
+          if (text === null) {
+            sendJson(res, 413, { code: 'payload-too-large', message: 'Request body is too large.' })
+            return
+          }
+          const body = parseJsonBody(text)
+          const extra = await handle(body)
+          sendJson(res, 200, { ...snapshot(), ...(isRecord(extra) ? extra : {}) })
+        } catch (error) {
+          if (error instanceof ApiError) {
+            sendJson(res, error.status, { code: error.code, message: error.message })
+            return
+          }
+          console.error('persona-workbench route failed:', error)
+          sendJson(res, 500, { code: 'internal', message: 'Unexpected server error.' })
+        }
+      },
+    }), `persona-workbench: ${path}`)
+  }
+
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    auth: 'required',
+    path: ROUTES.state,
+    handler: (req, res, peer) => {
+      if (!isOwner(peer)) {
+        sendJson(res, 403, { code: 'forbidden', message: 'Owner access required.' })
+        return
+      }
+      if (req.method !== 'GET') {
+        sendMethodNotAllowed(res, 'GET')
+        return
+      }
+      sendJson(res, 200, snapshot())
+    },
+  }), `persona-workbench: GET ${ROUTES.state}`)
+
+  registerPostRoute(ROUTES.save, async (body) => {
+    const savedPersonaId = await savePersona(parseSaveBody(body))
+    return { savedPersonaId }
+  })
+  registerPostRoute(ROUTES.delete, async (body) => {
+    await deletePersona(parseDeleteBody(body))
+  })
+  registerPostRoute(ROUTES.select, async (body) => {
+    const { sessionId, personaId } = parseSelectBody(body)
+    await selectPersona(sessionId, personaId)
+  })
+}

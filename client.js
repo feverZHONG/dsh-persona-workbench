@@ -1,0 +1,1112 @@
+window.__ModuleLoader__.load({
+  id: '@local/persona-workbench',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+    const { useEffect, useMemo, useRef, useState } = React
+
+    const NS = 'persona-workbench'
+    const PANEL_ID = 'persona-workbench'
+    const BASE = 'persona-workbench'
+    const LIMITS = { name: 80, description: 240, prompt: 16000 }
+    const EMPTY_DRAFT = { name: '', description: '', prompt: '' }
+    // The workbench is a keyed main panel, so it unmounts when the user returns
+    // to the conversation. Keep the unsaved draft here so reopening the panel
+    // restores it until the user saves, discards, or confirms a page unload.
+    const workbenchDraftMemory = {
+      selectedId: null,
+      creating: false,
+      draft: { ...EMPTY_DRAFT },
+      baseRevision: null,
+    }
+
+    const zh = {
+      'panel.title': '角色人设',
+      'workbench.title': '角色人设工作台',
+      'workbench.subtitle': '在这里创建和维护可复用的角色人设。打开会话后，在聊天输入框上方的快速工具栏中选择一个人设；每个会话同一时间只应用一个人设，修改人设后使用它的会话会在下一步同步更新。人设作为动态上下文注入，上下文压缩后会自动重新生效。',
+      'workbench.new': '新建人设',
+      'workbench.listTitle': '人设列表',
+      'workbench.listCount': '已保存 {count} 个',
+      'workbench.emptyTitle': '还没有角色人设',
+      'workbench.emptyBody': '创建一个人设后，就可以在会话的快速工具栏中选择它。',
+      'workbench.emptySelect': '选择一个人设',
+      'workbench.emptySelectBody': '从左侧选择一个人设进行编辑，或新建一个角色人设。',
+      'workbench.newTitle': '新建角色人设',
+      'workbench.editTitle': '编辑角色人设',
+      'workbench.nameLabel': '名称',
+      'workbench.namePlaceholder': '例如：严谨的技术评审',
+      'workbench.descriptionLabel': '说明',
+      'workbench.descriptionPlaceholder': '可选，用一句话说明这个人设的用途。',
+      'workbench.promptLabel': '人设内容',
+      'workbench.promptPlaceholder': '描述角色的身份、语气、关注点、行为方式和边界……',
+      'workbench.promptHint': '将作为动态上下文注入当前会话；上下文压缩后会自动重新生效。',
+      'workbench.save': '保存',
+      'workbench.saving': '保存中…',
+      'workbench.discard': '放弃修改',
+      'workbench.delete': '删除',
+      'workbench.deleting': '删除中…',
+      'workbench.deleteConfirm': '确认删除“{name}”？所有使用该人设的会话都会取消选择。',
+      'workbench.deleteConfirmDirty': '当前有未保存的修改，删除后会一并丢失。',
+      'workbench.confirmDelete': '确认删除',
+      'workbench.cancel': '取消',
+      'workbench.dirty': '有未保存的修改',
+      'workbench.leaveTitle': '当前有未保存的修改。',
+      'workbench.leaveBody': '放弃这些修改并切换？',
+      'workbench.leaveDiscard': '放弃并切换',
+      'workbench.leaveStay': '继续编辑',
+      'workbench.usage': '已选择该人设的会话：{count}',
+      'workbench.saved': '已保存“{name}”。使用该人设的会话会在下一步同步更新。',
+      'workbench.deleted': '已删除“{name}”。',
+      'workbench.focusKeptDraft': '当前有未保存的修改，已保留草稿，未切换到会话中的人设。',
+      'workbench.draftRecovered': '原人设已在其他位置删除，未保存的草稿已保留为新人设，可保存为新条目。',
+      'workbench.loading': '正在加载角色人设…',
+      'workbench.loadError': '无法加载角色人设。',
+      'workbench.retry': '重试',
+      'toolbar.label': '角色人设',
+      'toolbar.none': '未选择',
+      'toolbar.open': '打开工作台',
+      'toolbar.empty': '尚未创建人设',
+      'toolbar.loading': '正在加载人设…',
+      'toolbar.retry': '重试',
+      'toolbar.switching': '正在切换…',
+      'error.nameRequired': '请填写名称。',
+      'error.promptRequired': '请填写人设内容。',
+      'error.nameTooLong': '名称过长。',
+      'error.descriptionTooLong': '说明过长。',
+      'error.promptTooLong': '人设内容过长。',
+      'error.nameTaken': '已存在同名的人设。',
+      'error.conflict': '该人设已在其他标签页更新，请放弃当前修改后重新编辑。',
+      'error.personaNotFound': '该人设已不存在。',
+      'error.invalidRequest': '请求内容无效。',
+      'error.sessionRequired': '缺少会话标识。',
+      'error.forbidden': '没有权限执行此操作。',
+      'error.network': '无法连接到服务，请重试。',
+      'error.http': '请求失败，请重试。',
+      'error.generic': '操作失败，请重试。',
+    }
+
+    const en = {
+      'panel.title': 'Role personas',
+      'workbench.title': 'Role persona workbench',
+      'workbench.subtitle': 'Create and maintain reusable role personas here. In a session, pick one from the quick toolbar above the chat input. Each session applies at most one persona at a time, and editing a persona updates every session using it at its next step. The persona enters the context dynamically and becomes active again after context compaction.',
+      'workbench.new': 'New persona',
+      'workbench.listTitle': 'Personas',
+      'workbench.listCount': '{count} saved',
+      'workbench.emptyTitle': 'No personas yet',
+      'workbench.emptyBody': 'Create a persona, then select it from the quick toolbar in a session.',
+      'workbench.emptySelect': 'Select a persona',
+      'workbench.emptySelectBody': 'Choose a persona on the left to edit it, or create a new one.',
+      'workbench.newTitle': 'New role persona',
+      'workbench.editTitle': 'Edit role persona',
+      'workbench.nameLabel': 'Name',
+      'workbench.namePlaceholder': 'For example: rigorous technical reviewer',
+      'workbench.descriptionLabel': 'Description',
+      'workbench.descriptionPlaceholder': 'Optional one-line description of the persona.',
+      'workbench.promptLabel': 'Persona instructions',
+      'workbench.promptPlaceholder': 'Describe the role, voice, focus, behavior, and boundaries…',
+      'workbench.promptHint': 'Injected as dynamic context for this session and restored automatically after compaction.',
+      'workbench.save': 'Save',
+      'workbench.saving': 'Saving…',
+      'workbench.discard': 'Discard changes',
+      'workbench.delete': 'Delete',
+      'workbench.deleting': 'Deleting…',
+      'workbench.deleteConfirm': 'Delete “{name}”? Every session using this persona will be cleared.',
+      'workbench.deleteConfirmDirty': 'Your unsaved changes will also be lost.',
+      'workbench.confirmDelete': 'Delete persona',
+      'workbench.cancel': 'Cancel',
+      'workbench.dirty': 'Unsaved changes',
+      'workbench.leaveTitle': 'You have unsaved changes.',
+      'workbench.leaveBody': 'Discard them and switch?',
+      'workbench.leaveDiscard': 'Discard and switch',
+      'workbench.leaveStay': 'Keep editing',
+      'workbench.usage': 'Sessions that selected this persona: {count}',
+      'workbench.saved': 'Saved “{name}”. Sessions using it update on their next step.',
+      'workbench.deleted': 'Deleted “{name}”.',
+      'workbench.focusKeptDraft': 'Your unsaved draft was kept; the persona selected in that session was not opened.',
+      'workbench.draftRecovered': 'The original persona was deleted elsewhere. Your unsaved draft is kept as a new persona you can save.',
+      'workbench.loading': 'Loading role personas…',
+      'workbench.loadError': 'Could not load role personas.',
+      'workbench.retry': 'Retry',
+      'toolbar.label': 'Role persona',
+      'toolbar.none': 'None selected',
+      'toolbar.open': 'Open workbench',
+      'toolbar.empty': 'No personas yet',
+      'toolbar.loading': 'Loading personas…',
+      'toolbar.retry': 'Retry',
+      'toolbar.switching': 'Switching…',
+      'error.nameRequired': 'Enter a name.',
+      'error.promptRequired': 'Enter persona instructions.',
+      'error.nameTooLong': 'The name is too long.',
+      'error.descriptionTooLong': 'The description is too long.',
+      'error.promptTooLong': 'The persona instructions are too long.',
+      'error.nameTaken': 'A persona with this name already exists.',
+      'error.conflict': 'This persona was updated elsewhere. Discard your changes and reopen it.',
+      'error.personaNotFound': 'This persona no longer exists.',
+      'error.invalidRequest': 'The request is not valid.',
+      'error.sessionRequired': 'The session id is missing.',
+      'error.forbidden': 'You do not have permission to do that.',
+      'error.network': 'Could not reach the service. Try again.',
+      'error.http': 'The request failed. Try again.',
+      'error.generic': 'Something went wrong. Try again.',
+    }
+
+    const ERROR_KEYS = {
+      'name-required': 'error.nameRequired',
+      'prompt-required': 'error.promptRequired',
+      'name-too-long': 'error.nameTooLong',
+      'description-too-long': 'error.descriptionTooLong',
+      'prompt-too-long': 'error.promptTooLong',
+      'name-taken': 'error.nameTaken',
+      conflict: 'error.conflict',
+      'persona-not-found': 'error.personaNotFound',
+      'invalid-request': 'error.invalidRequest',
+      'session-required': 'error.sessionRequired',
+      forbidden: 'error.forbidden',
+      'payload-too-large': 'error.generic',
+      'unsupported-media-type': 'error.generic',
+      internal: 'error.generic',
+      network: 'error.network',
+      http: 'error.http',
+    }
+
+    function describeError(error, t) {
+      const key = error && typeof error.code === 'string' ? ERROR_KEYS[error.code] : undefined
+      return t(key || 'error.generic')
+    }
+
+    function errorWithCode(code, message) {
+      const error = new Error(message || code)
+      error.code = code
+      return error
+    }
+
+    async function readJson(response) {
+      try {
+        return await response.json()
+      } catch {
+        return null
+      }
+    }
+
+    function normalizePayload(payload) {
+      const personas = Array.isArray(payload && payload.personas) ? payload.personas : []
+      const selections = payload && typeof payload.selections === 'object' && payload.selections !== null
+        ? payload.selections
+        : {}
+      return {
+        personas,
+        selections,
+        ...(payload && typeof payload.savedPersonaId === 'string'
+          ? { savedPersonaId: payload.savedPersonaId }
+          : {}),
+      }
+    }
+
+    function createWorkbenchStore() {
+      let snapshot = {
+        status: 'loading',
+        personas: [],
+        selections: {},
+        error: null,
+        pending: 0,
+        focusPersonaId: null,
+      }
+      const listeners = new Set()
+      const emit = () => {
+        for (const listener of [...listeners]) listener()
+      }
+      const update = (patch) => {
+        snapshot = { ...snapshot, ...patch }
+        emit()
+      }
+      let loadPromise = null
+      let channel = null
+      let channelListener = null
+      if (typeof BroadcastChannel === 'function') {
+        try {
+          channel = new BroadcastChannel('dsh.persona-workbench')
+          channelListener = () => { void refresh() }
+          channel.addEventListener('message', channelListener)
+        } catch {
+          channel = null
+          channelListener = null
+        }
+      }
+
+      async function request(path, init) {
+        let response
+        try {
+          response = await fetch(path, init)
+        } catch (error) {
+          throw errorWithCode('network', error && error.message ? error.message : 'Network request failed')
+        }
+        const payload = await readJson(response)
+        if (!response.ok) {
+          const code = payload && typeof payload.code === 'string' ? payload.code : 'http'
+          const message = payload && typeof payload.message === 'string' ? payload.message : `HTTP ${response.status}`
+          throw errorWithCode(code, message)
+        }
+        return normalizePayload(payload)
+      }
+
+      function readState() {
+        return request(`${BASE}/state`, { headers: { accept: 'application/json' } })
+      }
+
+      function load() {
+        if (loadPromise !== null) return loadPromise
+        update({ status: 'loading', error: null })
+        loadPromise = (async () => {
+          try {
+            const payload = await readState()
+            update({ status: 'ready', ...payload, error: null })
+          } catch (error) {
+            update({ status: 'error', error })
+          } finally {
+            loadPromise = null
+          }
+        })()
+        return loadPromise
+      }
+
+      async function refresh() {
+        try {
+          const payload = await readState()
+          update({ status: 'ready', ...payload, error: null })
+        } catch {
+          // Keep the last good snapshot; the next focus or explicit retry reads again.
+        }
+      }
+
+      async function mutate(path, body) {
+        update({ pending: snapshot.pending + 1 })
+        try {
+          const payload = await request(path, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', accept: 'application/json' },
+            body: JSON.stringify(body),
+          })
+          const { savedPersonaId, ...nextState } = payload
+          update({ status: 'ready', ...nextState, error: null })
+          if (channel !== null) channel.postMessage({ type: 'changed' })
+          return payload
+        } finally {
+          update({ pending: snapshot.pending - 1 })
+        }
+      }
+
+      return {
+        source: {
+          getSnapshot: () => snapshot,
+          subscribe: (listener) => {
+            listeners.add(listener)
+            return () => { listeners.delete(listener) }
+          },
+        },
+        load,
+        refresh,
+        savePersona: (input) => mutate(`${BASE}/personas/save`, input),
+        deletePersona: (id) => mutate(`${BASE}/personas/delete`, { id }),
+        selectPersona: (sessionId, personaId) => mutate(`${BASE}/sessions/select`, { sessionId, personaId }),
+        focusPersona: (personaId) => {
+          update({ focusPersonaId: typeof personaId === 'string' ? personaId : null })
+        },
+        clearFocusPersona: () => {
+          if (snapshot.focusPersonaId !== null) update({ focusPersonaId: null })
+        },
+        dispose: () => {
+          if (channel !== null) {
+            if (channelListener !== null) channel.removeEventListener('message', channelListener)
+            channel.close()
+            channel = null
+            channelListener = null
+          }
+        },
+      }
+    }
+
+    const CSS = `
+.pw-page { display:flex; width:100%; height:100%; min-width:0; min-height:0; overflow:hidden; color:var(--dsw-alias-label-primary); background:var(--dsw-alias-bg-base); font-size:14px; line-height:1.6; }
+.pw-scroll { flex:1; min-height:0; overflow:auto; scrollbar-gutter:stable; }
+.pw-content { max-width:calc(960px + 2 * clamp(24px, 4vw, 48px)); margin:0 auto; padding:28px clamp(24px, 4vw, 48px) 48px; box-sizing:border-box; min-height:100%; }
+.pw-heading { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:24px; }
+.pw-headingText { min-width:0; }
+.pw-heading h1 { margin:0; font-size:20px; line-height:28px; font-weight:500; }
+.pw-subtitle { margin:8px 0 0; max-width:760px; color:var(--dsw-alias-label-secondary); font-size:13px; line-height:1.7; }
+.pw-grid { display:grid; grid-template-columns:minmax(220px, 300px) minmax(0, 1fr); gap:24px; align-items:start; }
+@media (max-width: 860px) { .pw-grid { grid-template-columns:1fr; } .pw-content { padding:20px 20px 40px; } .pw-listPane { max-height:280px; } .pw-list { overflow:auto; } }
+.pw-card { border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-layer-1); }
+.pw-listPane { display:flex; flex-direction:column; gap:10px; padding:12px; min-width:0; }
+.pw-listHeader { display:flex; align-items:baseline; justify-content:space-between; gap:8px; padding:2px 4px 0; }
+.pw-listHeader h2 { margin:0; font-size:13px; line-height:20px; font-weight:500; }
+.pw-count { color:var(--dsw-alias-label-secondary); font-size:12px; white-space:nowrap; }
+.pw-list { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.pw-row { display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%; padding:9px 10px; border:1px solid transparent; border-radius:8px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; box-sizing:border-box; }
+.pw-row:hover:not(:disabled) { background:var(--dsw-alias-bg-layer-2); }
+.pw-row:disabled { cursor:default; opacity:.6; }
+.pw-rowActive { border-color:var(--dsw-alias-brand-primary); background:color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent); }
+.pw-rowActive:hover:not(:disabled) { background:color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent); }
+.pw-rowTitle { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; line-height:20px; font-weight:500; }
+.pw-rowMeta { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-rowUsage { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-editor { display:flex; flex-direction:column; gap:16px; padding:20px; min-width:0; }
+.pw-editorHeader { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.pw-editorHeader h2 { margin:0; font-size:15px; line-height:22px; font-weight:500; }
+.pw-dirty { flex:none; color:var(--dsw-alias-state-warn-primary); font-size:12px; line-height:18px; }
+.pw-field { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.pw-field label { display:flex; align-items:baseline; justify-content:space-between; gap:8px; font-size:13px; line-height:20px; font-weight:500; }
+.pw-counter { color:var(--dsw-alias-label-secondary); font-size:12px; font-weight:400; line-height:18px; }
+.pw-input, .pw-textarea { width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; line-height:20px; outline:none; }
+.pw-input::placeholder, .pw-textarea::placeholder { color:var(--dsw-alias-label-secondary); }
+.pw-input:focus, .pw-textarea:focus { border-color:var(--dsw-alias-brand-primary); box-shadow:0 0 0 2px color-mix(in srgb, var(--dsw-alias-brand-primary) 18%, transparent); }
+.pw-input:disabled, .pw-textarea:disabled { opacity:.6; cursor:default; }
+.pw-textarea { min-height:240px; resize:vertical; line-height:1.7; }
+.pw-hint { margin:0; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.pw-btn { display:inline-flex; align-items:center; justify-content:center; height:32px; padding:0 12px; box-sizing:border-box; border:1px solid var(--dsw-alias-border-l2); border-radius:8px; background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; line-height:20px; cursor:pointer; white-space:nowrap; }
+.pw-btn:hover:not(:disabled) { background:var(--dsw-alias-bg-layer-2); }
+.pw-btn:disabled { opacity:.5; cursor:default; }
+.pw-btnPrimary { border-color:var(--dsw-alias-brand-primary); background:var(--dsw-alias-brand-primary); color:var(--dsw-alias-bg-base); }
+.pw-btnPrimary:hover:not(:disabled) { background:var(--dsw-alias-brand-primary); opacity:.9; }
+.pw-btnDanger { border-color:var(--dsw-alias-state-error-primary); color:var(--dsw-alias-state-error-primary); }
+.pw-btn:focus-visible, .pw-row:focus-visible, .pw-chip:focus-visible, .pw-link:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
+.pw-alert, .pw-notice { padding:8px 10px; border-radius:8px; font-size:12px; line-height:18px; overflow-wrap:anywhere; }
+.pw-alert { border:1px solid var(--dsw-alias-state-error-primary); color:var(--dsw-alias-state-error-primary); background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); }
+.pw-notice { border:1px solid var(--dsw-alias-state-success-primary); color:var(--dsw-alias-state-success-primary); background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent); }
+.pw-callout { display:flex; flex-direction:column; gap:10px; padding:10px 12px; border:1px solid var(--dsw-alias-state-warn-primary); border-radius:8px; background:color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, transparent); }
+.pw-callout strong { display:block; font-size:13px; line-height:20px; font-weight:500; }
+.pw-callout p { margin:2px 0 0; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:28px 16px; border:1px dashed var(--dsw-alias-border-l2); border-radius:10px; text-align:center; }
+.pw-emptyMark { display:flex; align-items:center; justify-content:center; width:44px; height:44px; margin-bottom:4px; color:var(--dsw-alias-label-secondary); }
+.pw-emptyTitle { margin:0; font-size:14px; line-height:22px; font-weight:500; }
+.pw-emptyText { margin:0; max-width:300px; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-placeholder { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:280px; padding:32px; text-align:center; color:var(--dsw-alias-label-secondary); }
+.pw-placeholder h2 { margin:0; color:var(--dsw-alias-label-primary); font-size:14px; line-height:22px; font-weight:500; }
+.pw-placeholder p { margin:0; font-size:12px; line-height:18px; }
+.pw-placeholderIcon { display:flex; color:var(--dsw-alias-label-secondary); margin-bottom:4px; }
+.pw-placeholderAction { margin-top:8px; }
+.pw-toolbar { width:100%; box-sizing:border-box; padding:0 16px 8px; color:var(--dsw-alias-label-primary); font-size:13px; }
+.pw-toolbarInner { display:flex; flex-wrap:wrap; align-items:center; gap:8px; max-width:860px; margin:0 auto; min-width:0; }
+.pw-toolbarLabel { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; white-space:nowrap; }
+.pw-toolbarStatus { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; white-space:nowrap; }
+.pw-select { max-width:280px; min-width:120px; height:28px; padding:0 8px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); font:inherit; font-size:12px; line-height:18px; cursor:pointer; }
+.pw-select:hover:not(:disabled) { border-color:var(--dsw-alias-border-l2); background:var(--dsw-alias-bg-layer-2); }
+.pw-select:disabled { opacity:.55; cursor:default; }
+.pw-select:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
+.pw-link { padding:2px 0; border:0; background:transparent; color:var(--dsw-alias-brand-primary); font:inherit; font-size:12px; line-height:18px; cursor:pointer; white-space:nowrap; }
+.pw-link:hover { text-decoration:underline; }
+.pw-toolbarError { flex-basis:100%; color:var(--dsw-alias-state-error-primary); font-size:12px; line-height:18px; overflow-wrap:anywhere; }
+`
+
+    function PersonaGlyph({ size }) {
+      return h('svg', {
+        width: size,
+        height: size,
+        viewBox: '0 0 36 36',
+        fill: 'none',
+        'aria-hidden': true,
+        style: { display: 'block' },
+      },
+      h('circle', { cx: 16, cy: 14, r: 5.5, stroke: 'currentColor', strokeWidth: 2.4 }),
+      h('path', {
+        d: 'M6.5 29.5c0-5.3 4.3-9.5 9.5-9.5s9.5 4.2 9.5 9.5',
+        stroke: 'currentColor',
+        strokeWidth: 2.4,
+        strokeLinecap: 'round',
+      }),
+      h('path', {
+        d: 'M27.5 7.5l1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6-3.6-1.4 3.6-1.4 1.4-3.6z',
+        fill: 'currentColor',
+      }))
+    }
+
+    function PersonaPanelIcon({ size }) {
+      return h(PersonaGlyph, { size })
+    }
+
+    function PersonaToolbar(props) {
+      const { usePersonaWorkbench, selectPersona, retryLoad, openWorkbench, t, sessionId } = props
+      const state = usePersonaWorkbench(snapshot => snapshot)
+      const [actionError, setActionError] = useState(null)
+      const [acting, setActing] = useState(false)
+      const activeId = state.selections[sessionId]
+      const active = activeId === undefined ? undefined : state.personas.find(persona => persona.id === activeId)
+      const disabled = acting || state.pending > 0
+
+      useEffect(() => {
+        setActionError(null)
+        setActing(false)
+      }, [sessionId])
+
+      const applySelection = (personaId) => {
+        if (acting) return
+        setActing(true)
+        setActionError(null)
+        Promise.resolve()
+          .then(() => selectPersona(personaId))
+          .catch((error) => { setActionError(error) })
+          .finally(() => { setActing(false) })
+      }
+
+      const children = []
+      if (state.status === 'loading') {
+        children.push(h('span', { key: 'loading', className: 'pw-toolbarLabel' }, t('toolbar.loading')))
+      } else if (state.status === 'error') {
+        children.push(h('span', { key: 'label', className: 'pw-toolbarLabel' }, t('toolbar.label')))
+        children.push(h('span', { key: 'error', className: 'pw-toolbarStatus', role: 'alert' }, describeError(state.error, t)))
+        children.push(h('button', {
+          key: 'retry',
+          type: 'button',
+          className: 'pw-link',
+          onClick: () => { void retryLoad() },
+        }, t('toolbar.retry')))
+      } else if (state.personas.length === 0) {
+        children.push(h('span', { key: 'label', className: 'pw-toolbarLabel' }, t('toolbar.label')))
+        children.push(h('span', { key: 'empty', className: 'pw-toolbarStatus' }, t('toolbar.empty')))
+        children.push(h('button', {
+          key: 'open',
+          type: 'button',
+          className: 'pw-link',
+          onClick: () => { openWorkbench(null) },
+        }, t('toolbar.open')))
+      } else {
+        children.push(h('label', { key: 'label', className: 'pw-toolbarLabel', htmlFor: 'pw-toolbar-select' }, t('toolbar.label')))
+        children.push(h('select', {
+          key: 'select',
+          id: 'pw-toolbar-select',
+          className: 'pw-select',
+          value: active === undefined ? '' : active.id,
+          disabled,
+          'aria-busy': disabled,
+          'aria-label': t('toolbar.label'),
+          title: active === undefined ? t('toolbar.none') : active.name,
+          onChange: (event) => { applySelection(event.target.value === '' ? null : event.target.value) },
+        },
+        h('option', { value: '' }, t('toolbar.none')),
+        state.personas.map(persona => h('option', { key: persona.id, value: persona.id }, persona.name))))
+        if (disabled) {
+          children.push(h('span', { key: 'switching', className: 'pw-toolbarStatus', role: 'status' }, t('toolbar.switching')))
+        }
+        children.push(h('button', {
+          key: 'open',
+          type: 'button',
+          className: 'pw-link',
+          onClick: () => { openWorkbench(active === undefined ? null : active.id) },
+        }, t('toolbar.open')))
+      }
+
+      if (actionError !== null) {
+        children.push(h('span', { key: 'actionError', className: 'pw-toolbarError', role: 'alert' }, describeError(actionError, t)))
+      }
+
+      return h('div', { className: 'pw-toolbar' },
+        h('style', null, CSS),
+        h('div', { className: 'pw-toolbarInner', role: 'group', 'aria-label': t('toolbar.label') }, children))
+    }
+
+    function PersonaWorkbenchPage(props) {
+      const { usePersonaWorkbench, savePersona, deletePersona, retryLoad, clearFocusPersona, t } = props
+      const state = usePersonaWorkbench(snapshot => snapshot)
+      const { status, personas, selections, pending, focusPersonaId } = state
+      const [selectedId, setSelectedId] = useState(workbenchDraftMemory.selectedId)
+      const [creating, setCreating] = useState(workbenchDraftMemory.creating)
+      const [draft, setDraft] = useState(workbenchDraftMemory.draft)
+      const [baseRevision, setBaseRevision] = useState(workbenchDraftMemory.baseRevision)
+      const [leaveTarget, setLeaveTarget] = useState(null)
+      const [confirmDelete, setConfirmDelete] = useState(false)
+      const [busy, setBusy] = useState(null)
+      const [actionError, setActionError] = useState(null)
+      const [notice, setNotice] = useState(null)
+      const confirmCancelRef = useRef(null)
+      const deleteButtonRef = useRef(null)
+      const focusDeleteAfterCancelRef = useRef(false)
+
+      const selected = creating || selectedId === null
+        ? undefined
+        : personas.find(persona => persona.id === selectedId)
+      const baseline = creating || selected === undefined
+        ? EMPTY_DRAFT
+        : { name: selected.name, description: selected.description, prompt: selected.prompt }
+      const dirty = draft.name !== baseline.name
+        || draft.description !== baseline.description
+        || draft.prompt !== baseline.prompt
+      const dirtyRef = useRef(false)
+      dirtyRef.current = dirty
+
+      // Keep unsaved work across main-panel navigation and protect it from a page unload.
+      useEffect(() => {
+        workbenchDraftMemory.selectedId = selectedId
+        workbenchDraftMemory.creating = creating
+        workbenchDraftMemory.draft = draft
+        workbenchDraftMemory.baseRevision = baseRevision
+      }, [selectedId, creating, draft, baseRevision])
+
+      useEffect(() => {
+        if (!dirty) return
+        const onBeforeUnload = (event) => {
+          event.preventDefault()
+          event.returnValue = ''
+        }
+        window.addEventListener('beforeunload', onBeforeUnload)
+        return () => { window.removeEventListener('beforeunload', onBeforeUnload) }
+      }, [dirty])
+
+      const usage = useMemo(() => {
+        const counts = new Map()
+        for (const personaId of Object.values(selections)) {
+          counts.set(personaId, (counts.get(personaId) || 0) + 1)
+        }
+        return counts
+      }, [selections])
+
+      // Keep the selected persona draft in sync with edits made in another tab
+      // or from the toolbar, unless this editor already has unsaved changes.
+      useEffect(() => {
+        if (creating || selected === undefined || dirtyRef.current) return
+        setDraft(current => current.name === selected.name
+          && current.description === selected.description
+          && current.prompt === selected.prompt
+          ? current
+          : { name: selected.name, description: selected.description, prompt: selected.prompt })
+        setBaseRevision(selected.revision)
+      }, [creating, selected])
+
+      // A toolbar action may ask the workbench to open the persona selected in
+      // that session. An unsaved draft always wins over that navigation intent.
+      useEffect(() => {
+        if (status !== 'ready' || focusPersonaId === null) return
+        clearFocusPersona()
+        if (!creating && focusPersonaId === selectedId) return
+        if (creating) {
+          if (dirtyRef.current) setNotice(t('workbench.focusKeptDraft'))
+          return
+        }
+        if (dirtyRef.current) {
+          setNotice(t('workbench.focusKeptDraft'))
+          return
+        }
+        const persona = personas.find(candidate => candidate.id === focusPersonaId)
+        if (persona !== undefined) openPersona(persona.id)
+      }, [status, focusPersonaId, personas])
+
+      // Select the first persona once the list is ready and nothing is being edited.
+      useEffect(() => {
+        if (status !== 'ready' || creating || selectedId !== null || personas.length === 0) return
+        if (dirtyRef.current || focusPersonaId !== null) return
+        const first = personas[0]
+        setSelectedId(first.id)
+        setDraft({ name: first.name, description: first.description, prompt: first.prompt })
+        setBaseRevision(first.revision)
+      }, [status, creating, selectedId, personas, focusPersonaId])
+
+      // Drop a selection whose persona disappeared; the effect above then selects the next one.
+      useEffect(() => {
+        if (status !== 'ready' || creating || selectedId === null || selected !== undefined) return
+        if (dirtyRef.current) {
+          // The persona was deleted elsewhere while this editor held edits:
+          // keep the draft as a new persona instead of silently discarding it.
+          setCreating(true)
+          setSelectedId(null)
+          setBaseRevision(null)
+          setConfirmDelete(false)
+          setNotice(t('workbench.draftRecovered'))
+          return
+        }
+        setSelectedId(null)
+        setDraft(EMPTY_DRAFT)
+        setBaseRevision(null)
+        setConfirmDelete(false)
+      }, [status, creating, selectedId, selected, t])
+
+      useEffect(() => {
+        if (confirmDelete) {
+          if (confirmCancelRef.current !== null) confirmCancelRef.current.focus()
+          return
+        }
+        if (!focusDeleteAfterCancelRef.current) return
+        focusDeleteAfterCancelRef.current = false
+        if (deleteButtonRef.current !== null) deleteButtonRef.current.focus()
+      }, [confirmDelete])
+
+      useEffect(() => {
+        if (notice === null) return
+        const timer = window.setTimeout(() => { setNotice(null) }, 5000)
+        return () => { window.clearTimeout(timer) }
+      }, [notice])
+
+      const openPersona = (id) => {
+        const persona = personas.find(candidate => candidate.id === id)
+        if (persona === undefined) return
+        setCreating(false)
+        setSelectedId(persona.id)
+        setDraft({ name: persona.name, description: persona.description, prompt: persona.prompt })
+        setBaseRevision(persona.revision)
+        setLeaveTarget(null)
+        setConfirmDelete(false)
+        setActionError(null)
+        setNotice(null)
+      }
+
+      const openNew = () => {
+        setCreating(true)
+        setSelectedId(null)
+        setDraft(EMPTY_DRAFT)
+        setBaseRevision(null)
+        setLeaveTarget(null)
+        setConfirmDelete(false)
+        setActionError(null)
+        setNotice(null)
+      }
+
+      const requestNew = () => {
+        if (creating || busy !== null) return
+        if (dirty) {
+          setLeaveTarget({ kind: 'new' })
+          setConfirmDelete(false)
+          return
+        }
+        openNew()
+      }
+
+      const requestSelect = (id) => {
+        if (busy !== null) return
+        if (!creating && id === selectedId) return
+        if (dirty) {
+          setLeaveTarget({ kind: 'select', id })
+          setConfirmDelete(false)
+          return
+        }
+        openPersona(id)
+      }
+
+      const applyLeave = () => {
+        const target = leaveTarget
+        if (target === null) return
+        if (target.kind === 'new') openNew()
+        else openPersona(target.id)
+      }
+
+      const discard = () => {
+        setLeaveTarget(null)
+        setActionError(null)
+        setNotice(null)
+        if (creating) {
+          setCreating(false)
+          setSelectedId(null)
+          setDraft(EMPTY_DRAFT)
+          setBaseRevision(null)
+          return
+        }
+        if (selected !== undefined) {
+          setDraft({ name: selected.name, description: selected.description, prompt: selected.prompt })
+          setBaseRevision(selected.revision)
+        }
+      }
+
+      const handleSave = async () => {
+        if (busy !== null) return
+        if (selectedId !== null && selected === undefined) {
+          setActionError(errorWithCode('persona-not-found'))
+          return
+        }
+        const name = draft.name.trim()
+        const prompt = draft.prompt.trim()
+        if (name.length === 0) {
+          setActionError(errorWithCode('name-required'))
+          return
+        }
+        if (prompt.length === 0) {
+          setActionError(errorWithCode('prompt-required'))
+          return
+        }
+        setBusy('save')
+        setLeaveTarget(null)
+        setActionError(null)
+        setNotice(null)
+        try {
+          const payload = await savePersona({
+            id: selectedId === null ? undefined : selectedId,
+            expectedRevision: baseRevision === null ? undefined : baseRevision,
+            name,
+            description: draft.description.trim(),
+            prompt,
+          })
+          const savedId = typeof payload.savedPersonaId === 'string' ? payload.savedPersonaId : selectedId
+          const saved = savedId === null
+            ? undefined
+            : payload.personas.find(persona => persona.id === savedId)
+          if (saved === undefined) {
+            setActionError(errorWithCode('generic'))
+            return
+          }
+          const savedDraft = { name: saved.name, description: saved.description, prompt: saved.prompt }
+          setCreating(false)
+          setSelectedId(saved.id)
+          setDraft(savedDraft)
+          setBaseRevision(saved.revision)
+          workbenchDraftMemory.selectedId = saved.id
+          workbenchDraftMemory.creating = false
+          workbenchDraftMemory.draft = savedDraft
+          workbenchDraftMemory.baseRevision = saved.revision
+          setNotice(t('workbench.saved', { name: saved.name }))
+        } catch (error) {
+          setActionError(error)
+        } finally {
+          setBusy(null)
+        }
+      }
+
+      const handleDeleteClick = () => {
+        if (selected === undefined || busy !== null) return
+        setLeaveTarget(null)
+        setActionError(null)
+        setNotice(null)
+        setConfirmDelete(true)
+      }
+
+      const handleDeleteConfirm = async () => {
+        if (selected === undefined || busy !== null) return
+        const name = selected.name
+        setBusy('delete')
+        setActionError(null)
+        setNotice(null)
+        try {
+          const payload = await deletePersona(selected.id)
+          setConfirmDelete(false)
+          if (payload.personas.length === 0) {
+            setCreating(false)
+            setSelectedId(null)
+            setDraft(EMPTY_DRAFT)
+            setBaseRevision(null)
+            workbenchDraftMemory.selectedId = null
+            workbenchDraftMemory.creating = false
+            workbenchDraftMemory.draft = { ...EMPTY_DRAFT }
+            workbenchDraftMemory.baseRevision = null
+          } else {
+            const next = payload.personas[0]
+            const nextDraft = { name: next.name, description: next.description, prompt: next.prompt }
+            setCreating(false)
+            setSelectedId(next.id)
+            setDraft(nextDraft)
+            setBaseRevision(next.revision)
+            workbenchDraftMemory.selectedId = next.id
+            workbenchDraftMemory.creating = false
+            workbenchDraftMemory.draft = nextDraft
+            workbenchDraftMemory.baseRevision = next.revision
+          }
+          setNotice(t('workbench.deleted', { name }))
+        } catch (error) {
+          setActionError(error)
+        } finally {
+          setBusy(null)
+        }
+      }
+
+      const cancelDelete = () => {
+        focusDeleteAfterCancelRef.current = true
+        setConfirmDelete(false)
+      }
+
+      const header = h('header', { className: 'pw-heading' },
+        h('div', { className: 'pw-headingText' },
+          h('h1', null, t('workbench.title')),
+          h('p', { className: 'pw-subtitle' }, t('workbench.subtitle'))),
+        h('button', {
+          type: 'button',
+          className: 'pw-btn pw-btnPrimary',
+          disabled: status !== 'ready' || busy !== null || pending > 0 || creating,
+          onClick: requestNew,
+        }, t('workbench.new')))
+
+      let body
+      if (status === 'loading' || status === 'error') {
+        body = h('section', { className: 'pw-card pw-placeholder', role: status === 'error' ? 'alert' : 'status' },
+          h('h2', null, status === 'loading' ? t('workbench.loading') : t('workbench.loadError')),
+          status === 'error' ? h('p', null, describeError(state.error, t)) : null,
+          status === 'error' ? h('button', {
+            type: 'button',
+            className: 'pw-btn',
+            onClick: () => { void retryLoad() },
+          }, t('workbench.retry')) : null)
+      } else {
+        const listChildren = personas.length === 0
+          ? h('div', { className: 'pw-empty' },
+            h('div', { className: 'pw-emptyMark' }, h(PersonaGlyph, { size: 32 })),
+            h('p', { className: 'pw-emptyTitle' }, t('workbench.emptyTitle')),
+            h('p', { className: 'pw-emptyText' }, t('workbench.emptyBody')))
+          : h('div', { className: 'pw-list' }, personas.map(persona => {
+            const isSelected = !creating && selectedId === persona.id
+            const summary = persona.description.length > 0
+              ? persona.description
+              : persona.prompt.replace(/\s+/g, ' ').slice(0, 80)
+            const count = usage.get(persona.id) || 0
+            return h('button', {
+              key: persona.id,
+              type: 'button',
+              className: isSelected ? 'pw-row pw-rowActive' : 'pw-row',
+              'aria-pressed': isSelected,
+              disabled: busy !== null || pending > 0,
+              onClick: () => { requestSelect(persona.id) },
+            },
+            h('span', { className: 'pw-rowTitle', title: persona.name }, persona.name),
+            h('span', { className: 'pw-rowMeta', title: summary }, summary),
+            count > 0 ? h('span', { className: 'pw-rowUsage' }, t('workbench.usage', { count })) : null)
+          }))
+
+        const listPane = h('section', { className: 'pw-card pw-listPane', 'aria-label': t('workbench.listTitle') },
+          h('div', { className: 'pw-listHeader' },
+            h('h2', null, t('workbench.listTitle')),
+            h('span', { className: 'pw-count' }, t('workbench.listCount', { count: personas.length }))),
+          listChildren)
+
+        let editor
+        if (creating || selected !== undefined) {
+          const title = creating ? t('workbench.newTitle') : t('workbench.editTitle')
+          const locked = busy !== null || pending > 0
+          const canSave = !locked && dirty
+            && draft.name.trim().length > 0
+            && draft.prompt.trim().length > 0
+          const editorChildren = []
+
+          if (leaveTarget !== null) {
+            editorChildren.push(h('div', { key: 'leave', className: 'pw-callout' },
+              h('div', null,
+                h('strong', null, t('workbench.leaveTitle')),
+                h('p', null, t('workbench.leaveBody'))),
+              h('div', { className: 'pw-actions' },
+                h('button', { type: 'button', className: 'pw-btn pw-btnPrimary', onClick: applyLeave }, t('workbench.leaveDiscard')),
+                h('button', { type: 'button', className: 'pw-btn', onClick: () => { setLeaveTarget(null) } }, t('workbench.leaveStay')))))
+          }
+
+          if (actionError !== null) {
+            editorChildren.push(h('div', { key: 'error', className: 'pw-alert', role: 'alert' }, describeError(actionError, t)))
+          }
+
+          if (notice !== null) {
+            editorChildren.push(h('div', { key: 'notice', className: 'pw-notice', role: 'status' }, notice))
+          }
+
+          editorChildren.push(h('div', { key: 'name', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-name' },
+              h('span', null, t('workbench.nameLabel')),
+              h('span', { className: 'pw-counter' }, `${draft.name.length}/${LIMITS.name}`)),
+            h('input', {
+              id: 'pw-name',
+              className: 'pw-input',
+              disabled: locked,
+              value: draft.name,
+              maxLength: LIMITS.name,
+              placeholder: t('workbench.namePlaceholder'),
+              onChange: (event) => {
+                setNotice(null)
+                setActionError(null)
+                setLeaveTarget(null)
+                setDraft(current => ({ ...current, name: event.target.value }))
+              },
+            })))
+
+          editorChildren.push(h('div', { key: 'description', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-description' },
+              h('span', null, t('workbench.descriptionLabel')),
+              h('span', { className: 'pw-counter' }, `${draft.description.length}/${LIMITS.description}`)),
+            h('input', {
+              id: 'pw-description',
+              className: 'pw-input',
+              disabled: locked,
+              value: draft.description,
+              maxLength: LIMITS.description,
+              placeholder: t('workbench.descriptionPlaceholder'),
+              onChange: (event) => {
+                setNotice(null)
+                setActionError(null)
+                setLeaveTarget(null)
+                setDraft(current => ({ ...current, description: event.target.value }))
+              },
+            })))
+
+          editorChildren.push(h('div', { key: 'prompt', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-prompt' },
+              h('span', null, t('workbench.promptLabel')),
+              h('span', { className: 'pw-counter' }, `${draft.prompt.length}/${LIMITS.prompt}`)),
+            h('textarea', {
+              id: 'pw-prompt',
+              className: 'pw-textarea',
+              disabled: locked,
+              value: draft.prompt,
+              maxLength: LIMITS.prompt,
+              placeholder: t('workbench.promptPlaceholder'),
+              onChange: (event) => {
+                setNotice(null)
+                setActionError(null)
+                setLeaveTarget(null)
+                setDraft(current => ({ ...current, prompt: event.target.value }))
+              },
+            }),
+            h('p', { className: 'pw-hint' }, t('workbench.promptHint'))))
+
+          if (confirmDelete && !creating && selected !== undefined) {
+            editorChildren.push(h('div', {
+              key: 'deleteConfirm',
+              className: 'pw-callout',
+              role: 'group',
+              'aria-label': t('workbench.confirmDelete'),
+              onKeyDown: (event) => {
+                if (event.key !== 'Escape') return
+                event.stopPropagation()
+                cancelDelete()
+              },
+            },
+              h('p', null, t('workbench.deleteConfirm', { name: selected.name })),
+              dirty ? h('p', null, t('workbench.deleteConfirmDirty')) : null,
+              h('div', { className: 'pw-actions' },
+                h('button', {
+                  type: 'button',
+                  className: 'pw-btn pw-btnDanger',
+                  disabled: locked,
+                  onClick: () => { void handleDeleteConfirm() },
+                }, busy === 'delete' ? t('workbench.deleting') : t('workbench.confirmDelete')),
+                h('button', {
+                  ref: confirmCancelRef,
+                  type: 'button',
+                  className: 'pw-btn',
+                  disabled: locked,
+                  onClick: cancelDelete,
+                }, t('workbench.cancel')))))
+          } else {
+            const actions = [
+              h('button', {
+                key: 'save',
+                type: 'button',
+                className: 'pw-btn pw-btnPrimary',
+                disabled: !canSave,
+                onClick: () => { void handleSave() },
+              }, busy === 'save' ? t('workbench.saving') : t('workbench.save')),
+              h('button', {
+                key: 'discard',
+                type: 'button',
+                className: 'pw-btn',
+                disabled: locked || (!dirty && !creating),
+                onClick: discard,
+              }, creating ? t('workbench.cancel') : t('workbench.discard')),
+            ]
+            if (!creating) {
+              actions.push(h('button', {
+                key: 'delete',
+                ref: deleteButtonRef,
+                type: 'button',
+                className: 'pw-btn pw-btnDanger',
+                disabled: locked,
+                onClick: handleDeleteClick,
+              }, busy === 'delete' ? t('workbench.deleting') : t('workbench.delete')))
+            }
+            editorChildren.push(h('div', { key: 'actions', className: 'pw-actions' }, actions))
+          }
+
+          editor = h('section', { className: 'pw-card pw-editor', 'aria-label': title },
+            h('div', { className: 'pw-editorHeader' },
+              h('h2', null, title),
+              dirty ? h('span', { className: 'pw-dirty' }, t('workbench.dirty')) : null),
+            editorChildren)
+        } else {
+          editor = personas.length === 0
+            ? h('section', { className: 'pw-card pw-placeholder' },
+              h('div', { className: 'pw-placeholderIcon' }, h(PersonaGlyph, { size: 56 })),
+              h('h2', null, t('workbench.emptyTitle')),
+              h('p', null, t('workbench.emptyBody')),
+              h('button', {
+                type: 'button',
+                className: 'pw-btn pw-btnPrimary pw-placeholderAction',
+                disabled: busy !== null || pending > 0,
+                onClick: requestNew,
+              }, t('workbench.new')))
+            : h('section', { className: 'pw-card pw-placeholder' },
+              h('div', { className: 'pw-placeholderIcon' }, h(PersonaGlyph, { size: 56 })),
+              h('h2', null, t('workbench.emptySelect')),
+              h('p', null, t('workbench.emptySelectBody')))
+        }
+
+        body = h('div', { className: 'pw-grid' }, listPane, editor)
+      }
+
+      return h('div', { className: 'pw-page' },
+        h('style', null, CSS),
+        h('div', { className: 'pw-scroll' },
+          h('div', { className: 'pw-content' }, header, body)))
+    }
+
+    function apply(ctx) {
+      const store = createWorkbenchStore()
+      void store.load()
+      ctx.effect(() => () => { store.dispose() }, 'persona-workbench: dispose browser state')
+      ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'persona-workbench: dictionaries')
+      const t = ctx.locale.bind(NS)
+
+      ctx.effect(() => {
+        const onFocus = () => {
+          const current = store.source.getSnapshot()
+          if (current.status === 'ready') void store.refresh()
+          else if (current.status === 'error') void store.load()
+        }
+        const onVisibility = () => {
+          if (document.visibilityState === 'visible') onFocus()
+        }
+        window.addEventListener('focus', onFocus)
+        document.addEventListener('visibilitychange', onVisibility)
+        return () => {
+          window.removeEventListener('focus', onFocus)
+          document.removeEventListener('visibilitychange', onVisibility)
+        }
+      }, 'persona-workbench: refresh on focus')
+
+      ctx.effect(() => () => {
+        try {
+          if (ctx.layout.panelInfo.getSnapshot().activePanelId === PANEL_ID) ctx.layout.selectPanel(null)
+        } catch {
+          // The layout owner may already be disposing; the panel store also releases missing panels.
+        }
+      }, 'persona-workbench: leave panel on dispose')
+
+      ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+        name: 'sidebar.panellist',
+        id: PANEL_ID,
+        order: 30,
+        locale: NS,
+        label: () => t('panel.title'),
+      }, PersonaPanelIcon))
+
+      ctx.slots.inject('main', () => ctx.slots.register({
+        name: 'main',
+        key: PANEL_ID,
+        locale: NS,
+        inject: () => ({
+          hooks: { personaWorkbench: store.source },
+          savePersona: store.savePersona,
+          deletePersona: store.deletePersona,
+          retryLoad: store.load,
+          clearFocusPersona: store.clearFocusPersona,
+        }),
+      }, PersonaWorkbenchPage))
+
+      ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+        name: 'conversation.input.dock',
+        id: 'persona-workbench',
+        order: 15,
+        locale: NS,
+        inject: sessionId => ({
+          hooks: { personaWorkbench: store.source },
+          selectPersona: personaId => store.selectPersona(sessionId, personaId),
+          retryLoad: store.load,
+          openWorkbench: (personaId) => {
+            store.focusPersona(personaId)
+            ctx.layout.selectPanel(PANEL_ID)
+          },
+        }),
+      }, PersonaToolbar))
+    }
+
+    return {
+      inject: ['slots', 'locale', 'layout'],
+      apply,
+    }
+  },
+})
