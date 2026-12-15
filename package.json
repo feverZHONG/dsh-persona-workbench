@@ -1,6 +1,6 @@
 {
   "name": "@local/persona-workbench",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "private": true,
   "type": "module",
   "description": "Role persona workbench for DSH with a flat UI, grouped editing, AI one-click import, dynamic context, import preview, backups, and per-session switching.",

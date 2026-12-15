@@ -9,7 +9,8 @@ globalThis.window = {
     },
   },
 }
-eval(readFileSync(new URL('../client.js', import.meta.url), 'utf8'))
+const clientSource = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+eval(clientSource)
 
 const hooks = { useEffect() {}, useMemo() {}, useRef() {}, useState() {} }
 const module = loaded.factory(() => ({ createElement() {}, ...hooks }))
@@ -21,7 +22,6 @@ const {
   resolveDraftBaseline,
   dialogueError,
   relationshipNetworkError,
-  zodiacForBirthday,
   parseAiImportResponse,
   parseProfileJson,
   parseProfileText,
@@ -33,14 +33,12 @@ const template = parseProfileJson(JSON.stringify(PERSONA_JSON_TEMPLATE))
 assert.equal(template.draft.name, 'Lia')
 assert.equal(template.draft.userAddress, 'you')
 assert.equal(template.draft.relationship, 'friend')
-assert.equal(template.draft.characterType, 'original')
 assert.equal(template.draft.gender, 'undisclosed')
 assert.equal(template.draft.species, 'human')
 assert.equal(template.draft.title, 'Keeper of Stories')
 assert.equal(template.draft.aliases, 'Lia, Little Star')
 assert.ok(template.draft.appearance.length > 0)
 assert.deepEqual(template.draft.birthday, { year: '1995', month: '04', day: '23' })
-assert.equal(template.draft.mbti, 'INTJ')
 assert.ok(template.draft.personalitySurface.length > 0)
 assert.ok(template.draft.personalityCore.length > 0)
 assert.ok(template.draft.abilities.length > 0)
@@ -50,6 +48,7 @@ assert.ok(template.draft.dislikes.length > 0)
 assert.ok(template.draft.background.length > 0)
 assert.ok(template.draft.speechStyle.length > 0)
 assert.ok(template.draft.catchphrases.length > 0)
+assert.equal(template.draft.voice, '')
 assert.equal(template.draft.emotionFeedback.happy.mild, 'Laughs and shares the moment.')
 assert.equal(template.draft.emotionFeedback.happy.strong, 'Becomes noticeably excited.')
 assert.equal(template.draft.emotionFeedback.happy.extreme, 'Can talk about it for hours.')
@@ -63,6 +62,9 @@ assert.ok(template.filledFields.includes('tagsText'))
 assert.ok(template.filledFields.includes('birthday'))
 assert.ok(template.filledFields.includes('emotionFeedback'))
 assert.ok(template.filledFields.includes('relationships'))
+assert.equal(clientSource.includes('function AutoTextarea'), true)
+assert.equal(clientSource.includes('min-height:40px'), true)
+assert.equal(clientSource.includes('datalist'), false)
 
 const aiPayload = buildAiImportPayload('  角色资料  ', key => key)
 const aiShape = JSON.parse(aiPayload.schema)
@@ -90,7 +92,11 @@ assert.equal(aiPayload.guide.includes('species: workbench.speciesLabel'), true)
 assert.equal(aiPayload.guide.includes('aliases: workbench.aliasesLabel'), true)
 assert.equal(aiPayload.guide.includes('personalitySurface: workbench.personalitySurfaceLabel'), true)
 assert.equal(aiPayload.guide.includes('catchphrases: workbench.catchphrasesLabel'), true)
-assert.equal(aiPayload.guide.includes('voice:'), false)
+assert.equal(aiPayload.guide.includes('voice: workbench.voiceLabel'), true)
+for (const removed of ['description', 'characterType', 'deviceAddress', 'greeting', 'zodiac', 'mbti']) {
+  assert.equal(removed in aiShape, false, removed)
+  assert.equal(aiPayload.guide.includes(`${removed}:`), false, removed)
+}
 assert.equal(aiPayload.guide.includes('emotionFeedback.happy/sad/angry/fear/jealous/nervous'), true)
 
 assert.deepEqual(mergeAiImportSource('', ['A', ' B ', '']), { source: 'A\n\nB', tooLong: false })
@@ -156,7 +162,7 @@ const aliases = parseProfileJson(JSON.stringify({
   角色名字: '莉娅',
   称呼: '你',
   角色关系: '恋人',
-  角色类型: '历史人物',
+  角色声音: 'stella',
   种族: '星海灵族',
   称号: '记录官',
   别名: '小莉、阿娅',
@@ -175,7 +181,7 @@ const aliases = parseProfileJson(JSON.stringify({
 assert.equal(aliases.draft.name, '莉娅')
 assert.equal(aliases.draft.userAddress, '你')
 assert.equal(aliases.draft.relationship, 'lover')
-assert.equal(aliases.draft.characterType, 'historical')
+assert.equal(aliases.draft.voice, 'stella')
 assert.equal(aliases.draft.species, '星海灵族')
 assert.equal(aliases.draft.title, '记录官')
 assert.equal(aliases.draft.aliases, '小莉、阿娅')
@@ -191,34 +197,44 @@ assert.equal(aliases.draft.blockEmoji, true)
 assert.equal(aliases.draft.blockTime, true)
 assert.deepEqual(aliases.draft.dialogues, [{ question: '你好', answer: '你好呀。' }])
 
+const ignoredLegacyFields = parseProfileJson(JSON.stringify({
+  角色名字: '旧字段',
+  称呼: '你',
+  角色简介: '旧简介',
+  角色类型: '历史人物',
+  星座: '白羊座',
+  MBTI: 'INTJ',
+  设备称呼: '终端',
+  开场白: '你好',
+  角色设定: '唯一提示词。',
+}))
+assert.equal(ignoredLegacyFields.draft.prompt, '唯一提示词。')
+for (const removed of ['description', 'characterType', 'deviceAddress', 'greeting', 'zodiac', 'mbti']) {
+  assert.equal(removed in ignoredLegacyFields.draft, false, removed)
+}
+
 const customAttributes = parseProfileJson(JSON.stringify({
   角色名字: '自定义角色',
   称呼: '你',
   性别: '非二元',
   角色关系: '搭档',
-  角色类型: '赛博格',
 }))
 assert.equal(customAttributes.draft.gender, '非二元')
 assert.equal(customAttributes.draft.relationship, '搭档')
-assert.equal(customAttributes.draft.characterType, '赛博格')
 
 const nuancedAttributes = parseProfileJson(JSON.stringify({
   角色名字: '注释角色',
   称呼: '你',
   性别: '男（自定义）',
   角色关系: '朋友（最好的朋友）',
-  角色类型: '原创角色（二创）',
 }))
 assert.equal(nuancedAttributes.draft.gender, '男（自定义）')
 assert.equal(nuancedAttributes.draft.relationship, '朋友（最好的朋友）')
-assert.equal(nuancedAttributes.draft.characterType, '原创角色（二创）')
 
 const storyFields = parseProfileJson(JSON.stringify({
   角色名字: '星海记录官',
   称呼: '你',
   生日: { year: 1995, month: 4, day: 23 },
-  星座: '白羊座',
-  MBTI: 'INTJ',
   角色背景: '来自星海，长期旅行。',
   说话风格: '句尾常加“喵”。',
   情绪反馈: {
@@ -229,7 +245,6 @@ const storyFields = parseProfileJson(JSON.stringify({
   关系网络: [{ 角色名: '阿澈', 别名: '小澈', 关系: '搭档', 详细内容: '一起记录星海。' }],
 }))
 assert.deepEqual(storyFields.draft.birthday, { year: '1995', month: '04', day: '23' })
-assert.equal(storyFields.draft.mbti, 'INTJ')
 assert.equal(storyFields.draft.background, '来自星海，长期旅行。')
 assert.equal(storyFields.draft.speechStyle, '句尾常加“喵”。')
 assert.equal(storyFields.draft.emotionFeedback.happy.mild, '哼歌')
@@ -241,7 +256,6 @@ assert.deepEqual(storyFields.draft.relationships, [{ name: '阿澈', alias: '小
 assert.equal(storyFields.filledFields.includes('birthday'), true)
 assert.equal(storyFields.filledFields.includes('emotionFeedback'), true)
 assert.equal(storyFields.filledFields.includes('relationships'), true)
-assert.equal(storyFields.filledFields.includes('zodiac'), false)
 
 const legacyEmotion = parseProfileJson(JSON.stringify({
   角色名字: '旧版反馈',
@@ -282,6 +296,9 @@ const markdown = parseProfileText(`# 莉娅
 
 ## 角色关系
 - 朋友
+
+## 角色声音
+- stella
 
 ## 角色类型
 - 原创角色
@@ -350,10 +367,9 @@ Q2: 你来自哪里？
 A2: 我来自星海。
 `)
 assert.equal(markdown.draft.name, '莉娅')
-assert.equal(markdown.draft.description, '来自星海的记录官。')
 assert.equal(markdown.draft.prompt, '温柔、认真，喜欢把复杂的事讲清楚。')
 assert.equal(markdown.draft.relationship, 'friend')
-assert.equal(markdown.draft.characterType, 'original')
+assert.equal(markdown.draft.voice, 'stella')
 assert.equal(markdown.draft.species, '星海灵族')
 assert.equal(markdown.draft.title, '记录官')
 assert.equal(markdown.draft.aliases, '小莉，阿娅')
@@ -401,7 +417,7 @@ const unknownSection = parseProfileText(`# 莉娅
 ## 随想
 温柔、好奇。
 `)
-assert.equal(unknownSection.draft.description, '来自星海的记录官。')
+assert.equal(unknownSection.draft.prompt.includes('来自星海的记录官。'), false)
 assert.equal(unknownSection.draft.prompt.includes('## 随想'), true)
 assert.equal(unknownSection.draft.prompt.includes('温柔、好奇。'), true)
 
@@ -423,8 +439,8 @@ const untitledSections = parseProfileText(`## 角色简介
 温柔、好奇。
 `)
 assert.equal(untitledSections.draft.name, '')
-assert.equal(untitledSections.draft.description, '来自星海的记录官。')
 assert.equal(untitledSections.draft.prompt.includes('## 随想'), true)
+assert.equal(untitledSections.draft.prompt.includes('来自星海的记录官。'), false)
 
 const chineseDialogues = parseProfileJson(JSON.stringify({
   name: '中文对话',
@@ -438,7 +454,6 @@ const englishLabels = parseProfileJson(JSON.stringify({
   name: 'English labels',
   userAddress: 'you',
   'Persona details': 'Persona prompt.',
-  'Public summary': 'Public description.',
   'Species': 'Human',
   'Title': 'Keeper',
   'Aliases': 'Little Lia',
@@ -450,11 +465,12 @@ const englishLabels = parseProfileJson(JSON.stringify({
   'Likes': 'Old books.',
   'Dislikes': 'Loud arguments.',
   'Character background': 'Background text.',
+  'Character voice': 'stella',
   'Catchphrases': 'Let the story finish first.',
 }))
 assert.equal(englishLabels.draft.prompt, 'Persona prompt.')
-assert.equal(englishLabels.draft.description, 'Public description.')
 assert.equal(englishLabels.draft.background, 'Background text.')
+assert.equal(englishLabels.draft.voice, 'stella')
 assert.equal(englishLabels.draft.species, 'Human')
 assert.equal(englishLabels.draft.title, 'Keeper')
 assert.equal(englishLabels.draft.aliases, 'Little Lia')
@@ -466,13 +482,6 @@ assert.equal(englishLabels.draft.weaknesses, 'Cannot ask for help.')
 assert.equal(englishLabels.draft.likes, 'Old books.')
 assert.equal(englishLabels.draft.dislikes, 'Loud arguments.')
 assert.equal(englishLabels.draft.catchphrases, 'Let the story finish first.')
-
-assert.equal(zodiacForBirthday({ month: '06', day: '20' }), 'gemini')
-assert.equal(zodiacForBirthday({ month: '06', day: '21' }), 'cancer')
-assert.equal(zodiacForBirthday({ month: '10', day: '22' }), 'libra')
-assert.equal(zodiacForBirthday({ month: '10', day: '23' }), 'scorpio')
-assert.equal(zodiacForBirthday({ month: '11', day: '21' }), 'scorpio')
-assert.equal(zodiacForBirthday({ month: '11', day: '22' }), 'sagittarius')
 
 const externalBaseline = { ...template.draft, prompt: 'External update.' }
 const localEdit = { ...template.draft, background: 'Local edit.' }

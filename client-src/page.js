@@ -14,6 +14,7 @@
       const [previewText, setPreviewText] = useState(null)
       const [query, setQuery] = useState('')
       const [favoritesOnly, setFavoritesOnly] = useState(false)
+      const [voiceCatalog, setVoiceCatalog] = useState({ status: 'loading', providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' })
       const [importPreview, setImportPreview] = useState(null)
       const [previewReplaceConfirm, setPreviewReplaceConfirm] = useState(false)
       const [aiImport, setAiImport] = useState(null)
@@ -92,6 +93,32 @@
         setPreviewText(null)
       }, [selectedId, creating, draft])
 
+      useEffect(() => {
+        let cancelled = false
+        const loadVoices = async () => {
+          try {
+            const response = await fetch(`${BASE}/tts`, { headers: { accept: 'application/json' } })
+            const payload = await readJson(response)
+            if (!response.ok || payload === null || typeof payload !== 'object') throw new Error('TTS catalog unavailable')
+            if (cancelled) return
+            setVoiceCatalog({
+              status: 'ready',
+              providerId: typeof payload.providerId === 'string' ? payload.providerId : '',
+              providerName: typeof payload.providerName === 'string' ? payload.providerName : '',
+              voices: Array.isArray(payload.voices) ? payload.voices.filter(voice => typeof voice === 'string') : [],
+              selectedVoice: typeof payload.selectedVoice === 'string' ? payload.selectedVoice : '',
+              availability: typeof payload.availability === 'string' ? payload.availability : 'unavailable',
+            })
+          } catch {
+            if (!cancelled) {
+              setVoiceCatalog({ status: 'error', providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' })
+            }
+          }
+        }
+        void loadVoices()
+        return () => { cancelled = true }
+      }, [])
+
       const usage = useMemo(() => {
         const counts = new Map()
         for (const personaId of Object.values(selections)) {
@@ -118,23 +145,16 @@
             persona.name,
             persona.userAddress,
             persona.selfAddress,
-            persona.deviceAddress,
             persona.identity,
             persona.gender,
             optionDisplayText(persona.gender, GENDER_OPTIONS, t),
-            persona.description,
             persona.species,
             persona.title,
             persona.aliases,
             persona.appearance,
             persona.relationship,
             optionDisplayText(persona.relationship, RELATIONSHIP_OPTIONS, t),
-            persona.characterType,
-            optionDisplayText(persona.characterType, CHARACTER_TYPE_OPTIONS, t),
             birthdayText,
-            persona.zodiac,
-            optionDisplayText(persona.zodiac, ZODIAC_OPTIONS, t),
-            persona.mbti,
             persona.personalitySurface,
             persona.personalityCore,
             persona.abilities,
@@ -146,8 +166,8 @@
             persona.catchphrases,
             ...emotionFeedbackValues(persona.emotionFeedback),
             ...relationships.flatMap(item => [item.name, item.alias, item.relation, item.detail]),
-            persona.greeting,
             ...dialogues.flatMap(item => [item.question, item.answer]),
+            persona.voice,
             persona.prompt,
             ...tags,
           ]
@@ -333,7 +353,6 @@
         const name = draft.name.trim()
         const userAddress = draft.userAddress.trim()
         const selfAddress = draft.selfAddress.trim()
-        const deviceAddress = draft.deviceAddress.trim()
         const identity = draft.identity.trim()
         const prompt = draft.prompt.trim()
         if (name.length === 0) {
@@ -383,17 +402,13 @@
             name,
             userAddress,
             selfAddress,
-            deviceAddress,
             identity,
-            description: draft.description.trim(),
             species: draft.species.trim(),
             title: draft.title.trim(),
             aliases: draft.aliases.trim(),
             appearance: draft.appearance.trim(),
             relationship: draft.relationship,
-            characterType: draft.characterType,
             birthday: draft.birthday,
-            mbti: draft.mbti.trim(),
             personalitySurface: draft.personalitySurface.trim(),
             personalityCore: draft.personalityCore.trim(),
             abilities: draft.abilities.trim(),
@@ -409,7 +424,7 @@
             blockTime: draft.blockTime,
             avatar: draft.avatar,
             gender: draft.gender,
-            greeting: draft.greeting.trim(),
+            voice: draft.voice,
             dialogues: draft.dialogues,
             tags,
             favorite: draft.favorite,
@@ -447,7 +462,6 @@
         const name = draft.name.trim()
         const userAddress = draft.userAddress.trim()
         const selfAddress = draft.selfAddress.trim()
-        const deviceAddress = draft.deviceAddress.trim()
         const identity = draft.identity.trim()
         const prompt = draft.prompt.trim()
         if (name.length === 0) {
@@ -486,17 +500,13 @@
             name,
             userAddress,
             selfAddress,
-            deviceAddress,
             identity,
-            description: draft.description.trim(),
             species: draft.species.trim(),
             title: draft.title.trim(),
             aliases: draft.aliases.trim(),
             appearance: draft.appearance.trim(),
             relationship: draft.relationship,
-            characterType: draft.characterType,
             birthday: draft.birthday,
-            mbti: draft.mbti.trim(),
             personalitySurface: draft.personalitySurface.trim(),
             personalityCore: draft.personalityCore.trim(),
             abilities: draft.abilities.trim(),
@@ -511,7 +521,7 @@
             blockEmoji: draft.blockEmoji,
             blockTime: draft.blockTime,
             gender: draft.gender,
-            greeting: draft.greeting.trim(),
+            voice: draft.voice,
             dialogues: draft.dialogues,
             prompt,
           })
@@ -961,18 +971,13 @@
             name: persona.name,
             userAddress: persona.userAddress,
             selfAddress: persona.selfAddress,
-            deviceAddress: persona.deviceAddress,
             identity: persona.identity,
-            description: persona.description,
             species: persona.species,
             title: persona.title,
             aliases: persona.aliases,
             appearance: persona.appearance,
             relationship: persona.relationship,
-            characterType: persona.characterType,
             birthday: persona.birthday,
-            zodiac: persona.zodiac,
-            mbti: persona.mbti,
             personalitySurface: persona.personalitySurface,
             personalityCore: persona.personalityCore,
             abilities: persona.abilities,
@@ -988,7 +993,7 @@
             blockTime: persona.blockTime === true,
             avatar: persona.avatar,
             gender: persona.gender,
-            greeting: persona.greeting,
+            voice: persona.voice,
             dialogues: Array.isArray(persona.dialogues) ? persona.dialogues : [],
             tags: Array.isArray(persona.tags) ? persona.tags : [],
             favorite: persona.favorite === true,
@@ -1188,10 +1193,10 @@
               h('p', { className: 'pw-emptyText' }, t('workbench.noMatchBody')))
             : h('div', { className: 'pw-list' }, filteredPersonas.map(persona => {
             const isSelected = !creating && selectedId === persona.id
-            const summary = persona.description.length > 0
-              ? persona.description
-              : persona.identity.length > 0
-                ? persona.identity
+            const summary = persona.identity.length > 0
+              ? persona.identity
+              : persona.background.length > 0
+                ? persona.background.replace(/\s+/g, ' ').slice(0, 80)
                 : persona.prompt.replace(/\s+/g, ' ').slice(0, 80)
             const tags = Array.isArray(persona.tags) ? persona.tags : []
             const tagSummary = tags.slice(0, 3).join(' · ') + (tags.length > 3 ? ' …' : '')
@@ -1272,11 +1277,11 @@
                   h('label', { htmlFor: 'pw-ai-source' },
                     h('span', null, t('workbench.aiImportSourceLabel')),
                     h('span', { className: 'pw-counter' }, `${aiImport.source.length}/${AI_SOURCE_MAX}`)),
-                  h('textarea', {
+                  h(AutoTextarea, {
                     id: 'pw-ai-source',
                     className: 'pw-textarea pw-aiSource',
                     disabled: aiBlocked,
-                    ref: aiSourceRef,
+                    inputRef: aiSourceRef,
                     'aria-describedby': 'pw-ai-hint',
                     value: aiImport.source,
                     maxLength: AI_SOURCE_MAX,
@@ -1474,6 +1479,7 @@
             clearFieldMessages,
             avatarInputRef,
             handleAvatarFile,
+            voiceCatalog,
           })
 
           editorChildren.push(
@@ -1482,7 +1488,11 @@
                 h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '🧩'),
                 h('span', null, t('workbench.sectionCore'))),
               coreFields),
-            h('details', { key: 'advancedSection', className: 'pw-advanced' },
+            h('details', {
+              key: 'advancedSection',
+              className: 'pw-advanced',
+              onToggle: () => { window.dispatchEvent(new Event('persona-workbench:resize')) },
+            },
               h('summary', { className: 'pw-advancedSummary' },
                 h('span', { className: 'pw-chevron', 'aria-hidden': true }, '▸'),
                 h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '⚙️'),

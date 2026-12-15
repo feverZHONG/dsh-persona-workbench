@@ -16,17 +16,13 @@
       name: '',
       userAddress: '',
       selfAddress: '',
-      deviceAddress: '',
       identity: '',
-      description: '',
       species: '',
       title: '',
       aliases: '',
       appearance: '',
       relationship: '',
-      characterType: '',
       birthday: { year: '', month: '', day: '' },
-      mbti: '',
       personalitySurface: '',
       personalityCore: '',
       abilities: '',
@@ -40,7 +36,7 @@
       relationships: [],
       avatar: '',
       gender: 'undisclosed',
-      greeting: '',
+      voice: '',
       dialogues: [],
       blockEmoji: false,
       blockTime: false,
@@ -109,24 +105,6 @@
         month: birthday.month.padStart(2, '0'),
         day: birthday.day.padStart(2, '0'),
       }
-    }
-    function zodiacForBirthday(birthday) {
-      if (birthday === null || typeof birthday !== 'object') return ''
-      const month = Number(birthday.month)
-      const day = Number(birthday.day)
-      if (!Number.isInteger(month) || !Number.isInteger(day) || month < 1 || month > 12 || day < 1 || day > 31) return ''
-      if (month === 1) return day <= 19 ? 'capricorn' : 'aquarius'
-      if (month === 2) return day <= 18 ? 'aquarius' : 'pisces'
-      if (month === 3) return day <= 20 ? 'pisces' : 'aries'
-      if (month === 4) return day <= 19 ? 'aries' : 'taurus'
-      if (month === 5) return day <= 20 ? 'taurus' : 'gemini'
-      if (month === 6) return day <= 20 ? 'gemini' : 'cancer'
-      if (month === 7) return day <= 22 ? 'cancer' : 'leo'
-      if (month === 8) return day <= 22 ? 'leo' : 'virgo'
-      if (month === 9) return day <= 22 ? 'virgo' : 'libra'
-      if (month === 10) return day <= 22 ? 'libra' : 'scorpio'
-      if (month === 11) return day <= 21 ? 'scorpio' : 'sagittarius'
-      return day <= 21 ? 'sagittarius' : 'capricorn'
     }
     function relationshipsFromPersona(relationships) {
       if (!Array.isArray(relationships)) return []
@@ -327,17 +305,13 @@
         name: persona.name,
         userAddress: typeof persona.userAddress === 'string' ? persona.userAddress : '',
         selfAddress: typeof persona.selfAddress === 'string' ? persona.selfAddress : '',
-        deviceAddress: typeof persona.deviceAddress === 'string' ? persona.deviceAddress : '',
         identity: typeof persona.identity === 'string' ? persona.identity : '',
-        description: typeof persona.description === 'string' ? persona.description : '',
         species: typeof persona.species === 'string' ? persona.species : '',
         title: typeof persona.title === 'string' ? persona.title : '',
         aliases: typeof persona.aliases === 'string' ? persona.aliases : '',
         appearance: typeof persona.appearance === 'string' ? persona.appearance : '',
         relationship: typeof persona.relationship === 'string' ? persona.relationship : '',
-        characterType: typeof persona.characterType === 'string' ? persona.characterType : '',
         birthday: normalizeBirthdayValue(persona.birthday) || { year: '', month: '', day: '' },
-        mbti: typeof persona.mbti === 'string' ? persona.mbti : '',
         personalitySurface: typeof persona.personalitySurface === 'string' ? persona.personalitySurface : '',
         personalityCore: typeof persona.personalityCore === 'string' ? persona.personalityCore : '',
         abilities: typeof persona.abilities === 'string' ? persona.abilities : '',
@@ -351,7 +325,7 @@
         relationships: relationshipsFromPersona(persona.relationships),
         avatar: typeof persona.avatar === 'string' ? persona.avatar : '',
         gender: typeof persona.gender === 'string' && persona.gender.length > 0 ? persona.gender : 'undisclosed',
-        greeting: typeof persona.greeting === 'string' ? persona.greeting : '',
+        voice: typeof persona.voice === 'string' ? persona.voice : '',
         dialogues: dialoguesFromPersona(persona.dialogues),
         blockEmoji: persona.blockEmoji === true,
         blockTime: persona.blockTime === true,
@@ -364,17 +338,13 @@
       return a.name === b.name
         && a.userAddress === b.userAddress
         && a.selfAddress === b.selfAddress
-        && a.deviceAddress === b.deviceAddress
         && a.identity === b.identity
-        && a.description === b.description
         && a.species === b.species
         && a.title === b.title
         && a.aliases === b.aliases
         && a.appearance === b.appearance
         && a.relationship === b.relationship
-        && a.characterType === b.characterType
         && sameBirthday(a.birthday, b.birthday)
-        && a.mbti === b.mbti
         && a.personalitySurface === b.personalitySurface
         && a.personalityCore === b.personalityCore
         && a.abilities === b.abilities
@@ -388,7 +358,7 @@
         && sameRelationships(a.relationships, b.relationships)
         && a.avatar === b.avatar
         && a.gender === b.gender
-        && a.greeting === b.greeting
+        && a.voice === b.voice
         && sameDialogues(a.dialogues, b.dialogues)
         && a.blockEmoji === b.blockEmoji
         && a.blockTime === b.blockTime
@@ -405,9 +375,7 @@
       name: 'Lia',
       userAddress: 'you',
       selfAddress: 'Lia',
-      deviceAddress: 'terminal',
       identity: 'friendly companion',
-      description: 'A short introduction to this persona.',
       species: 'human',
       title: 'Keeper of Stories',
       aliases: 'Lia, Little Star',
@@ -415,9 +383,7 @@
       avatar: '',
       gender: 'undisclosed',
       relationship: 'friend',
-      characterType: 'original',
       birthday: { year: '1995', month: '04', day: '23' },
-      mbti: 'INTJ',
       personalitySurface: 'Warm, playful, and easy to talk to.',
       personalityCore: 'Protective, disciplined, and quietly stubborn about keeping promises.',
       abilities: 'Can recall any story she has heard and find hidden patterns in them.',
@@ -439,10 +405,10 @@
       relationships: [
         { name: 'Alex', alias: 'Al', relation: 'friend', detail: 'A close companion who shares the persona\'s adventures.' },
       ],
-      greeting: 'Hello! How can I help you today?',
       dialogues: [
         { question: 'How are you?', answer: 'I am here and ready to help.' },
       ],
+      voice: '',
       blockEmoji: false,
       blockTime: false,
       tags: ['example', 'friendly'],

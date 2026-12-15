@@ -24,6 +24,49 @@
       return h(PersonaGlyph, { size })
     }
 
+    function AutoTextarea(inputProps) {
+      const { inputRef, ...props } = inputProps
+      const ref = useRef(null)
+      useEffect(() => {
+        if (inputRef === undefined || inputRef === null) return undefined
+        inputRef.current = ref.current
+        return () => { inputRef.current = null }
+      }, [inputRef])
+      useEffect(() => {
+        const element = ref.current
+        if (element === null) return undefined
+        let lastWidth = -1
+        const resize = () => {
+          lastWidth = element.clientWidth
+          const border = element.offsetHeight - element.clientHeight
+          element.style.height = 'auto'
+          const target = element.scrollHeight + border
+          if (Math.abs(element.offsetHeight - target) > 1) element.style.height = `${target}px`
+        }
+        const onResize = () => {
+          if (element.clientWidth === lastWidth) return
+          resize()
+        }
+        resize()
+        if (typeof ResizeObserver !== 'undefined') {
+          const observer = new ResizeObserver(onResize)
+          observer.observe(element)
+          window.addEventListener('persona-workbench:resize', resize)
+          return () => {
+            observer.disconnect()
+            window.removeEventListener('persona-workbench:resize', resize)
+          }
+        }
+        window.addEventListener('resize', onResize)
+        window.addEventListener('persona-workbench:resize', resize)
+        return () => {
+          window.removeEventListener('resize', onResize)
+          window.removeEventListener('persona-workbench:resize', resize)
+        }
+      }, [props.value, props.disabled])
+      return h('textarea', { rows: 1, ...props, ref })
+    }
+
     function PersonaToolbar(props) {
       const { usePersonaWorkbench, selectPersona, retryLoad, openWorkbench, t, sessionId } = props
       const state = usePersonaWorkbench(snapshot => snapshot)
@@ -144,7 +187,7 @@
         h('div', { className: 'pw-emotionGrid' }, cells),
         h('div', { className: 'pw-emotionNote' },
           h('label', { htmlFor: `${idPrefix}-note` }, t('workbench.emotionFeedbackNoteLabel')),
-          h('textarea', {
+          h(AutoTextarea, {
             id: `${idPrefix}-note`,
             className: 'pw-textarea pw-textareaShort',
             disabled,
@@ -280,7 +323,7 @@
                 })),
               h('div', { className: 'pw-relationshipColumn pw-relationshipColumnDetail' },
                 h('label', { htmlFor: `${idPrefix}-detail-${index}` }, t('workbench.relationshipNetworkDetail')),
-                h('textarea', {
+                h(AutoTextarea, {
                   id: `${idPrefix}-detail-${index}`,
                   className: 'pw-textarea pw-textareaShort',
                   disabled,
@@ -318,7 +361,6 @@
           className: 'pw-input',
           type: 'text',
           value: text,
-          list: `${id}-options`,
           placeholder,
           maxLength,
           disabled,
@@ -334,9 +376,7 @@
             setText(next)
             onChange(matchOptionInput(next, options, t))
           },
-        }),
-        h('datalist', { id: `${id}-options` },
-          options.map(([token, labelKey]) => h('option', { key: token, value: t(labelKey) }))))
+        }))
     }
 
     function ImportPreviewField(props) {
@@ -369,7 +409,7 @@
           onChange: (event) => onChange(definition.field, event.target.value),
         })
       } else if (definition.kind === 'textarea') {
-        control = h('textarea', {
+        control = h(AutoTextarea, {
           className: definition.tall === true ? 'pw-textarea' : 'pw-textarea pw-textareaShort',
           value: typeof draft[definition.field] === 'string' ? draft[definition.field] : '',
           maxLength: definition.maxLength,
@@ -425,7 +465,7 @@
             dialogues.map((dialogue, index) => h('div', { key: index, className: 'pw-dialogueRow' },
               h('div', { className: 'pw-dialogueColumn' },
                 h('label', { htmlFor: `pw-import-dialogue-q-${index}` }, `Q${index + 1}`),
-                h('textarea', {
+                h(AutoTextarea, {
                   id: `pw-import-dialogue-q-${index}`,
                   className: 'pw-textarea pw-textareaShort',
                   disabled,
@@ -435,7 +475,7 @@
                 })),
               h('div', { className: 'pw-dialogueColumn' },
                 h('label', { htmlFor: `pw-import-dialogue-a-${index}` }, `A${index + 1}`),
-                h('textarea', {
+                h(AutoTextarea, {
                   id: `pw-import-dialogue-a-${index}`,
                   className: 'pw-textarea pw-textareaShort',
                   disabled,

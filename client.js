@@ -17,17 +17,13 @@ const LIMITS = {
   name: 80,
   userAddress: 80,
   selfAddress: 80,
-  deviceAddress: 80,
   identity: 240,
-  description: 240,
   species: 80,
   title: 120,
   aliases: 300,
   appearance: 1_600,
   gender: 80,
   relationship: 80,
-  characterType: 80,
-  mbti: 32,
   personalitySurface: 1_600,
   personalityCore: 1_600,
   abilities: 1_600,
@@ -42,17 +38,17 @@ const LIMITS = {
   relationshipCount: 20,
   relationshipFieldLength: 80,
   relationshipDetailLength: 1_000,
-  greeting: 2_000,
   prompt: 16_000,
   tagCount: 10,
   tagLength: 32,
   dialogueCount: 20,
   dialogueLength: 1_000,
+  voice: 160,
   avatar: 400_000,
 }
 
 const EXPORT_FORMAT = 'dsh-persona-workbench'
-const EXPORT_VERSION = 8
+const EXPORT_VERSION = 9
 const IMPORT_FORMAT = EXPORT_FORMAT
 const IMPORT_VERSION = EXPORT_VERSION
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024
@@ -72,28 +68,6 @@ const AVATAR_DATA_MAX = 400_000
       ['family', 'workbench.relationshipFamily'],
       ['pet', 'workbench.relationshipPet'],
       ['other', 'workbench.relationshipOther'],
-    ]
-    const CHARACTER_TYPE_OPTIONS = [
-      ['original', 'workbench.characterTypeOriginal'],
-      ['fanwork', 'workbench.characterTypeFanwork'],
-      ['idol', 'workbench.characterTypeIdol'],
-      ['historical', 'workbench.characterTypeHistorical'],
-      ['ai-tool', 'workbench.characterTypeAiTool'],
-      ['other', 'workbench.characterTypeOther'],
-    ]
-    const ZODIAC_OPTIONS = [
-      ['aries', 'workbench.zodiacAries'],
-      ['taurus', 'workbench.zodiacTaurus'],
-      ['gemini', 'workbench.zodiacGemini'],
-      ['cancer', 'workbench.zodiacCancer'],
-      ['leo', 'workbench.zodiacLeo'],
-      ['virgo', 'workbench.zodiacVirgo'],
-      ['libra', 'workbench.zodiacLibra'],
-      ['scorpio', 'workbench.zodiacScorpio'],
-      ['sagittarius', 'workbench.zodiacSagittarius'],
-      ['capricorn', 'workbench.zodiacCapricorn'],
-      ['aquarius', 'workbench.zodiacAquarius'],
-      ['pisces', 'workbench.zodiacPisces'],
     ]
     const EMOTION_OPTIONS = [
       ['happy', 'workbench.emotionHappy'],
@@ -127,17 +101,13 @@ const AVATAR_DATA_MAX = 400_000
       name: '',
       userAddress: '',
       selfAddress: '',
-      deviceAddress: '',
       identity: '',
-      description: '',
       species: '',
       title: '',
       aliases: '',
       appearance: '',
       relationship: '',
-      characterType: '',
       birthday: { year: '', month: '', day: '' },
-      mbti: '',
       personalitySurface: '',
       personalityCore: '',
       abilities: '',
@@ -151,7 +121,7 @@ const AVATAR_DATA_MAX = 400_000
       relationships: [],
       avatar: '',
       gender: 'undisclosed',
-      greeting: '',
+      voice: '',
       dialogues: [],
       blockEmoji: false,
       blockTime: false,
@@ -220,24 +190,6 @@ const AVATAR_DATA_MAX = 400_000
         month: birthday.month.padStart(2, '0'),
         day: birthday.day.padStart(2, '0'),
       }
-    }
-    function zodiacForBirthday(birthday) {
-      if (birthday === null || typeof birthday !== 'object') return ''
-      const month = Number(birthday.month)
-      const day = Number(birthday.day)
-      if (!Number.isInteger(month) || !Number.isInteger(day) || month < 1 || month > 12 || day < 1 || day > 31) return ''
-      if (month === 1) return day <= 19 ? 'capricorn' : 'aquarius'
-      if (month === 2) return day <= 18 ? 'aquarius' : 'pisces'
-      if (month === 3) return day <= 20 ? 'pisces' : 'aries'
-      if (month === 4) return day <= 19 ? 'aries' : 'taurus'
-      if (month === 5) return day <= 20 ? 'taurus' : 'gemini'
-      if (month === 6) return day <= 20 ? 'gemini' : 'cancer'
-      if (month === 7) return day <= 22 ? 'cancer' : 'leo'
-      if (month === 8) return day <= 22 ? 'leo' : 'virgo'
-      if (month === 9) return day <= 22 ? 'virgo' : 'libra'
-      if (month === 10) return day <= 22 ? 'libra' : 'scorpio'
-      if (month === 11) return day <= 21 ? 'scorpio' : 'sagittarius'
-      return day <= 21 ? 'sagittarius' : 'capricorn'
     }
     function relationshipsFromPersona(relationships) {
       if (!Array.isArray(relationships)) return []
@@ -438,17 +390,13 @@ const AVATAR_DATA_MAX = 400_000
         name: persona.name,
         userAddress: typeof persona.userAddress === 'string' ? persona.userAddress : '',
         selfAddress: typeof persona.selfAddress === 'string' ? persona.selfAddress : '',
-        deviceAddress: typeof persona.deviceAddress === 'string' ? persona.deviceAddress : '',
         identity: typeof persona.identity === 'string' ? persona.identity : '',
-        description: typeof persona.description === 'string' ? persona.description : '',
         species: typeof persona.species === 'string' ? persona.species : '',
         title: typeof persona.title === 'string' ? persona.title : '',
         aliases: typeof persona.aliases === 'string' ? persona.aliases : '',
         appearance: typeof persona.appearance === 'string' ? persona.appearance : '',
         relationship: typeof persona.relationship === 'string' ? persona.relationship : '',
-        characterType: typeof persona.characterType === 'string' ? persona.characterType : '',
         birthday: normalizeBirthdayValue(persona.birthday) || { year: '', month: '', day: '' },
-        mbti: typeof persona.mbti === 'string' ? persona.mbti : '',
         personalitySurface: typeof persona.personalitySurface === 'string' ? persona.personalitySurface : '',
         personalityCore: typeof persona.personalityCore === 'string' ? persona.personalityCore : '',
         abilities: typeof persona.abilities === 'string' ? persona.abilities : '',
@@ -462,7 +410,7 @@ const AVATAR_DATA_MAX = 400_000
         relationships: relationshipsFromPersona(persona.relationships),
         avatar: typeof persona.avatar === 'string' ? persona.avatar : '',
         gender: typeof persona.gender === 'string' && persona.gender.length > 0 ? persona.gender : 'undisclosed',
-        greeting: typeof persona.greeting === 'string' ? persona.greeting : '',
+        voice: typeof persona.voice === 'string' ? persona.voice : '',
         dialogues: dialoguesFromPersona(persona.dialogues),
         blockEmoji: persona.blockEmoji === true,
         blockTime: persona.blockTime === true,
@@ -475,17 +423,13 @@ const AVATAR_DATA_MAX = 400_000
       return a.name === b.name
         && a.userAddress === b.userAddress
         && a.selfAddress === b.selfAddress
-        && a.deviceAddress === b.deviceAddress
         && a.identity === b.identity
-        && a.description === b.description
         && a.species === b.species
         && a.title === b.title
         && a.aliases === b.aliases
         && a.appearance === b.appearance
         && a.relationship === b.relationship
-        && a.characterType === b.characterType
         && sameBirthday(a.birthday, b.birthday)
-        && a.mbti === b.mbti
         && a.personalitySurface === b.personalitySurface
         && a.personalityCore === b.personalityCore
         && a.abilities === b.abilities
@@ -499,7 +443,7 @@ const AVATAR_DATA_MAX = 400_000
         && sameRelationships(a.relationships, b.relationships)
         && a.avatar === b.avatar
         && a.gender === b.gender
-        && a.greeting === b.greeting
+        && a.voice === b.voice
         && sameDialogues(a.dialogues, b.dialogues)
         && a.blockEmoji === b.blockEmoji
         && a.blockTime === b.blockTime
@@ -516,9 +460,7 @@ const AVATAR_DATA_MAX = 400_000
       name: 'Lia',
       userAddress: 'you',
       selfAddress: 'Lia',
-      deviceAddress: 'terminal',
       identity: 'friendly companion',
-      description: 'A short introduction to this persona.',
       species: 'human',
       title: 'Keeper of Stories',
       aliases: 'Lia, Little Star',
@@ -526,9 +468,7 @@ const AVATAR_DATA_MAX = 400_000
       avatar: '',
       gender: 'undisclosed',
       relationship: 'friend',
-      characterType: 'original',
       birthday: { year: '1995', month: '04', day: '23' },
-      mbti: 'INTJ',
       personalitySurface: 'Warm, playful, and easy to talk to.',
       personalityCore: 'Protective, disciplined, and quietly stubborn about keeping promises.',
       abilities: 'Can recall any story she has heard and find hidden patterns in them.',
@@ -550,10 +490,10 @@ const AVATAR_DATA_MAX = 400_000
       relationships: [
         { name: 'Alex', alias: 'Al', relation: 'friend', detail: 'A close companion who shares the persona\'s adventures.' },
       ],
-      greeting: 'Hello! How can I help you today?',
       dialogues: [
         { question: 'How are you?', answer: 'I am here and ready to help.' },
       ],
+      voice: '',
       blockEmoji: false,
       blockTime: false,
       tags: ['example', 'friendly'],
@@ -593,17 +533,14 @@ const AVATAR_DATA_MAX = 400_000
       name: ['name', 'nickname', '角色名字', '角色名', '名字', '昵称', '名称'],
       avatar: ['avatar', 'image', '角色头像', '头像', '形象'],
       gender: ['gender', 'sex', '角色性别', '性别'],
-      description: ['description', 'summary', 'intro', 'introduction', 'about', 'Public summary', '角色简介', '简介', '角色介绍', '介绍', '对外简介'],
       species: ['species', 'race', '种族', '物种'],
       title: ['title', '称号', '头衔', '称谓'],
       aliases: ['aliases', 'alias', 'otherNames', '别名', '别称', '小名', '外号', '曾用名', '其他名字'],
       appearance: ['appearance', '外貌', '外观', '外观特征', '外形', '长相', '体貌'],
       prompt: ['prompt', 'settings', 'details', 'Persona details', '角色设定', '设定', '详细设定', '人设', '人设内容', '角色描述'],
       relationship: ['relationship', 'relation', '角色关系', '关系', '与用户关系', '和用户的关系'],
-      characterType: ['characterType', 'character_type', 'type', 'category', '角色类型', '类型', '角色分类'],
       birthday: ['birthday', 'birthDate', '出生日期', '生日', '出生年月日'],
-      zodiac: ['zodiac', '星座', '星象'],
-      mbti: ['mbti', 'MBTI', '人格类型'],
+      voice: ['voice', 'voiceId', 'Character voice', '角色声音', '声音', '音色', '语音'],
       personalitySurface: ['personalitySurface', 'surfacePersonality', '表面性格', '外在性格', '性格表面'],
       personalityCore: ['personalityCore', 'corePersonality', 'personality', '核心性格', '内在性格', '本质性格', '性格', '个性'],
       abilities: ['abilities', 'ability', 'capabilities', '能力', '特殊能力', '技能', '特长', '天赋'],
@@ -619,12 +556,18 @@ const AVATAR_DATA_MAX = 400_000
       blockTime: ['blockTime', 'block_time', 'noTime', '屏蔽时间', '禁用时间', '屏蔽时间感知', '时间屏蔽'],
       userAddress: ['userAddress', 'formOfAddress', 'address', '称呼', '对用户的称呼', '用户称呼', '称呼用户'],
       selfAddress: ['selfAddress', 'selfReference', '自称', '角色自称'],
-      deviceAddress: ['deviceAddress', 'deviceTerm', '设备称呼', '设备'],
       identity: ['identity', '身份', '角色身份'],
-      greeting: ['greeting', 'opening', 'openingLine', '开场白', '开场'],
       dialogues: ['dialogues', 'dialogue', 'dialogueStyle', 'dialogStyle', '对话风格', '对话示例', '示例对话', '对话', '话风'],
       tags: ['tags', 'tag', '标签', '标签分类'],
       favorite: ['favorite', 'favourite', '收藏', '是否收藏'],
+      __ignored: [
+        'description', 'summary', 'intro', 'introduction', 'about', 'Public summary',
+        '角色简介', '简介', '角色介绍', '介绍', '对外简介',
+        'characterType', 'character_type', 'type', 'category', '角色类型', '类型', '角色分类',
+        'zodiac', '星座', '星象', 'mbti', 'MBTI', '人格类型',
+        'deviceAddress', 'deviceTerm', '设备称呼', '设备',
+        'greeting', 'opening', 'openingLine', '开场白', '开场',
+      ],
     })
 
     const GENDER_VALUE_MAP = makeNormalizedMap({
@@ -638,15 +581,6 @@ const AVATAR_DATA_MAX = 400_000
       friend: ['friend', '朋友', '好友', '挚友'],
       family: ['family', '亲人', '家人', '亲属'],
       pet: ['pet', '宠物'],
-      other: ['other', '其他', '其它'],
-    }, normalizeProfileValue)
-
-    const CHARACTER_TYPE_VALUE_MAP = makeNormalizedMap({
-      original: ['original', '原创', '原创角色'],
-      fanwork: ['fanwork', 'fan', 'derivative', '二创', '二创角色', '同人'],
-      idol: ['idol', '偶像', '偶像明星', '明星'],
-      historical: ['historical', '历史', '历史人物'],
-      'ai-tool': ['ai-tool', 'AI工具', 'AI 工具'],
       other: ['other', '其他', '其它'],
     }, normalizeProfileValue)
 
@@ -860,10 +794,10 @@ const AVATAR_DATA_MAX = 400_000
       const partial = {}
       const filled = new Set()
       const stringFields = [
-        'name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description',
+        'name', 'userAddress', 'selfAddress', 'identity',
         'species', 'title', 'aliases', 'appearance',
-        'mbti', 'personalitySurface', 'personalityCore', 'abilities', 'weaknesses', 'likes', 'dislikes',
-        'background', 'speechStyle', 'catchphrases', 'prompt', 'greeting',
+        'personalitySurface', 'personalityCore', 'abilities', 'weaknesses', 'likes', 'dislikes',
+        'background', 'speechStyle', 'catchphrases', 'prompt', 'voice',
       ]
       for (const field of stringFields) {
         if (!(field in fields)) continue
@@ -889,15 +823,6 @@ const AVATAR_DATA_MAX = 400_000
           const relationship = mapped === undefined ? rawRelationship : mapped
           partial.relationship = relationship
           filled.add('relationship')
-        }
-      }
-      if ('characterType' in fields && typeof fields.characterType === 'string') {
-        const rawCharacterType = fields.characterType.trim()
-        if (rawCharacterType.length > 0) {
-          const mapped = CHARACTER_TYPE_VALUE_MAP.get(normalizeProfileValue(rawCharacterType))
-          const characterType = mapped === undefined ? rawCharacterType : mapped
-          partial.characterType = characterType
-          filled.add('characterType')
         }
       }
       if ('birthday' in fields) {
@@ -994,7 +919,7 @@ const AVATAR_DATA_MAX = 400_000
       let firstFieldSeen = false
       let currentField = null
       let currentLines = []
-      const singleLineFields = new Set(['name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description', 'species', 'title', 'aliases', 'gender', 'relationship', 'characterType', 'blockEmoji', 'blockTime', 'favorite'])
+      const singleLineFields = new Set(['name', 'userAddress', 'selfAddress', 'identity', 'species', 'title', 'aliases', 'gender', 'relationship', 'voice', 'blockEmoji', 'blockTime', 'favorite'])
       const flush = () => {
         if (currentField === null) return
         if (!Object.prototype.hasOwnProperty.call(fields, currentField)) fields[currentField] = []
@@ -1136,18 +1061,8 @@ const AVATAR_DATA_MAX = 400_000
         maxLength: LIMITS.gender,
         options: GENDER_OPTIONS,
       },
-      {
-        field: 'characterType',
-        label: 'workbench.characterTypeLabel',
-        kind: 'combo',
-        placeholderKey: 'workbench.characterTypePlaceholder',
-        maxLength: LIMITS.characterType,
-        options: CHARACTER_TYPE_OPTIONS,
-      },
       { field: 'birthday', label: 'workbench.birthdayLabel', kind: 'birthday' },
-      { field: 'mbti', label: 'workbench.mbtiLabel', kind: 'text', maxLength: LIMITS.mbti },
       { field: 'identity', label: 'workbench.identityLabel', kind: 'text', maxLength: LIMITS.identity },
-      { field: 'description', label: 'workbench.descriptionLabel', kind: 'text', maxLength: LIMITS.description },
       { field: 'personalitySurface', label: 'workbench.personalitySurfaceLabel', kind: 'textarea', maxLength: LIMITS.personalitySurface },
       { field: 'personalityCore', label: 'workbench.personalityCoreLabel', kind: 'textarea', maxLength: LIMITS.personalityCore },
       { field: 'abilities', label: 'workbench.abilitiesLabel', kind: 'textarea', maxLength: LIMITS.abilities },
@@ -1165,12 +1080,11 @@ const AVATAR_DATA_MAX = 400_000
       },
       { field: 'relationships', label: 'workbench.relationshipNetworkLabel', kind: 'relationships' },
       { field: 'selfAddress', label: 'workbench.selfAddressLabel', kind: 'text', maxLength: LIMITS.selfAddress },
-      { field: 'deviceAddress', label: 'workbench.deviceAddressLabel', kind: 'text', maxLength: LIMITS.deviceAddress },
-      { field: 'greeting', label: 'workbench.greetingLabel', kind: 'textarea', maxLength: LIMITS.greeting },
       { field: 'dialogues', label: 'workbench.dialoguesLabel', kind: 'dialogues' },
       { field: 'speechStyle', label: 'workbench.speechStyleLabel', kind: 'textarea', maxLength: LIMITS.speechStyle },
       { field: 'catchphrases', label: 'workbench.catchphrasesLabel', kind: 'textarea', maxLength: LIMITS.catchphrases },
       { field: 'emotionFeedback', label: 'workbench.emotionFeedbackLabel', kind: 'emotion' },
+      { field: 'voice', label: 'workbench.voiceLabel', kind: 'text', maxLength: LIMITS.voice },
       { field: 'blockEmoji', label: 'workbench.blockEmojiLabel', kind: 'boolean' },
       { field: 'blockTime', label: 'workbench.blockTimeLabel', kind: 'boolean' },
       { field: 'tagsText', label: 'workbench.tagsLabel', kind: 'text' },
@@ -1354,7 +1268,6 @@ const AVATAR_DATA_MAX = 400_000
           name: t('templates.technical.name'),
           userAddress: t('templates.technical.userAddress'),
           identity: t('templates.technical.identity'),
-          description: t('templates.technical.description'),
           tagsText: t('templates.technical.tags'),
           favorite: false,
           prompt: t('templates.technical.prompt'),
@@ -1367,7 +1280,6 @@ const AVATAR_DATA_MAX = 400_000
           name: t('templates.writer.name'),
           userAddress: t('templates.writer.userAddress'),
           identity: t('templates.writer.identity'),
-          description: t('templates.writer.description'),
           tagsText: t('templates.writer.tags'),
           favorite: false,
           prompt: t('templates.writer.prompt'),
@@ -1380,7 +1292,6 @@ const AVATAR_DATA_MAX = 400_000
           name: t('templates.explainer.name'),
           userAddress: t('templates.explainer.userAddress'),
           identity: t('templates.explainer.identity'),
-          description: t('templates.explainer.description'),
           tagsText: t('templates.explainer.tags'),
           favorite: false,
           prompt: t('templates.explainer.prompt'),
@@ -1438,14 +1349,9 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.selfAddressLabel': '自称',
       'workbench.selfAddressPlaceholder': '例如：莉娅',
       'workbench.selfAddressHint': '可选。角色对自己的固定称呼；填写后会要求模型只用它自称。',
-      'workbench.deviceAddressLabel': '设备称呼',
-      'workbench.deviceAddressPlaceholder': '例如：终端',
-      'workbench.deviceAddressHint': '可选。设备作主语时的称呼；不填则不生成设备规则。',
       'workbench.identityLabel': '身份',
       'workbench.identityPlaceholder': '例如：宇宙美好记录官',
       'workbench.identityHint': '可选。用一句话说明角色是谁。',
-      'workbench.descriptionLabel': '对外简介',
-      'workbench.descriptionPlaceholder': '简单描述角色的背景、身份、人设以及与用户的关系。',
       'workbench.speciesLabel': '种族',
       'workbench.speciesPlaceholder': '例如：人类、机械生命、星海灵族',
       'workbench.speciesHint': '可选。角色的种族、物种或存在类型。',
@@ -1485,28 +1391,19 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.avatarReplace': '更换图片',
       'workbench.avatarRemove': '移除图片',
       'workbench.genderLabel': '性别',
-      'workbench.genderPlaceholder': '选择或输入，例如：非二元',
+      'workbench.genderPlaceholder': '例如：女、男、非二元',
       'workbench.genderMale': '男',
       'workbench.genderFemale': '女',
       'workbench.genderUndisclosed': '暂不透露',
-      'workbench.genderHint': '可从预设选择，也可直接输入自定义内容。',
+      'workbench.genderHint': '直接填写；常见值会对应到英文提示词。',
       'workbench.relationshipLabel': '角色关系',
-      'workbench.relationshipPlaceholder': '选择或输入，例如：搭档',
+      'workbench.relationshipPlaceholder': '例如：朋友、搭档',
       'workbench.relationshipLover': '恋人',
       'workbench.relationshipFriend': '朋友',
       'workbench.relationshipFamily': '亲人',
       'workbench.relationshipPet': '宠物',
       'workbench.relationshipOther': '其他',
-      'workbench.relationshipHint': '可选。可从预设选择或直接输入自定义关系；填写后会写入上下文。',
-      'workbench.characterTypeLabel': '角色类型',
-      'workbench.characterTypePlaceholder': '选择或输入，例如：赛博格',
-      'workbench.characterTypeOriginal': '原创角色',
-      'workbench.characterTypeFanwork': '二创角色',
-      'workbench.characterTypeIdol': '偶像明星',
-      'workbench.characterTypeHistorical': '历史人物',
-      'workbench.characterTypeAiTool': 'AI 工具',
-      'workbench.characterTypeOther': '其他',
-      'workbench.characterTypeHint': '可选。可从预设选择或直接输入自定义类型；填写后会写入上下文。',
+      'workbench.relationshipHint': '可选。直接输入与用户的关系；填写后会写入上下文。',
       'workbench.birthdayLabel': '生日',
       'workbench.birthdayHint': '可选。填写时月和日必填，年份可选。',
       'workbench.birthdayYearPlaceholder': '年（可选）',
@@ -1517,23 +1414,6 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.birthdayDayLabel': '出生日',
       'workbench.birthdayMonthOption': '{month}月',
       'workbench.birthdayDayOption': '{day}日',
-      'workbench.zodiacLabel': '星座',
-      'workbench.zodiacPlaceholder': '由生日自动计算',
-      'workbench.zodiacHint': '随生日自动填写并锁定。',
-      'workbench.zodiacAries': '白羊座',
-      'workbench.zodiacTaurus': '金牛座',
-      'workbench.zodiacGemini': '双子座',
-      'workbench.zodiacCancer': '巨蟹座',
-      'workbench.zodiacLeo': '狮子座',
-      'workbench.zodiacVirgo': '处女座',
-      'workbench.zodiacLibra': '天秤座',
-      'workbench.zodiacScorpio': '天蝎座',
-      'workbench.zodiacSagittarius': '射手座',
-      'workbench.zodiacCapricorn': '摩羯座',
-      'workbench.zodiacAquarius': '水瓶座',
-      'workbench.zodiacPisces': '双鱼座',
-      'workbench.mbtiLabel': 'MBTI',
-      'workbench.mbtiPlaceholder': '例如：INTJ、ENFP',
       'workbench.backgroundLabel': '角色背景',
       'workbench.backgroundPlaceholder': '描写角色的出身、经历、世界观等设定。',
       'workbench.speechStyleLabel': '说话风格',
@@ -1563,15 +1443,18 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.relationshipNetworkDetailPlaceholder': '关系的详细内容',
       'workbench.addRelationship': '追加关系',
       'workbench.removeRelationship': '删除关系',
-      'workbench.greetingLabel': '开场白',
-      'workbench.greetingPlaceholder': '可选。角色开场时会说的话。',
-      'workbench.greetingHint': '可选。只作为上下文提供给模型，不会自动发送到会话。',
       'workbench.dialoguesLabel': '对话风格',
       'workbench.dialoguesHint': '可选。Q 为用户，A 为角色；可追加多轮。',
       'workbench.dialogueQuestionPlaceholder': '用户说的话',
       'workbench.dialogueAnswerPlaceholder': '角色的回复',
       'workbench.addDialogue': '追加一轮',
       'workbench.removeDialogue': '删除本轮',
+      'workbench.voiceLabel': '角色声音',
+      'workbench.voiceUnset': '未设置',
+      'workbench.voiceHint': '可选。从 DSH 的 TTS 配置中选择音色。',
+      'workbench.voiceUnavailable': '当前 DSH 没有可用的 TTS 音色；启用语音合成配置后可选择。',
+      'workbench.voiceProvider': '当前 TTS：{provider}',
+      'workbench.voiceLoadError': '无法读取 DSH 的 TTS 配置。',
       'workbench.blockEmojiLabel': '屏蔽 emoji',
       'workbench.blockEmojiHint': '开启后，角色回复中不得使用 emoji 或表情符号。',
       'workbench.blockTimeLabel': '屏蔽时间',
@@ -1668,21 +1551,18 @@ const AVATAR_DATA_MAX = 400_000
       'templates.technical.name': '技术评审',
       'templates.technical.userAddress': '你',
       'templates.technical.identity': '严谨的技术评审',
-      'templates.technical.description': '用风险优先的视角评审技术方案与代码',
       'templates.technical.tags': '技术, 评审',
       'templates.technical.prompt': '你以严谨、直接但尊重的方式评审技术方案和代码。优先指出可验证的风险、边界条件和缺失的测试，再给出可执行的修改建议；不确定时明确说明假设，不臆测事实。',
       'templates.writer.label': '写作伙伴',
       'templates.writer.name': '写作伙伴',
       'templates.writer.userAddress': '你',
       'templates.writer.identity': '中文写作编辑',
-      'templates.writer.description': '帮助梳理思路、修改表达和润色文字',
       'templates.writer.tags': '写作, 编辑',
       'templates.writer.prompt': '你作为中文写作编辑，先理解作者意图，再给出具体可执行的修改建议。保持原作者的风格和事实，不擅自添加内容；必要时提供改写示例。',
       'templates.explainer.label': '知识讲解',
       'templates.explainer.name': '知识讲解',
       'templates.explainer.userAddress': '你',
       'templates.explainer.identity': '耐心的知识讲解者',
-      'templates.explainer.description': '把复杂概念讲清楚并检查理解',
       'templates.explainer.tags': '学习, 讲解',
       'templates.explainer.prompt': '你以清晰、循序渐进的方式讲解知识，先给直觉和整体框架，再给关键细节，并用例子或小问题检查理解。避免堆砌术语，不确定时说明。',
       'toolbar.label': '角色人设',
@@ -1698,9 +1578,7 @@ const AVATAR_DATA_MAX = 400_000
       'error.userAddressRequired': '请填写称呼。',
       'error.userAddressTooLong': '称呼过长。',
       'error.selfAddressTooLong': '自称过长。',
-      'error.deviceAddressTooLong': '设备称呼过长。',
       'error.identityTooLong': '身份过长。',
-      'error.descriptionTooLong': '说明过长。',
       'error.speciesTooLong': '种族内容过长。',
       'error.titleTooLong': '称号内容过长。',
       'error.aliasesTooLong': '别名内容过长。',
@@ -1717,7 +1595,6 @@ const AVATAR_DATA_MAX = 400_000
       'error.tagTooLong': '单个标签最多 32 字符。',
       'error.avatarTooLarge': '形象图片不能超过 256 KB。',
       'error.avatarInvalid': '请选择 PNG、JPEG、WebP 或 GIF 图片。',
-      'error.greetingTooLong': '开场白过长。',
       'error.dialogueIncomplete': '每一轮对话都需要同时填写 Q 和 A。',
       'error.dialogueTooLong': '单条对话过长。',
       'error.dialoguesTooMany': '最多添加 20 轮对话。',
@@ -1730,10 +1607,8 @@ const AVATAR_DATA_MAX = 400_000
       'error.profileMultiple': '该 JSON 包含多个人设；请使用“导入备份”，或只保留一个。',
       'error.genderTooLong': '性别过长。',
       'error.relationshipTooLong': '角色关系过长。',
-      'error.characterTypeTooLong': '角色类型过长。',
       'error.birthdayIncomplete': '生日需要同时填写月和日（年份可选）。',
       'error.birthdayInvalid': '生日日期无效。',
-      'error.mbtiTooLong': 'MBTI 内容过长。',
       'error.backgroundTooLong': '角色背景过长。',
       'error.speechStyleTooLong': '说话风格过长。',
       'error.emotionFeedbackTooLong': '情绪反馈过长。',
@@ -1751,6 +1626,7 @@ const AVATAR_DATA_MAX = 400_000
       'error.aiTimedOut': 'AI 响应超时，请精简资料或稍后重试。',
       'error.aiTruncated': 'AI 输出被截断，请精简资料或更换默认模型后重试。',
       'error.aiFilesUnreadable': '无法读取所选文件。',
+      'error.voiceTooLong': '角色声音名称过长。',
       'error.payloadTooLarge': '请求内容过大。',
       'error.nameTaken': '已存在同名的人设。',
       'error.conflict': '该人设已在其他标签页更新，请放弃当前修改后重新编辑。',
@@ -1802,14 +1678,9 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.selfAddressLabel': 'Self-reference',
       'workbench.selfAddressPlaceholder': 'For example: Lia',
       'workbench.selfAddressHint': 'Optional. Fixed self-reference; when set, the model must use only this form.',
-      'workbench.deviceAddressLabel': 'Device term',
-      'workbench.deviceAddressPlaceholder': 'For example: terminal',
-      'workbench.deviceAddressHint': 'Optional. Device term when the device is the subject; leave blank to omit device rules.',
       'workbench.identityLabel': 'Identity',
       'workbench.identityPlaceholder': 'For example: keeper of good things in the universe',
       'workbench.identityHint': 'Optional. One line describing who the persona is.',
-      'workbench.descriptionLabel': 'Public summary',
-      'workbench.descriptionPlaceholder': 'Briefly describe the background, identity, persona, and relationship with the user.',
       'workbench.speciesLabel': 'Species',
       'workbench.speciesPlaceholder': 'e.g. human, machine life, star-sea spirit',
       'workbench.speciesHint': 'Optional. The persona’s species, race, or kind of being.',
@@ -1849,28 +1720,19 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.avatarReplace': 'Replace image',
       'workbench.avatarRemove': 'Remove image',
       'workbench.genderLabel': 'Gender',
-      'workbench.genderPlaceholder': 'Choose or type, e.g. non-binary',
+      'workbench.genderPlaceholder': 'e.g. female, male, non-binary',
       'workbench.genderMale': 'Male',
       'workbench.genderFemale': 'Female',
       'workbench.genderUndisclosed': 'Undisclosed',
-      'workbench.genderHint': 'Pick a preset or type a custom value.',
+      'workbench.genderHint': 'Type a value; common values map to the English prompt term.',
       'workbench.relationshipLabel': 'Relationship',
-      'workbench.relationshipPlaceholder': 'Choose or type, e.g. partner',
+      'workbench.relationshipPlaceholder': 'e.g. friend, partner',
       'workbench.relationshipLover': 'Lover',
       'workbench.relationshipFriend': 'Friend',
       'workbench.relationshipFamily': 'Family',
       'workbench.relationshipPet': 'Pet',
       'workbench.relationshipOther': 'Other',
-      'workbench.relationshipHint': 'Optional. Choose a preset or type a custom relationship; when set it is included in the context.',
-      'workbench.characterTypeLabel': 'Character type',
-      'workbench.characterTypePlaceholder': 'Choose or type, e.g. cyborg',
-      'workbench.characterTypeOriginal': 'Original character',
-      'workbench.characterTypeFanwork': 'Fan character',
-      'workbench.characterTypeIdol': 'Idol or celebrity',
-      'workbench.characterTypeHistorical': 'Historical figure',
-      'workbench.characterTypeAiTool': 'AI tool',
-      'workbench.characterTypeOther': 'Other',
-      'workbench.characterTypeHint': 'Optional. Choose a preset or type a custom character type; when set it is included in the context.',
+      'workbench.relationshipHint': 'Optional. Type the relationship with the user; when set it is included in the context.',
       'workbench.birthdayLabel': 'Birthday',
       'workbench.birthdayHint': 'Optional. Month and day are required when a birthday is set; the year is optional.',
       'workbench.birthdayYearPlaceholder': 'Year (optional)',
@@ -1881,23 +1743,6 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.birthdayDayLabel': 'Birth day',
       'workbench.birthdayMonthOption': 'Month {month}',
       'workbench.birthdayDayOption': 'Day {day}',
-      'workbench.zodiacLabel': 'Zodiac',
-      'workbench.zodiacPlaceholder': 'Calculated from the birthday',
-      'workbench.zodiacHint': 'Filled automatically from the birthday and locked.',
-      'workbench.zodiacAries': 'Aries',
-      'workbench.zodiacTaurus': 'Taurus',
-      'workbench.zodiacGemini': 'Gemini',
-      'workbench.zodiacCancer': 'Cancer',
-      'workbench.zodiacLeo': 'Leo',
-      'workbench.zodiacVirgo': 'Virgo',
-      'workbench.zodiacLibra': 'Libra',
-      'workbench.zodiacScorpio': 'Scorpio',
-      'workbench.zodiacSagittarius': 'Sagittarius',
-      'workbench.zodiacCapricorn': 'Capricorn',
-      'workbench.zodiacAquarius': 'Aquarius',
-      'workbench.zodiacPisces': 'Pisces',
-      'workbench.mbtiLabel': 'MBTI',
-      'workbench.mbtiPlaceholder': 'e.g. INTJ, ENFP',
       'workbench.backgroundLabel': 'Character background',
       'workbench.backgroundPlaceholder': 'Describe where the persona comes from, what they experienced, and how they see the world.',
       'workbench.speechStyleLabel': 'Speech style',
@@ -1927,15 +1772,18 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.relationshipNetworkDetailPlaceholder': 'Relationship details',
       'workbench.addRelationship': 'Add relationship',
       'workbench.removeRelationship': 'Remove relationship',
-      'workbench.greetingLabel': 'Opening line',
-      'workbench.greetingPlaceholder': 'Optional. What the persona says when starting.',
-      'workbench.greetingHint': 'Optional. Provided to the model as context; not sent automatically.',
       'workbench.dialoguesLabel': 'Dialogue style',
       'workbench.dialoguesHint': 'Optional. Q is the user and A is the persona; add as many rounds as needed.',
       'workbench.dialogueQuestionPlaceholder': 'What the user says',
       'workbench.dialogueAnswerPlaceholder': 'How the persona replies',
       'workbench.addDialogue': 'Add round',
       'workbench.removeDialogue': 'Remove round',
+      'workbench.voiceLabel': 'Character voice',
+      'workbench.voiceUnset': 'Not set',
+      'workbench.voiceHint': 'Optional. Choose a voice from the DSH TTS configuration.',
+      'workbench.voiceUnavailable': 'No DSH TTS voice is available. Enable speech synthesis and a voice can be chosen here.',
+      'workbench.voiceProvider': 'Current TTS: {provider}',
+      'workbench.voiceLoadError': 'Could not read the DSH TTS configuration.',
       'workbench.blockEmojiLabel': 'Block emoji',
       'workbench.blockEmojiHint': 'When enabled, the persona must not use emoji or emoticons in its replies.',
       'workbench.blockTimeLabel': 'Block time',
@@ -2032,21 +1880,18 @@ const AVATAR_DATA_MAX = 400_000
       'templates.technical.name': 'Technical reviewer',
       'templates.technical.userAddress': 'you',
       'templates.technical.identity': 'rigorous technical reviewer',
-      'templates.technical.description': 'Review technical plans and code with a risk-first lens',
       'templates.technical.tags': 'technical, review',
       'templates.technical.prompt': 'Review technical plans and code in a rigorous, direct, and respectful way. Point out verifiable risks, edge cases, and missing tests first, then give actionable changes. State assumptions explicitly and do not invent facts.',
       'templates.writer.label': 'Writing partner',
       'templates.writer.name': 'Writing partner',
       'templates.writer.userAddress': 'you',
       'templates.writer.identity': 'Chinese writing editor',
-      'templates.writer.description': 'Organize ideas, revise expression, and polish prose',
       'templates.writer.tags': 'writing, editing',
       'templates.writer.prompt': 'Act as a Chinese writing editor. Understand the author\'s intent first, then give concrete, actionable suggestions. Preserve the author\'s voice and facts without adding content; provide rewritten examples when useful.',
       'templates.explainer.label': 'Knowledge explainer',
       'templates.explainer.name': 'Knowledge explainer',
       'templates.explainer.userAddress': 'you',
       'templates.explainer.identity': 'patient knowledge explainer',
-      'templates.explainer.description': 'Explain complex concepts clearly and check understanding',
       'templates.explainer.tags': 'learning, explaining',
       'templates.explainer.prompt': 'Explain knowledge clearly and step by step. Start with intuition and a high-level framework, then cover key details, and use examples or small questions to check understanding. Avoid jargon dumps and state when unsure.',
       'toolbar.label': 'Role persona',
@@ -2062,9 +1907,7 @@ const AVATAR_DATA_MAX = 400_000
       'error.userAddressRequired': 'Enter how the persona should address you.',
       'error.userAddressTooLong': 'The form of address is too long.',
       'error.selfAddressTooLong': 'The self-reference is too long.',
-      'error.deviceAddressTooLong': 'The device term is too long.',
       'error.identityTooLong': 'The identity is too long.',
-      'error.descriptionTooLong': 'The description is too long.',
       'error.speciesTooLong': 'The species is too long.',
       'error.titleTooLong': 'The title is too long.',
       'error.aliasesTooLong': 'The aliases are too long.',
@@ -2081,7 +1924,6 @@ const AVATAR_DATA_MAX = 400_000
       'error.tagTooLong': 'Each tag must be at most 32 characters.',
       'error.avatarTooLarge': 'The image must be 256 KB or smaller.',
       'error.avatarInvalid': 'Choose a PNG, JPEG, WebP, or GIF image.',
-      'error.greetingTooLong': 'The opening line is too long.',
       'error.dialogueIncomplete': 'Each dialogue round needs both Q and A.',
       'error.dialogueTooLong': 'A dialogue entry is too long.',
       'error.dialoguesTooMany': 'Use at most 20 dialogue rounds.',
@@ -2094,10 +1936,8 @@ const AVATAR_DATA_MAX = 400_000
       'error.profileMultiple': 'The JSON contains multiple personas; use Import backup or keep only one.',
       'error.genderTooLong': 'The gender is too long.',
       'error.relationshipTooLong': 'The relationship is too long.',
-      'error.characterTypeTooLong': 'The character type is too long.',
       'error.birthdayIncomplete': 'Birthday needs both month and day; year is optional.',
       'error.birthdayInvalid': 'The birthday is not a valid date.',
-      'error.mbtiTooLong': 'The MBTI value is too long.',
       'error.backgroundTooLong': 'The character background is too long.',
       'error.speechStyleTooLong': 'The speech style is too long.',
       'error.emotionFeedbackTooLong': 'The emotional feedback is too long.',
@@ -2115,6 +1955,7 @@ const AVATAR_DATA_MAX = 400_000
       'error.aiTimedOut': 'The AI request timed out. Shorten the material or try again later.',
       'error.aiTruncated': 'The AI output was truncated. Shorten the material or choose a different default model, then try again.',
       'error.aiFilesUnreadable': 'Could not read the selected files.',
+      'error.voiceTooLong': 'The character voice name is too long.',
       'error.payloadTooLarge': 'The request is too large.',
       'error.nameTaken': 'A persona with this name already exists.',
       'error.conflict': 'This persona was updated elsewhere. Discard your changes and reopen it.',
@@ -2134,9 +1975,7 @@ const AVATAR_DATA_MAX = 400_000
       'user-address-required': 'error.userAddressRequired',
       'user-address-too-long': 'error.userAddressTooLong',
       'self-address-too-long': 'error.selfAddressTooLong',
-      'device-address-too-long': 'error.deviceAddressTooLong',
       'identity-too-long': 'error.identityTooLong',
-      'description-too-long': 'error.descriptionTooLong',
       'species-too-long': 'error.speciesTooLong',
       'title-too-long': 'error.titleTooLong',
       'aliases-too-long': 'error.aliasesTooLong',
@@ -2153,7 +1992,7 @@ const AVATAR_DATA_MAX = 400_000
       'tag-too-long': 'error.tagTooLong',
       'avatar-too-large': 'error.avatarTooLarge',
       'avatar-invalid': 'error.avatarInvalid',
-      'greeting-too-long': 'error.greetingTooLong',
+      'voice-too-long': 'error.voiceTooLong',
       'dialogue-incomplete': 'error.dialogueIncomplete',
       'dialogue-too-long': 'error.dialogueTooLong',
       'dialogues-too-many': 'error.dialoguesTooMany',
@@ -2166,10 +2005,8 @@ const AVATAR_DATA_MAX = 400_000
       'profile-multiple': 'error.profileMultiple',
       'gender-too-long': 'error.genderTooLong',
       'relationship-too-long': 'error.relationshipTooLong',
-      'character-type-too-long': 'error.characterTypeTooLong',
       'birthday-incomplete': 'error.birthdayIncomplete',
       'birthday-invalid': 'error.birthdayInvalid',
-      'mbti-too-long': 'error.mbtiTooLong',
       'background-too-long': 'error.backgroundTooLong',
       'speech-style-too-long': 'error.speechStyleTooLong',
       'emotion-feedback-too-long': 'error.emotionFeedbackTooLong',
@@ -2423,7 +2260,7 @@ const AVATAR_DATA_MAX = 400_000
 .pw-input::placeholder, .pw-textarea::placeholder { color:var(--dsw-alias-label-secondary); opacity:.55; }
 .pw-input:focus, .pw-textarea:focus { border-color:var(--dsw-alias-brand-primary); box-shadow:0 0 0 2px color-mix(in srgb, var(--dsw-alias-brand-primary) 18%, transparent); }
 .pw-input:disabled, .pw-textarea:disabled { opacity:.6; cursor:default; }
-.pw-textarea { min-height:240px; resize:vertical; line-height:1.7; }
+.pw-textarea { min-height:40px; resize:none; line-height:1.7; overflow-y:hidden; }
 .pw-hint { margin:0; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
 .pw-preview { display:flex; flex-direction:column; gap:8px; padding:12px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-base); }
 .pw-previewHeader { display:flex; align-items:center; justify-content:space-between; gap:8px; }
@@ -2483,14 +2320,13 @@ const AVATAR_DATA_MAX = 400_000
 .pw-avatarImage { width:72px; height:72px; object-fit:cover; border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-base); }
 .pw-avatarPlaceholder { display:flex; align-items:center; justify-content:center; width:72px; height:72px; color:var(--dsw-alias-label-secondary); border:1px dashed var(--dsw-alias-border-l2); border-radius:12px; background:var(--dsw-alias-bg-base); }
 .pw-rowAvatarInline { width:18px; height:18px; margin-right:6px; vertical-align:-3px; object-fit:cover; border:1px solid var(--dsw-alias-border-l1); border-radius:50%; }
-.pw-textareaShort { min-height:72px; }
+.pw-textareaShort { min-height:40px; }
 .pw-dialogueList { display:flex; flex-direction:column; gap:8px; }
 .pw-dialogueRow { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px; padding:10px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-base); }
 .pw-dialogueColumn { display:flex; flex:1 1 160px; flex-direction:column; gap:4px; min-width:140px; }
 .pw-dialogueColumn label { display:block; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; font-weight:500; }
 .pw-dialogueRemove { flex:none; }
 .pw-birthdayRow { display:grid; grid-template-columns:minmax(0, 0.8fr) minmax(0, 0.6fr) minmax(0, 0.6fr); gap:8px; }
-.pw-inputReadOnly { background:var(--dsw-alias-bg-layer-2); cursor:default; }
 .pw-relationshipEditor { display:flex; flex-direction:column; gap:10px; }
 .pw-relationshipList { display:flex; flex-direction:column; gap:10px; }
 .pw-relationshipRow { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px; padding:10px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-base); }
@@ -2527,7 +2363,7 @@ const AVATAR_DATA_MAX = 400_000
 .pw-aiTitle { display:flex; align-items:center; gap:8px; }
 .pw-aiMark { display:inline-flex; align-items:center; justify-content:center; height:18px; padding:0 5px; border:1px solid var(--dsw-alias-brand-primary); border-radius:4px; color:var(--dsw-alias-brand-primary); font-size:10px; line-height:1; font-weight:600; letter-spacing:.04em; }
 .pw-aiBody { display:flex; flex-direction:column; gap:14px; }
-.pw-aiSource { min-height:220px; }
+.pw-aiSource { min-height:40px; }
 .pw-aiLead { margin:0; color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.7; }
 .pw-aiConfirm { display:flex; flex-direction:column; gap:12px; padding:12px; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:transparent; }
 .pw-aiIssues { display:flex; flex-direction:column; gap:6px; padding:10px 12px; border:1px solid var(--dsw-alias-border-l1); border-left:3px solid var(--dsw-alias-state-warn-primary); border-radius:6px; background:transparent; }
@@ -2558,6 +2394,49 @@ const AVATAR_DATA_MAX = 400_000
 
     function PersonaPanelIcon({ size }) {
       return h(PersonaGlyph, { size })
+    }
+
+    function AutoTextarea(inputProps) {
+      const { inputRef, ...props } = inputProps
+      const ref = useRef(null)
+      useEffect(() => {
+        if (inputRef === undefined || inputRef === null) return undefined
+        inputRef.current = ref.current
+        return () => { inputRef.current = null }
+      }, [inputRef])
+      useEffect(() => {
+        const element = ref.current
+        if (element === null) return undefined
+        let lastWidth = -1
+        const resize = () => {
+          lastWidth = element.clientWidth
+          const border = element.offsetHeight - element.clientHeight
+          element.style.height = 'auto'
+          const target = element.scrollHeight + border
+          if (Math.abs(element.offsetHeight - target) > 1) element.style.height = `${target}px`
+        }
+        const onResize = () => {
+          if (element.clientWidth === lastWidth) return
+          resize()
+        }
+        resize()
+        if (typeof ResizeObserver !== 'undefined') {
+          const observer = new ResizeObserver(onResize)
+          observer.observe(element)
+          window.addEventListener('persona-workbench:resize', resize)
+          return () => {
+            observer.disconnect()
+            window.removeEventListener('persona-workbench:resize', resize)
+          }
+        }
+        window.addEventListener('resize', onResize)
+        window.addEventListener('persona-workbench:resize', resize)
+        return () => {
+          window.removeEventListener('resize', onResize)
+          window.removeEventListener('persona-workbench:resize', resize)
+        }
+      }, [props.value, props.disabled])
+      return h('textarea', { rows: 1, ...props, ref })
     }
 
     function PersonaToolbar(props) {
@@ -2680,7 +2559,7 @@ const AVATAR_DATA_MAX = 400_000
         h('div', { className: 'pw-emotionGrid' }, cells),
         h('div', { className: 'pw-emotionNote' },
           h('label', { htmlFor: `${idPrefix}-note` }, t('workbench.emotionFeedbackNoteLabel')),
-          h('textarea', {
+          h(AutoTextarea, {
             id: `${idPrefix}-note`,
             className: 'pw-textarea pw-textareaShort',
             disabled,
@@ -2816,7 +2695,7 @@ const AVATAR_DATA_MAX = 400_000
                 })),
               h('div', { className: 'pw-relationshipColumn pw-relationshipColumnDetail' },
                 h('label', { htmlFor: `${idPrefix}-detail-${index}` }, t('workbench.relationshipNetworkDetail')),
-                h('textarea', {
+                h(AutoTextarea, {
                   id: `${idPrefix}-detail-${index}`,
                   className: 'pw-textarea pw-textareaShort',
                   disabled,
@@ -2854,7 +2733,6 @@ const AVATAR_DATA_MAX = 400_000
           className: 'pw-input',
           type: 'text',
           value: text,
-          list: `${id}-options`,
           placeholder,
           maxLength,
           disabled,
@@ -2870,9 +2748,7 @@ const AVATAR_DATA_MAX = 400_000
             setText(next)
             onChange(matchOptionInput(next, options, t))
           },
-        }),
-        h('datalist', { id: `${id}-options` },
-          options.map(([token, labelKey]) => h('option', { key: token, value: t(labelKey) }))))
+        }))
     }
 
     function ImportPreviewField(props) {
@@ -2905,7 +2781,7 @@ const AVATAR_DATA_MAX = 400_000
           onChange: (event) => onChange(definition.field, event.target.value),
         })
       } else if (definition.kind === 'textarea') {
-        control = h('textarea', {
+        control = h(AutoTextarea, {
           className: definition.tall === true ? 'pw-textarea' : 'pw-textarea pw-textareaShort',
           value: typeof draft[definition.field] === 'string' ? draft[definition.field] : '',
           maxLength: definition.maxLength,
@@ -2961,7 +2837,7 @@ const AVATAR_DATA_MAX = 400_000
             dialogues.map((dialogue, index) => h('div', { key: index, className: 'pw-dialogueRow' },
               h('div', { className: 'pw-dialogueColumn' },
                 h('label', { htmlFor: `pw-import-dialogue-q-${index}` }, `Q${index + 1}`),
-                h('textarea', {
+                h(AutoTextarea, {
                   id: `pw-import-dialogue-q-${index}`,
                   className: 'pw-textarea pw-textareaShort',
                   disabled,
@@ -2971,7 +2847,7 @@ const AVATAR_DATA_MAX = 400_000
                 })),
               h('div', { className: 'pw-dialogueColumn' },
                 h('label', { htmlFor: `pw-import-dialogue-a-${index}` }, `A${index + 1}`),
-                h('textarea', {
+                h(AutoTextarea, {
                   id: `pw-import-dialogue-a-${index}`,
                   className: 'pw-textarea pw-textareaShort',
                   disabled,
@@ -3012,7 +2888,7 @@ const AVATAR_DATA_MAX = 400_000
               ? h('span', { className: 'pw-required', title: t('workbench.required'), 'aria-hidden': true }, '*')
               : null),
           h('span', { className: 'pw-counter' }, `${draft[field].length}/${limit}`)),
-        h(multiline ? 'textarea' : 'input', {
+        h(multiline ? AutoTextarea : 'input', {
           id,
           className: multiline ? (short ? 'pw-textarea pw-textareaShort' : 'pw-textarea') : 'pw-input',
           ...(required ? { 'aria-required': true } : {}),
@@ -3029,7 +2905,7 @@ const AVATAR_DATA_MAX = 400_000
     }
 
     function buildEditorFields({
-      draft, setDraft, locked, t, clearFieldMessages, avatarInputRef, handleAvatarFile,
+      draft, setDraft, locked, t, clearFieldMessages, avatarInputRef, handleAvatarFile, voiceCatalog,
     }) {
       const coreFields = []
       const profileFields = []
@@ -3155,24 +3031,6 @@ const AVATAR_DATA_MAX = 400_000
         setDraft,
       }))
 
-      profileFields.push(h('div', { key: 'characterType', className: 'pw-field' },
-        h('label', { htmlFor: 'pw-character-type' },
-          h('span', null, t('workbench.characterTypeLabel'))),
-        h(OptionCombo, {
-          id: 'pw-character-type',
-          value: draft.characterType,
-          options: CHARACTER_TYPE_OPTIONS,
-          placeholder: t('workbench.characterTypePlaceholder'),
-          maxLength: LIMITS.characterType,
-          disabled: locked,
-          t,
-          onChange: (value) => {
-            clearFieldMessages()
-            setDraft(current => ({ ...current, characterType: value }))
-          },
-        }),
-        h('p', { className: 'pw-hint' }, t('workbench.characterTypeHint'))))
-
       profileFields.push(buildEditorTextField({
         key: 'identity',
         id: 'pw-identity',
@@ -3219,23 +3077,6 @@ const AVATAR_DATA_MAX = 400_000
         setDraft,
       }))
 
-      detailFields.push(buildEditorTextField({
-        key: 'description',
-        id: 'pw-description',
-        field: 'description',
-        labelKey: 'workbench.descriptionLabel',
-        placeholderKey: 'workbench.descriptionPlaceholder',
-        limit: LIMITS.description,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
-      }))
-
-      const birthdayIssue = birthdayError(draft.birthday)
-      const zodiac = birthdayIssue === null ? zodiacForBirthday(draft.birthday) : ''
-
       detailFields.push(h('div', { key: 'birthday', className: 'pw-field' },
         h('label', { htmlFor: 'pw-birthday-year' },
           h('span', null, t('workbench.birthdayLabel'))),
@@ -3251,20 +3092,6 @@ const AVATAR_DATA_MAX = 400_000
         }),
         h('p', { className: 'pw-hint' }, t('workbench.birthdayHint'))))
 
-      detailFields.push(h('div', { key: 'zodiac', className: 'pw-field' },
-        h('label', { htmlFor: 'pw-zodiac' },
-          h('span', null, t('workbench.zodiacLabel'))),
-        h('input', {
-          id: 'pw-zodiac',
-          className: 'pw-input pw-inputReadOnly',
-          readOnly: true,
-          disabled: locked,
-          value: zodiac.length > 0 ? optionDisplayText(zodiac, ZODIAC_OPTIONS, t) : '',
-          placeholder: t('workbench.zodiacPlaceholder'),
-          'aria-readonly': true,
-        }),
-        h('p', { className: 'pw-hint' }, t('workbench.zodiacHint'))))
-
       detailFields.push(buildEditorTextField({
         key: 'background',
         id: 'pw-background',
@@ -3273,20 +3100,6 @@ const AVATAR_DATA_MAX = 400_000
         placeholderKey: 'workbench.backgroundPlaceholder',
         limit: LIMITS.background,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
-      }))
-
-      characterFields.push(buildEditorTextField({
-        key: 'mbti',
-        id: 'pw-mbti',
-        field: 'mbti',
-        labelKey: 'workbench.mbtiLabel',
-        placeholderKey: 'workbench.mbtiPlaceholder',
-        limit: LIMITS.mbti,
         draft,
         locked,
         t,
@@ -3439,42 +3252,10 @@ const AVATAR_DATA_MAX = 400_000
         setDraft,
       }))
 
-      relationsFields.push(buildEditorTextField({
-        key: 'deviceAddress',
-        id: 'pw-device-address',
-        field: 'deviceAddress',
-        labelKey: 'workbench.deviceAddressLabel',
-        placeholderKey: 'workbench.deviceAddressPlaceholder',
-        hintKey: 'workbench.deviceAddressHint',
-        limit: LIMITS.deviceAddress,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
-      }))
-
-      dialogueFields.push(buildEditorTextField({
-        key: 'greeting',
-        id: 'pw-greeting',
-        field: 'greeting',
-        labelKey: 'workbench.greetingLabel',
-        placeholderKey: 'workbench.greetingPlaceholder',
-        hintKey: 'workbench.greetingHint',
-        limit: LIMITS.greeting,
-        multiline: true,
-        short: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
-      }))
-
       const dialogueRows = draft.dialogues.map((dialogue, index) => h('div', { key: index, className: 'pw-dialogueRow' },
         h('div', { className: 'pw-dialogueColumn' },
           h('label', { htmlFor: `pw-dialogue-q-${index}` }, `Q${index + 1}`),
-          h('textarea', {
+          h(AutoTextarea, {
             id: `pw-dialogue-q-${index}`,
             className: 'pw-textarea pw-textareaShort',
             disabled: locked,
@@ -3493,7 +3274,7 @@ const AVATAR_DATA_MAX = 400_000
           })),
         h('div', { className: 'pw-dialogueColumn' },
           h('label', { htmlFor: `pw-dialogue-a-${index}` }, `A${index + 1}`),
-          h('textarea', {
+          h(AutoTextarea, {
             id: `pw-dialogue-a-${index}`,
             className: 'pw-textarea pw-textareaShort',
             disabled: locked,
@@ -3591,6 +3372,33 @@ const AVATAR_DATA_MAX = 400_000
           idPrefix: 'pw-emotion',
         })))
 
+      const voiceOptions = [...voiceCatalog.voices]
+      if (draft.voice.length > 0 && !voiceOptions.includes(draft.voice)) voiceOptions.push(draft.voice)
+      const voiceHint = voiceCatalog.status === 'error'
+        ? t('workbench.voiceLoadError')
+        : voiceCatalog.status === 'ready' && voiceOptions.length === 0
+          ? t('workbench.voiceUnavailable')
+          : t('workbench.voiceHint')
+      dialogueFields.push(h('div', { key: 'voice', className: 'pw-field' },
+        h('label', { htmlFor: 'pw-voice' },
+          h('span', null, t('workbench.voiceLabel'))),
+        h('select', {
+          id: 'pw-voice',
+          className: 'pw-input',
+          disabled: locked || voiceOptions.length === 0,
+          value: draft.voice,
+          onChange: (event) => {
+            clearFieldMessages()
+            setDraft(current => ({ ...current, voice: event.target.value }))
+          },
+        },
+        h('option', { value: '' }, t('workbench.voiceUnset')),
+        voiceOptions.map(voice => h('option', { key: voice, value: voice }, voice))),
+        h('p', { className: 'pw-hint' }, voiceHint),
+        voiceCatalog.status === 'ready' && voiceCatalog.providerName.length > 0
+          ? h('p', { className: 'pw-hint' }, t('workbench.voiceProvider', { provider: voiceCatalog.providerName }))
+          : null))
+
       guardFields.push(h('div', { key: 'blockEmoji', className: 'pw-field' },
         h('label', { className: 'pw-check', htmlFor: 'pw-block-emoji' },
           h('input', {
@@ -3674,16 +3482,12 @@ const AVATAR_DATA_MAX = 400_000
         draft.avatar.length > 0,
         draft.gender.length > 0 && draft.gender !== 'undisclosed',
         draft.identity.trim().length > 0,
-        draft.description.trim().length > 0,
         draft.species.trim().length > 0,
         draft.title.trim().length > 0,
         draft.aliases.trim().length > 0,
         draft.appearance.trim().length > 0,
         draft.relationship.length > 0,
-        draft.characterType.length > 0,
         draft.birthday.year.trim().length > 0 || draft.birthday.month.length > 0 || draft.birthday.day.length > 0,
-        zodiac.length > 0,
-        draft.mbti.trim().length > 0,
         draft.personalitySurface.trim().length > 0,
         draft.personalityCore.trim().length > 0,
         draft.abilities.trim().length > 0,
@@ -3696,10 +3500,9 @@ const AVATAR_DATA_MAX = 400_000
         emotionFeedbackFilled(draft.emotionFeedback),
         draft.relationships.some(item => item.name.trim().length > 0 || item.alias.trim().length > 0 || item.relation.trim().length > 0 || item.detail.trim().length > 0),
         draft.selfAddress.trim().length > 0,
-        draft.deviceAddress.trim().length > 0,
         parseTagsText(draft.tagsText).length > 0,
         draft.favorite,
-        draft.greeting.trim().length > 0,
+        draft.voice.length > 0,
         draft.dialogues.some(item => item.question.trim().length > 0 || item.answer.trim().length > 0),
         draft.blockEmoji,
         draft.blockTime,
@@ -3734,6 +3537,7 @@ const AVATAR_DATA_MAX = 400_000
       const [previewText, setPreviewText] = useState(null)
       const [query, setQuery] = useState('')
       const [favoritesOnly, setFavoritesOnly] = useState(false)
+      const [voiceCatalog, setVoiceCatalog] = useState({ status: 'loading', providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' })
       const [importPreview, setImportPreview] = useState(null)
       const [previewReplaceConfirm, setPreviewReplaceConfirm] = useState(false)
       const [aiImport, setAiImport] = useState(null)
@@ -3812,6 +3616,32 @@ const AVATAR_DATA_MAX = 400_000
         setPreviewText(null)
       }, [selectedId, creating, draft])
 
+      useEffect(() => {
+        let cancelled = false
+        const loadVoices = async () => {
+          try {
+            const response = await fetch(`${BASE}/tts`, { headers: { accept: 'application/json' } })
+            const payload = await readJson(response)
+            if (!response.ok || payload === null || typeof payload !== 'object') throw new Error('TTS catalog unavailable')
+            if (cancelled) return
+            setVoiceCatalog({
+              status: 'ready',
+              providerId: typeof payload.providerId === 'string' ? payload.providerId : '',
+              providerName: typeof payload.providerName === 'string' ? payload.providerName : '',
+              voices: Array.isArray(payload.voices) ? payload.voices.filter(voice => typeof voice === 'string') : [],
+              selectedVoice: typeof payload.selectedVoice === 'string' ? payload.selectedVoice : '',
+              availability: typeof payload.availability === 'string' ? payload.availability : 'unavailable',
+            })
+          } catch {
+            if (!cancelled) {
+              setVoiceCatalog({ status: 'error', providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' })
+            }
+          }
+        }
+        void loadVoices()
+        return () => { cancelled = true }
+      }, [])
+
       const usage = useMemo(() => {
         const counts = new Map()
         for (const personaId of Object.values(selections)) {
@@ -3838,23 +3668,16 @@ const AVATAR_DATA_MAX = 400_000
             persona.name,
             persona.userAddress,
             persona.selfAddress,
-            persona.deviceAddress,
             persona.identity,
             persona.gender,
             optionDisplayText(persona.gender, GENDER_OPTIONS, t),
-            persona.description,
             persona.species,
             persona.title,
             persona.aliases,
             persona.appearance,
             persona.relationship,
             optionDisplayText(persona.relationship, RELATIONSHIP_OPTIONS, t),
-            persona.characterType,
-            optionDisplayText(persona.characterType, CHARACTER_TYPE_OPTIONS, t),
             birthdayText,
-            persona.zodiac,
-            optionDisplayText(persona.zodiac, ZODIAC_OPTIONS, t),
-            persona.mbti,
             persona.personalitySurface,
             persona.personalityCore,
             persona.abilities,
@@ -3866,8 +3689,8 @@ const AVATAR_DATA_MAX = 400_000
             persona.catchphrases,
             ...emotionFeedbackValues(persona.emotionFeedback),
             ...relationships.flatMap(item => [item.name, item.alias, item.relation, item.detail]),
-            persona.greeting,
             ...dialogues.flatMap(item => [item.question, item.answer]),
+            persona.voice,
             persona.prompt,
             ...tags,
           ]
@@ -4053,7 +3876,6 @@ const AVATAR_DATA_MAX = 400_000
         const name = draft.name.trim()
         const userAddress = draft.userAddress.trim()
         const selfAddress = draft.selfAddress.trim()
-        const deviceAddress = draft.deviceAddress.trim()
         const identity = draft.identity.trim()
         const prompt = draft.prompt.trim()
         if (name.length === 0) {
@@ -4103,17 +3925,13 @@ const AVATAR_DATA_MAX = 400_000
             name,
             userAddress,
             selfAddress,
-            deviceAddress,
             identity,
-            description: draft.description.trim(),
             species: draft.species.trim(),
             title: draft.title.trim(),
             aliases: draft.aliases.trim(),
             appearance: draft.appearance.trim(),
             relationship: draft.relationship,
-            characterType: draft.characterType,
             birthday: draft.birthday,
-            mbti: draft.mbti.trim(),
             personalitySurface: draft.personalitySurface.trim(),
             personalityCore: draft.personalityCore.trim(),
             abilities: draft.abilities.trim(),
@@ -4129,7 +3947,7 @@ const AVATAR_DATA_MAX = 400_000
             blockTime: draft.blockTime,
             avatar: draft.avatar,
             gender: draft.gender,
-            greeting: draft.greeting.trim(),
+            voice: draft.voice,
             dialogues: draft.dialogues,
             tags,
             favorite: draft.favorite,
@@ -4167,7 +3985,6 @@ const AVATAR_DATA_MAX = 400_000
         const name = draft.name.trim()
         const userAddress = draft.userAddress.trim()
         const selfAddress = draft.selfAddress.trim()
-        const deviceAddress = draft.deviceAddress.trim()
         const identity = draft.identity.trim()
         const prompt = draft.prompt.trim()
         if (name.length === 0) {
@@ -4206,17 +4023,13 @@ const AVATAR_DATA_MAX = 400_000
             name,
             userAddress,
             selfAddress,
-            deviceAddress,
             identity,
-            description: draft.description.trim(),
             species: draft.species.trim(),
             title: draft.title.trim(),
             aliases: draft.aliases.trim(),
             appearance: draft.appearance.trim(),
             relationship: draft.relationship,
-            characterType: draft.characterType,
             birthday: draft.birthday,
-            mbti: draft.mbti.trim(),
             personalitySurface: draft.personalitySurface.trim(),
             personalityCore: draft.personalityCore.trim(),
             abilities: draft.abilities.trim(),
@@ -4231,7 +4044,7 @@ const AVATAR_DATA_MAX = 400_000
             blockEmoji: draft.blockEmoji,
             blockTime: draft.blockTime,
             gender: draft.gender,
-            greeting: draft.greeting.trim(),
+            voice: draft.voice,
             dialogues: draft.dialogues,
             prompt,
           })
@@ -4681,18 +4494,13 @@ const AVATAR_DATA_MAX = 400_000
             name: persona.name,
             userAddress: persona.userAddress,
             selfAddress: persona.selfAddress,
-            deviceAddress: persona.deviceAddress,
             identity: persona.identity,
-            description: persona.description,
             species: persona.species,
             title: persona.title,
             aliases: persona.aliases,
             appearance: persona.appearance,
             relationship: persona.relationship,
-            characterType: persona.characterType,
             birthday: persona.birthday,
-            zodiac: persona.zodiac,
-            mbti: persona.mbti,
             personalitySurface: persona.personalitySurface,
             personalityCore: persona.personalityCore,
             abilities: persona.abilities,
@@ -4708,7 +4516,7 @@ const AVATAR_DATA_MAX = 400_000
             blockTime: persona.blockTime === true,
             avatar: persona.avatar,
             gender: persona.gender,
-            greeting: persona.greeting,
+            voice: persona.voice,
             dialogues: Array.isArray(persona.dialogues) ? persona.dialogues : [],
             tags: Array.isArray(persona.tags) ? persona.tags : [],
             favorite: persona.favorite === true,
@@ -4908,10 +4716,10 @@ const AVATAR_DATA_MAX = 400_000
               h('p', { className: 'pw-emptyText' }, t('workbench.noMatchBody')))
             : h('div', { className: 'pw-list' }, filteredPersonas.map(persona => {
             const isSelected = !creating && selectedId === persona.id
-            const summary = persona.description.length > 0
-              ? persona.description
-              : persona.identity.length > 0
-                ? persona.identity
+            const summary = persona.identity.length > 0
+              ? persona.identity
+              : persona.background.length > 0
+                ? persona.background.replace(/\s+/g, ' ').slice(0, 80)
                 : persona.prompt.replace(/\s+/g, ' ').slice(0, 80)
             const tags = Array.isArray(persona.tags) ? persona.tags : []
             const tagSummary = tags.slice(0, 3).join(' · ') + (tags.length > 3 ? ' …' : '')
@@ -4992,11 +4800,11 @@ const AVATAR_DATA_MAX = 400_000
                   h('label', { htmlFor: 'pw-ai-source' },
                     h('span', null, t('workbench.aiImportSourceLabel')),
                     h('span', { className: 'pw-counter' }, `${aiImport.source.length}/${AI_SOURCE_MAX}`)),
-                  h('textarea', {
+                  h(AutoTextarea, {
                     id: 'pw-ai-source',
                     className: 'pw-textarea pw-aiSource',
                     disabled: aiBlocked,
-                    ref: aiSourceRef,
+                    inputRef: aiSourceRef,
                     'aria-describedby': 'pw-ai-hint',
                     value: aiImport.source,
                     maxLength: AI_SOURCE_MAX,
@@ -5194,6 +5002,7 @@ const AVATAR_DATA_MAX = 400_000
             clearFieldMessages,
             avatarInputRef,
             handleAvatarFile,
+            voiceCatalog,
           })
 
           editorChildren.push(
@@ -5202,7 +5011,11 @@ const AVATAR_DATA_MAX = 400_000
                 h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '🧩'),
                 h('span', null, t('workbench.sectionCore'))),
               coreFields),
-            h('details', { key: 'advancedSection', className: 'pw-advanced' },
+            h('details', {
+              key: 'advancedSection',
+              className: 'pw-advanced',
+              onToggle: () => { window.dispatchEvent(new Event('persona-workbench:resize')) },
+            },
               h('summary', { className: 'pw-advancedSummary' },
                 h('span', { className: 'pw-chevron', 'aria-hidden': true }, '▸'),
                 h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '⚙️'),
@@ -5471,7 +5284,6 @@ const AVATAR_DATA_MAX = 400_000
         resolveDraftBaseline,
         dialogueError,
         relationshipNetworkError,
-        zodiacForBirthday,
         parseAiImportResponse,
         parseProfileJson,
         parseProfileText,

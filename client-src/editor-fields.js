@@ -12,7 +12,7 @@
               ? h('span', { className: 'pw-required', title: t('workbench.required'), 'aria-hidden': true }, '*')
               : null),
           h('span', { className: 'pw-counter' }, `${draft[field].length}/${limit}`)),
-        h(multiline ? 'textarea' : 'input', {
+        h(multiline ? AutoTextarea : 'input', {
           id,
           className: multiline ? (short ? 'pw-textarea pw-textareaShort' : 'pw-textarea') : 'pw-input',
           ...(required ? { 'aria-required': true } : {}),
@@ -29,7 +29,7 @@
     }
 
     function buildEditorFields({
-      draft, setDraft, locked, t, clearFieldMessages, avatarInputRef, handleAvatarFile,
+      draft, setDraft, locked, t, clearFieldMessages, avatarInputRef, handleAvatarFile, voiceCatalog,
     }) {
       const coreFields = []
       const profileFields = []
@@ -155,24 +155,6 @@
         setDraft,
       }))
 
-      profileFields.push(h('div', { key: 'characterType', className: 'pw-field' },
-        h('label', { htmlFor: 'pw-character-type' },
-          h('span', null, t('workbench.characterTypeLabel'))),
-        h(OptionCombo, {
-          id: 'pw-character-type',
-          value: draft.characterType,
-          options: CHARACTER_TYPE_OPTIONS,
-          placeholder: t('workbench.characterTypePlaceholder'),
-          maxLength: LIMITS.characterType,
-          disabled: locked,
-          t,
-          onChange: (value) => {
-            clearFieldMessages()
-            setDraft(current => ({ ...current, characterType: value }))
-          },
-        }),
-        h('p', { className: 'pw-hint' }, t('workbench.characterTypeHint'))))
-
       profileFields.push(buildEditorTextField({
         key: 'identity',
         id: 'pw-identity',
@@ -219,23 +201,6 @@
         setDraft,
       }))
 
-      detailFields.push(buildEditorTextField({
-        key: 'description',
-        id: 'pw-description',
-        field: 'description',
-        labelKey: 'workbench.descriptionLabel',
-        placeholderKey: 'workbench.descriptionPlaceholder',
-        limit: LIMITS.description,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
-      }))
-
-      const birthdayIssue = birthdayError(draft.birthday)
-      const zodiac = birthdayIssue === null ? zodiacForBirthday(draft.birthday) : ''
-
       detailFields.push(h('div', { key: 'birthday', className: 'pw-field' },
         h('label', { htmlFor: 'pw-birthday-year' },
           h('span', null, t('workbench.birthdayLabel'))),
@@ -251,20 +216,6 @@
         }),
         h('p', { className: 'pw-hint' }, t('workbench.birthdayHint'))))
 
-      detailFields.push(h('div', { key: 'zodiac', className: 'pw-field' },
-        h('label', { htmlFor: 'pw-zodiac' },
-          h('span', null, t('workbench.zodiacLabel'))),
-        h('input', {
-          id: 'pw-zodiac',
-          className: 'pw-input pw-inputReadOnly',
-          readOnly: true,
-          disabled: locked,
-          value: zodiac.length > 0 ? optionDisplayText(zodiac, ZODIAC_OPTIONS, t) : '',
-          placeholder: t('workbench.zodiacPlaceholder'),
-          'aria-readonly': true,
-        }),
-        h('p', { className: 'pw-hint' }, t('workbench.zodiacHint'))))
-
       detailFields.push(buildEditorTextField({
         key: 'background',
         id: 'pw-background',
@@ -273,20 +224,6 @@
         placeholderKey: 'workbench.backgroundPlaceholder',
         limit: LIMITS.background,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
-      }))
-
-      characterFields.push(buildEditorTextField({
-        key: 'mbti',
-        id: 'pw-mbti',
-        field: 'mbti',
-        labelKey: 'workbench.mbtiLabel',
-        placeholderKey: 'workbench.mbtiPlaceholder',
-        limit: LIMITS.mbti,
         draft,
         locked,
         t,
@@ -439,42 +376,10 @@
         setDraft,
       }))
 
-      relationsFields.push(buildEditorTextField({
-        key: 'deviceAddress',
-        id: 'pw-device-address',
-        field: 'deviceAddress',
-        labelKey: 'workbench.deviceAddressLabel',
-        placeholderKey: 'workbench.deviceAddressPlaceholder',
-        hintKey: 'workbench.deviceAddressHint',
-        limit: LIMITS.deviceAddress,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
-      }))
-
-      dialogueFields.push(buildEditorTextField({
-        key: 'greeting',
-        id: 'pw-greeting',
-        field: 'greeting',
-        labelKey: 'workbench.greetingLabel',
-        placeholderKey: 'workbench.greetingPlaceholder',
-        hintKey: 'workbench.greetingHint',
-        limit: LIMITS.greeting,
-        multiline: true,
-        short: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
-      }))
-
       const dialogueRows = draft.dialogues.map((dialogue, index) => h('div', { key: index, className: 'pw-dialogueRow' },
         h('div', { className: 'pw-dialogueColumn' },
           h('label', { htmlFor: `pw-dialogue-q-${index}` }, `Q${index + 1}`),
-          h('textarea', {
+          h(AutoTextarea, {
             id: `pw-dialogue-q-${index}`,
             className: 'pw-textarea pw-textareaShort',
             disabled: locked,
@@ -493,7 +398,7 @@
           })),
         h('div', { className: 'pw-dialogueColumn' },
           h('label', { htmlFor: `pw-dialogue-a-${index}` }, `A${index + 1}`),
-          h('textarea', {
+          h(AutoTextarea, {
             id: `pw-dialogue-a-${index}`,
             className: 'pw-textarea pw-textareaShort',
             disabled: locked,
@@ -591,6 +496,33 @@
           idPrefix: 'pw-emotion',
         })))
 
+      const voiceOptions = [...voiceCatalog.voices]
+      if (draft.voice.length > 0 && !voiceOptions.includes(draft.voice)) voiceOptions.push(draft.voice)
+      const voiceHint = voiceCatalog.status === 'error'
+        ? t('workbench.voiceLoadError')
+        : voiceCatalog.status === 'ready' && voiceOptions.length === 0
+          ? t('workbench.voiceUnavailable')
+          : t('workbench.voiceHint')
+      dialogueFields.push(h('div', { key: 'voice', className: 'pw-field' },
+        h('label', { htmlFor: 'pw-voice' },
+          h('span', null, t('workbench.voiceLabel'))),
+        h('select', {
+          id: 'pw-voice',
+          className: 'pw-input',
+          disabled: locked || voiceOptions.length === 0,
+          value: draft.voice,
+          onChange: (event) => {
+            clearFieldMessages()
+            setDraft(current => ({ ...current, voice: event.target.value }))
+          },
+        },
+        h('option', { value: '' }, t('workbench.voiceUnset')),
+        voiceOptions.map(voice => h('option', { key: voice, value: voice }, voice))),
+        h('p', { className: 'pw-hint' }, voiceHint),
+        voiceCatalog.status === 'ready' && voiceCatalog.providerName.length > 0
+          ? h('p', { className: 'pw-hint' }, t('workbench.voiceProvider', { provider: voiceCatalog.providerName }))
+          : null))
+
       guardFields.push(h('div', { key: 'blockEmoji', className: 'pw-field' },
         h('label', { className: 'pw-check', htmlFor: 'pw-block-emoji' },
           h('input', {
@@ -674,16 +606,12 @@
         draft.avatar.length > 0,
         draft.gender.length > 0 && draft.gender !== 'undisclosed',
         draft.identity.trim().length > 0,
-        draft.description.trim().length > 0,
         draft.species.trim().length > 0,
         draft.title.trim().length > 0,
         draft.aliases.trim().length > 0,
         draft.appearance.trim().length > 0,
         draft.relationship.length > 0,
-        draft.characterType.length > 0,
         draft.birthday.year.trim().length > 0 || draft.birthday.month.length > 0 || draft.birthday.day.length > 0,
-        zodiac.length > 0,
-        draft.mbti.trim().length > 0,
         draft.personalitySurface.trim().length > 0,
         draft.personalityCore.trim().length > 0,
         draft.abilities.trim().length > 0,
@@ -696,10 +624,9 @@
         emotionFeedbackFilled(draft.emotionFeedback),
         draft.relationships.some(item => item.name.trim().length > 0 || item.alias.trim().length > 0 || item.relation.trim().length > 0 || item.detail.trim().length > 0),
         draft.selfAddress.trim().length > 0,
-        draft.deviceAddress.trim().length > 0,
         parseTagsText(draft.tagsText).length > 0,
         draft.favorite,
-        draft.greeting.trim().length > 0,
+        draft.voice.length > 0,
         draft.dialogues.some(item => item.question.trim().length > 0 || item.answer.trim().length > 0),
         draft.blockEmoji,
         draft.blockTime,

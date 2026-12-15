@@ -9,6 +9,7 @@ const IMPORT = '/persona-workbench/personas/import'
 const AI_IMPORT = '/persona-workbench/personas/ai-import'
 const DELETE = '/persona-workbench/personas/delete'
 const SELECT = '/persona-workbench/sessions/select'
+const TTS = '/persona-workbench/tts'
 
 async function createRuntime(storageValue, options = {}) {
   const routes = new Map()
@@ -108,7 +109,8 @@ const previewRoute = rt.routes.get(PREVIEW)
 const importRoute = rt.routes.get(IMPORT)
 const deleteRoute = rt.routes.get(DELETE)
 const selectRoute = rt.routes.get(SELECT)
-assert.ok(stateRoute && saveRoute && previewRoute && importRoute && deleteRoute && selectRoute)
+const ttsRoute = rt.routes.get(TTS)
+assert.ok(stateRoute && saveRoute && previewRoute && importRoute && deleteRoute && selectRoute && ttsRoute)
 assert.equal(rt.contexts.length, 1)
 const context = rt.contexts[0]
 assert.equal(context.name, 'persona-workbench:persona')
@@ -120,6 +122,14 @@ assert.equal(textFor('s1'), '')
 let result = await request(stateRoute, 'GET')
 assert.equal(result.status, 200)
 assert.deepEqual(result.body, { personas: [], selections: {} })
+
+result = await request(ttsRoute, 'GET')
+assert.equal(result.status, 200)
+assert.equal(result.body.providerId, '')
+assert.equal(result.body.providerName, '')
+assert.deepEqual(result.body.voices, [])
+assert.equal(result.body.selectedVoice, '')
+assert.equal(result.body.availability, 'unavailable')
 
 result = await request(saveRoute, 'POST', { name: ' ', userAddress: 'you', identity: 'reviewer', prompt: 'x' })
 assert.equal(result.status, 400)
@@ -141,7 +151,7 @@ result = await request(saveRoute, 'POST', { name: 'LongIdentity', userAddress: '
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'identity-too-long')
 
-result = await request(saveRoute, 'POST', { name: 'Reviewer', userAddress: 'colleague', identity: 'code reviewer', description: 'Finds risks', prompt: 'You review code calmly.' })
+result = await request(saveRoute, 'POST', { name: 'Reviewer', userAddress: 'colleague', identity: 'code reviewer', prompt: 'You review code calmly.' })
 assert.equal(result.status, 200)
 assert.equal(result.body.personas.length, 1)
 const reviewer = result.body.personas[0]
@@ -169,7 +179,7 @@ assert.equal(textFor('s2'), '')
 assert.equal(textFor('s1'), context.text({ session: { id: 's1' } }))
 
 // The preview route must produce exactly the text the runtime context injects.
-result = await request(previewRoute, 'POST', { name: 'Reviewer', userAddress: 'colleague', identity: 'code reviewer', description: 'Finds risks', prompt: 'You review code calmly.' })
+result = await request(previewRoute, 'POST', { name: 'Reviewer', userAddress: 'colleague', identity: 'code reviewer', prompt: 'You review code calmly.' })
 assert.equal(result.status, 200)
 assert.equal(result.body.text, textFor('s1'))
 result = await request(previewRoute, 'POST', { name: 'Bad preview', userAddress: 'you' })
@@ -177,7 +187,7 @@ assert.equal(result.status, 400)
 assert.equal(result.body.code, 'prompt-required')
 
 // Update in place: the same session selection now reads the new prompt and metadata.
-result = await request(saveRoute, 'POST', { id: reviewer.id, name: 'Reviewer', userAddress: 'boss', identity: 'senior code reviewer', description: 'Finds risks', prompt: 'You review code with fresh eyes.' })
+result = await request(saveRoute, 'POST', { id: reviewer.id, name: 'Reviewer', userAddress: 'boss', identity: 'senior code reviewer', prompt: 'You review code with fresh eyes.' })
 assert.equal(result.status, 200)
 assert.equal(result.body.selections.s1, reviewer.id)
 assert.equal(result.body.personas.find(p => p.id === reviewer.id).revision, 2)
@@ -193,7 +203,7 @@ assert.equal(result.status, 409)
 assert.equal(result.body.code, 'conflict')
 assert.equal(textFor('s1').includes('fresh eyes'), true)
 
-result = await request(saveRoute, 'POST', { id: reviewer.id, expectedRevision: 2, name: 'Reviewer', userAddress: 'boss', identity: 'senior code reviewer', description: 'Finds risks', prompt: 'You review code with fresh eyes.' })
+result = await request(saveRoute, 'POST', { id: reviewer.id, expectedRevision: 2, name: 'Reviewer', userAddress: 'boss', identity: 'senior code reviewer', prompt: 'You review code with fresh eyes.' })
 assert.equal(result.status, 200)
 assert.equal(result.body.personas.find(p => p.id === reviewer.id).revision, 3)
 
@@ -272,19 +282,17 @@ result = await request(saveRoute, 'POST', { name: 'Bad favorite', userAddress: '
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'invalid-request')
 
-// Optional address forms: self-reference and device term persist and enter the rules.
+// Optional address forms, voice, and dialogue persist and enter the rules.
 result = await request(saveRoute, 'POST', {
   name: 'Addressed',
   userAddress: 'friend',
   selfAddress: 'Lia',
-  deviceAddress: 'terminal',
   identity: 'helper',
   avatar: 'data:image/png;base64,AAAA',
   gender: 'female',
-  greeting: 'Hello there.',
   dialogues: [{ question: 'Hi', answer: 'Hello.' }],
   relationship: 'friend',
-  characterType: 'historical',
+  voice: 'stella',
   blockEmoji: true,
   blockTime: true,
   prompt: 'Address test.',
@@ -292,13 +300,11 @@ result = await request(saveRoute, 'POST', {
 assert.equal(result.status, 200)
 const addressed = result.body.personas.find(p => p.name === 'Addressed')
 assert.equal(addressed.selfAddress, 'Lia')
-assert.equal(addressed.deviceAddress, 'terminal')
 assert.equal(addressed.avatar, 'data:image/png;base64,AAAA')
 assert.equal(addressed.gender, 'female')
-assert.equal(addressed.greeting, 'Hello there.')
 assert.deepEqual(addressed.dialogues, [{ question: 'Hi', answer: 'Hello.' }])
 assert.equal(addressed.relationship, 'friend')
-assert.equal(addressed.characterType, 'historical')
+assert.equal(addressed.voice, 'stella')
 assert.equal(addressed.blockEmoji, true)
 assert.equal(addressed.blockTime, true)
 result = await request(selectRoute, 'POST', { sessionId: 's4', personaId: addressed.id })
@@ -306,28 +312,23 @@ assert.equal(result.status, 200)
 assert.equal(textFor('s4').includes('Address the user only as "friend"'), true)
 assert.equal(textFor('s4').includes('Refer to yourself only as "Lia"'), true)
 assert.equal(textFor('s4').includes('do not switch to another first-person pronoun'), true)
-assert.equal(textFor('s4').includes('When the device is the subject, use only "terminal"'), true)
 assert.equal(textFor('s4').includes('Gender: female'), true)
-assert.equal(textFor('s4').includes('Opening line: Hello there.'), true)
 assert.equal(textFor('s4').includes('Dialogue style examples'), true)
 assert.equal(textFor('s4').includes('Q: Hi'), true)
 assert.equal(textFor('s4').includes('A: Hello.'), true)
 assert.equal(textFor('s4').includes('Relationship with the user: friend'), true)
-assert.equal(textFor('s4').includes('Character type: historical figure'), true)
 assert.equal(textFor('s4').includes('Do not use emoji or emoticons in any response.'), true)
 assert.equal(textFor('s4').includes('Time awareness is disabled for this persona.'), true)
 result = await request(previewRoute, 'POST', {
   name: 'Addressed',
   userAddress: 'friend',
   selfAddress: 'Lia',
-  deviceAddress: 'terminal',
   identity: 'helper',
   avatar: 'data:image/png;base64,AAAA',
   gender: 'female',
-  greeting: 'Hello there.',
   dialogues: [{ question: 'Hi', answer: 'Hello.' }],
   relationship: 'friend',
-  characterType: 'historical',
+  voice: 'stella',
   blockEmoji: true,
   blockTime: true,
   prompt: 'Address test.',
@@ -337,51 +338,42 @@ assert.equal(result.body.text, textFor('s4'))
 result = await request(saveRoute, 'POST', { name: 'Long self', userAddress: 'you', identity: 'x', prompt: 'x', selfAddress: 'x'.repeat(81) })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'self-address-too-long')
-result = await request(saveRoute, 'POST', { name: 'Long device', userAddress: 'you', identity: 'x', prompt: 'x', deviceAddress: 'x'.repeat(81) })
-assert.equal(result.status, 400)
-assert.equal(result.body.code, 'device-address-too-long')
 result = await request(saveRoute, 'POST', { name: 'Bad avatar', userAddress: 'you', prompt: 'x', avatar: 'not-a-data-url' })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'avatar-invalid')
 result = await request(saveRoute, 'POST', { name: 'Huge avatar', userAddress: 'you', prompt: 'x', avatar: `data:image/png;base64,${'A'.repeat(400000)}` })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'avatar-too-large')
-result = await request(saveRoute, 'POST', { name: 'Long greeting', userAddress: 'you', prompt: 'x', greeting: 'x'.repeat(2001) })
+result = await request(saveRoute, 'POST', { name: 'Long voice', userAddress: 'you', prompt: 'x', voice: 'x'.repeat(161) })
 assert.equal(result.status, 400)
-assert.equal(result.body.code, 'greeting-too-long')
+assert.equal(result.body.code, 'voice-too-long')
 result = await request(saveRoute, 'POST', { name: 'Bad dialogue', userAddress: 'you', prompt: 'x', dialogues: [{ question: 'Q', answer: ' ' }] })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'dialogue-incomplete')
 result = await request(saveRoute, 'POST', { name: 'Too many dialogues', userAddress: 'you', prompt: 'x', dialogues: Array.from({ length: 21 }, (_, index) => ({ question: `Q${index}`, answer: `A${index}` })) })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'dialogues-too-many')
-result = await request(saveRoute, 'POST', { name: 'Custom attributes', userAddress: 'you', gender: '非二元', relationship: '搭档', characterType: '赛博格', prompt: 'Custom values.' })
+result = await request(saveRoute, 'POST', { name: 'Custom attributes', userAddress: 'you', gender: '非二元', relationship: '搭档', prompt: 'Custom values.' })
 assert.equal(result.status, 200)
 const customAttributes = result.body.personas.find(p => p.name === 'Custom attributes')
 assert.equal(customAttributes.gender, '非二元')
 assert.equal(customAttributes.relationship, '搭档')
-assert.equal(customAttributes.characterType, '赛博格')
 result = await request(selectRoute, 'POST', { sessionId: 's11', personaId: customAttributes.id })
 assert.equal(result.status, 200)
 assert.equal(textFor('s11').includes('Gender: 非二元'), true)
 assert.equal(textFor('s11').includes('Relationship with the user: 搭档'), true)
-assert.equal(textFor('s11').includes('Character type: 赛博格'), true)
-result = await request(previewRoute, 'POST', { name: 'Custom attributes', userAddress: 'you', gender: '非二元', relationship: '搭档', characterType: '赛博格', prompt: 'Custom values.' })
+result = await request(previewRoute, 'POST', { name: 'Custom attributes', userAddress: 'you', gender: '非二元', relationship: '搭档', prompt: 'Custom values.' })
 assert.equal(result.status, 200)
 assert.equal(result.body.text, textFor('s11'))
-result = await request(previewRoute, 'POST', { name: 'Prototype keys', userAddress: 'you', relationship: 'constructor', characterType: 'toString', prompt: 'x' })
+result = await request(previewRoute, 'POST', { name: 'Prototype keys', userAddress: 'you', relationship: 'constructor', prompt: 'x' })
 assert.equal(result.status, 200)
 assert.equal(result.body.text.includes('Relationship with the user: constructor'), true)
-assert.equal(result.body.text.includes('Character type: toString'), true)
 result = await request(saveRoute, 'POST', { name: 'Long gender', userAddress: 'you', prompt: 'x', gender: 'x'.repeat(81) })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'gender-too-long')
 result = await request(saveRoute, 'POST', { name: 'Long relationship', userAddress: 'you', prompt: 'x', relationship: 'x'.repeat(81) })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'relationship-too-long')
-result = await request(saveRoute, 'POST', { name: 'Long character type', userAddress: 'you', prompt: 'x', characterType: 'x'.repeat(81) })
-assert.equal(result.status, 400)
-assert.equal(result.body.code, 'character-type-too-long')
 result = await request(saveRoute, 'POST', { name: 'Bad emoji flag', userAddress: 'you', prompt: 'x', blockEmoji: 'yes' })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'invalid-request')
@@ -392,7 +384,7 @@ result = await request(importRoute, 'POST', {
   version: 2,
   personas: [
     { name: 'Editor', userAddress: 'author', identity: 'duplicate editor', prompt: 'Should be skipped.' },
-    { name: 'Imported One', userAddress: 'friend', identity: 'imported helper', description: 'Imported', prompt: 'You are imported.', tags: ['Imported', 'friend'], favorite: true },
+    { name: 'Imported One', userAddress: 'friend', identity: 'imported helper', prompt: 'You are imported.', tags: ['Imported', 'friend'], favorite: true },
     { name: 'imported one', userAddress: 'friend', identity: 'duplicate in file', prompt: 'Should be skipped too.' },
     { name: 'Imported Two', userAddress: 'friend', identity: 'second imported helper', prompt: 'Second imported.' },
   ],
@@ -408,18 +400,14 @@ assert.equal(importedOne.revision, 1)
 assert.equal(importedOne.userAddress, 'friend')
 assert.equal(importedOne.identity, 'imported helper')
 assert.equal(importedOne.selfAddress, '')
-assert.equal(importedOne.deviceAddress, '')
 assert.equal(importedOne.avatar, '')
 assert.equal(importedOne.gender, 'undisclosed')
-assert.equal(importedOne.greeting, '')
 assert.deepEqual(importedOne.dialogues, [])
 assert.equal(importedOne.relationship, '')
-assert.equal(importedOne.characterType, '')
+assert.equal(importedOne.voice, '')
 assert.equal(importedOne.blockEmoji, false)
 assert.equal(importedOne.blockTime, false)
 assert.deepEqual(importedOne.birthday, { year: '', month: '', day: '' })
-assert.equal(importedOne.zodiac, '')
-assert.equal(importedOne.mbti, '')
 assert.equal(importedOne.background, '')
 assert.equal(importedOne.speechStyle, '')
 assert.deepEqual(importedOne.emotionFeedback, {
@@ -456,13 +444,13 @@ assert.equal(result.body.personas.some(p => p.name === 'Should Not Land'), false
 // Wrong envelope version is refused.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
-  version: 9,
+  version: 10,
   personas: [{ name: 'Wrong', userAddress: 'you', identity: 'x', prompt: 'x' }],
 })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'invalid-import')
 
-// Version 3 imports the optional self-reference and device term.
+// Version 3 imports the optional self-reference.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
   version: 3,
@@ -470,7 +458,6 @@ result = await request(importRoute, 'POST', {
     name: 'Imported Address',
     userAddress: 'friend',
     selfAddress: 'Lia',
-    deviceAddress: 'terminal',
     identity: 'address helper',
     prompt: 'Imported address.',
     tags: ['address'],
@@ -480,18 +467,16 @@ result = await request(importRoute, 'POST', {
 assert.equal(result.status, 200)
 const importedAddress = result.body.personas.find(p => p.name === 'Imported Address')
 assert.equal(importedAddress.selfAddress, 'Lia')
-assert.equal(importedAddress.deviceAddress, 'terminal')
+assert.equal(Object.prototype.hasOwnProperty.call(importedAddress, 'deviceAddress'), false)
 assert.equal(importedAddress.avatar, '')
 assert.equal(importedAddress.gender, 'undisclosed')
-assert.equal(importedAddress.greeting, '')
 assert.deepEqual(importedAddress.dialogues, [])
 assert.equal(importedAddress.relationship, '')
-assert.equal(importedAddress.characterType, '')
 assert.equal(importedAddress.blockEmoji, false)
 assert.equal(importedAddress.blockTime, false)
 assert.equal(importedAddress.favorite, true)
 
-// Version 4 imports the image, gender, opening line, and dialogue style.
+// Version 4 imports the image, gender, and dialogue style.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
   version: 4,
@@ -501,7 +486,6 @@ result = await request(importRoute, 'POST', {
     identity: '',
     avatar: 'data:image/png;base64,AAAA',
     gender: 'male',
-    greeting: 'Hi there.',
     dialogues: [{ question: 'Hello', answer: 'Hi.' }],
     prompt: 'Imported profile.',
   }],
@@ -510,15 +494,13 @@ assert.equal(result.status, 200)
 const importedProfile = result.body.personas.find(p => p.name === 'Imported Profile')
 assert.equal(importedProfile.avatar, 'data:image/png;base64,AAAA')
 assert.equal(importedProfile.gender, 'male')
-assert.equal(importedProfile.greeting, 'Hi there.')
 assert.deepEqual(importedProfile.dialogues, [{ question: 'Hello', answer: 'Hi.' }])
 assert.equal(importedProfile.relationship, '')
-assert.equal(importedProfile.characterType, '')
 assert.equal(importedProfile.blockEmoji, false)
 assert.equal(importedProfile.blockTime, false)
 assert.equal(importedProfile.identity, '')
 
-// Version 5 imports relationship, character type, and guard flags; legacy voice data is ignored.
+// Version 5 imports relationship, voice, and guard flags.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
   version: 5,
@@ -526,7 +508,7 @@ result = await request(importRoute, 'POST', {
     name: 'Imported Attributes',
     userAddress: 'friend',
     relationship: 'lover',
-    characterType: 'ai-tool',
+    voice: 'tide',
     blockEmoji: true,
     blockTime: true,
     prompt: 'Imported attributes.',
@@ -535,24 +517,21 @@ result = await request(importRoute, 'POST', {
     userAddress: 'friend',
     gender: '非二元',
     relationship: '搭档',
-    characterType: '赛博格',
     prompt: 'Imported custom attributes.',
   }],
 })
 assert.equal(result.status, 200)
 const importedAttributes = result.body.personas.find(p => p.name === 'Imported Attributes')
 assert.equal(importedAttributes.relationship, 'lover')
-assert.equal(importedAttributes.characterType, 'ai-tool')
+assert.equal(importedAttributes.voice, 'tide')
 assert.equal(importedAttributes.blockEmoji, true)
 assert.equal(importedAttributes.blockTime, true)
 const importedCustomAttributes = result.body.personas.find(p => p.name === 'Imported Custom Attributes')
 assert.equal(importedCustomAttributes.gender, '非二元')
 assert.equal(importedCustomAttributes.relationship, '搭档')
-assert.equal(importedCustomAttributes.characterType, '赛博格')
 result = await request(selectRoute, 'POST', { sessionId: 's10', personaId: importedAttributes.id })
 assert.equal(result.status, 200)
 assert.equal(textFor('s10').includes('Relationship with the user: lover'), true)
-assert.equal(textFor('s10').includes('Character type: AI tool'), true)
 assert.equal(textFor('s10').includes('Do not use emoji or emoticons in any response.'), true)
 assert.equal(textFor('s10').includes('Time awareness is disabled for this persona.'), true)
 
@@ -577,7 +556,6 @@ result = await request(storySave, 'POST', {
   userAddress: 'you',
   prompt: 'Story prompt.',
   birthday: { year: '1995', month: '4', day: '23' },
-  mbti: 'INTJ',
   background: 'Raised in the north.',
   speechStyle: 'Ends sentences with meow.',
   emotionFeedback: storyEmotionFeedback,
@@ -586,8 +564,6 @@ result = await request(storySave, 'POST', {
 assert.equal(result.status, 200)
 const storyPersona = result.body.personas[0]
 assert.deepEqual(storyPersona.birthday, { year: '1995', month: '04', day: '23' })
-assert.equal(storyPersona.zodiac, 'taurus')
-assert.equal(storyPersona.mbti, 'INTJ')
 assert.equal(storyPersona.background, 'Raised in the north.')
 assert.equal(storyPersona.speechStyle, 'Ends sentences with meow.')
 assert.deepEqual(storyPersona.emotionFeedback, storyEmotionFeedback)
@@ -596,8 +572,6 @@ result = await request(storyRuntime.routes.get(SELECT), 'POST', { sessionId: 's1
 assert.equal(result.status, 200)
 const storyText = storyRuntime.contexts[0].text({ session: { id: 's12' } })
 assert.equal(storyText.includes('Birthday: 1995-04-23'), true)
-assert.equal(storyText.includes('Zodiac: Taurus'), true)
-assert.equal(storyText.includes('MBTI: INTJ'), true)
 assert.equal(storyText.includes('Character background:\nRaised in the north.'), true)
 assert.equal(storyText.includes('Speech style:\nEnds sentences with meow.'), true)
 assert.equal(storyText.includes('Emotional feedback:\n- Happy: Shares the moment.\n- Very happy: Beams and laughs.\n- Extremely happy: Talks about it for hours.\n- Extremely sad: Goes completely silent.'), true)
@@ -608,7 +582,6 @@ result = await request(storyRuntime.routes.get(PREVIEW), 'POST', {
   userAddress: 'you',
   prompt: 'Story prompt.',
   birthday: { year: '1995', month: '4', day: '23' },
-  mbti: 'INTJ',
   background: 'Raised in the north.',
   speechStyle: 'Ends sentences with meow.',
   emotionFeedback: storyEmotionFeedback,
@@ -617,30 +590,9 @@ result = await request(storyRuntime.routes.get(PREVIEW), 'POST', {
 assert.equal(result.status, 200)
 assert.equal(result.body.text, storyText)
 
-const zodiacRuntime = await createRuntime(undefined)
-const zodiacCases = [
-  ['June 20', { year: '1995', month: '06', day: '20' }, 'gemini'],
-  ['June 21', { year: '1995', month: '06', day: '21' }, 'cancer'],
-  ['October 22', { year: '1995', month: '10', day: '22' }, 'libra'],
-  ['October 23', { year: '1995', month: '10', day: '23' }, 'scorpio'],
-  ['November 21', { year: '1995', month: '11', day: '21' }, 'scorpio'],
-  ['November 22', { year: '1995', month: '11', day: '22' }, 'sagittarius'],
-]
-for (const [label, birthday, expected] of zodiacCases) {
-  result = await request(zodiacRuntime.routes.get(SAVE), 'POST', {
-    name: `Zodiac ${label}`,
-    userAddress: 'you',
-    prompt: 'Zodiac boundary test.',
-    birthday,
-  })
-  assert.equal(result.status, 200, label)
-  assert.equal(result.body.personas.find(persona => persona.name === `Zodiac ${label}`).zodiac, expected, label)
-}
-
 const storyInvalidCases = [
   [{ birthday: { year: '1995' } }, 'birthday-incomplete'],
   [{ birthday: { year: '1999', month: '02', day: '29' } }, 'birthday-invalid'],
-  [{ mbti: 'x'.repeat(33) }, 'mbti-too-long'],
   [{ background: 'x'.repeat(8_001) }, 'background-too-long'],
   [{ speechStyle: 'x'.repeat(2_001) }, 'speech-style-too-long'],
   [{ emotionFeedback: 'x'.repeat(4_001) }, 'emotion-feedback-too-long'],
@@ -665,8 +617,6 @@ result = await request(storyRuntime.routes.get(IMPORT), 'POST', {
     userAddress: 'you',
     prompt: 'Imported story.',
     birthday: '2000-02-29',
-    zodiac: 'aries',
-    mbti: 'ENFP',
     background: 'Imported background.',
     speechStyle: 'Imported speech.',
     emotionFeedback: 'Imported feedback.',
@@ -676,8 +626,6 @@ result = await request(storyRuntime.routes.get(IMPORT), 'POST', {
 assert.equal(result.status, 200)
 const importedStory = result.body.personas.find(p => p.name === 'Imported Story')
 assert.deepEqual(importedStory.birthday, { year: '2000', month: '02', day: '29' })
-assert.equal(importedStory.zodiac, 'pisces')
-assert.equal(importedStory.mbti, 'ENFP')
 assert.equal(importedStory.background, 'Imported background.')
 assert.equal(importedStory.speechStyle, 'Imported speech.')
 assert.deepEqual(importedStory.emotionFeedback, {
@@ -788,7 +736,7 @@ for (const [field, value, code] of characterInvalidCases) {
   assert.equal(result.body.code, code, field)
 }
 
-// Export format v8 imports the enrichment fields, while older versions ignore them.
+// v8 imports the enrichment fields; v9 adds voice; older versions ignore unsupported fields.
 result = await request(characterRuntime.routes.get(IMPORT), 'POST', {
   format: 'dsh-persona-workbench',
   version: 8,
@@ -803,6 +751,23 @@ assert.equal(result.status, 200)
 const importedCharacter = result.body.personas.find(p => p.name === 'Imported Character v8')
 for (const [field, value] of Object.entries(characterFields)) {
   assert.equal(importedCharacter[field], value, field)
+}
+result = await request(characterRuntime.routes.get(IMPORT), 'POST', {
+  format: 'dsh-persona-workbench',
+  version: 9,
+  personas: [{
+    name: 'Imported Character v9',
+    userAddress: 'you',
+    prompt: 'Imported v9 character.',
+    voice: 'stella',
+    ...characterFields,
+  }],
+})
+assert.equal(result.status, 200)
+const importedCharacterV9 = result.body.personas.find(p => p.name === 'Imported Character v9')
+assert.equal(importedCharacterV9.voice, 'stella')
+for (const [field, value] of Object.entries(characterFields)) {
+  assert.equal(importedCharacterV9[field], value, field)
 }
 result = await request(characterRuntime.routes.get(IMPORT), 'POST', {
   format: 'dsh-persona-workbench',
@@ -831,18 +796,14 @@ const importedLegacy = result.body.personas.find(p => p.name === 'Imported Legac
 assert.equal(importedLegacy.userAddress, '')
 assert.equal(importedLegacy.identity, '')
 assert.equal(importedLegacy.selfAddress, '')
-assert.equal(importedLegacy.deviceAddress, '')
 assert.equal(importedLegacy.avatar, '')
 assert.equal(importedLegacy.gender, 'undisclosed')
-assert.equal(importedLegacy.greeting, '')
 assert.deepEqual(importedLegacy.dialogues, [])
 assert.equal(importedLegacy.relationship, '')
-assert.equal(importedLegacy.characterType, '')
+assert.equal(importedLegacy.voice, '')
 assert.equal(importedLegacy.blockEmoji, false)
 assert.equal(importedLegacy.blockTime, false)
 assert.deepEqual(importedLegacy.birthday, { year: '', month: '', day: '' })
-assert.equal(importedLegacy.zodiac, '')
-assert.equal(importedLegacy.mbti, '')
 assert.equal(importedLegacy.background, '')
 assert.equal(importedLegacy.speechStyle, '')
 assert.deepEqual(importedLegacy.emotionFeedback, {
@@ -880,14 +841,13 @@ assert.equal(legacyState.status, 200)
 assert.equal(legacyState.body.personas[0].userAddress, '')
 assert.equal(legacyState.body.personas[0].identity, '')
 assert.equal(legacyState.body.personas[0].selfAddress, '')
-assert.equal(legacyState.body.personas[0].deviceAddress, '')
 assert.equal(legacyState.body.personas[0].avatar, '')
 assert.equal(legacyState.body.personas[0].gender, 'undisclosed')
-assert.equal(legacyState.body.personas[0].greeting, '')
 assert.deepEqual(legacyState.body.personas[0].dialogues, [])
 assert.equal(legacyState.body.personas[0].relationship, '')
-assert.equal(legacyState.body.personas[0].characterType, '')
-assert.equal(Object.prototype.hasOwnProperty.call(legacyState.body.personas[0], 'voice'), false)
+assert.equal(legacyState.body.personas[0].voice, 'stella')
+assert.equal(Object.prototype.hasOwnProperty.call(legacyState.body.personas[0], 'description'), false)
+assert.equal(Object.prototype.hasOwnProperty.call(legacyState.body.personas[0], 'deviceAddress'), false)
 assert.equal(legacyState.body.personas[0].blockEmoji, false)
 assert.equal(legacyState.body.personas[0].blockTime, false)
 assert.deepEqual(legacyState.body.personas[0].tags, [])
@@ -943,6 +903,29 @@ assert.equal(emotionLegacyPersona.emotionFeedback.note, 'Old free text.')
 assert.equal(emotionLegacyPersona.emotionFeedback.happy.mild, '')
 assert.deepEqual(emotionLegacyPersona.relationships, [{ name: 'Sam', alias: '', relation: 'friend', detail: 'Old friend.' }])
 
+// The TTS route exposes the configured speech provider and its voices.
+const speechRuntime = await createRuntime(undefined, {
+  textToSpeech: {
+    snapshot: () => ({
+      selected: 'deepseek-tts',
+      providers: [{
+        id: 'deepseek-tts',
+        name: 'DeepSeek TTS',
+        voices: ['stella', 'tide'],
+        voice: 'stella',
+        availability: { phase: 'ready' },
+      }],
+    }),
+  },
+})
+result = await request(speechRuntime.routes.get(TTS), 'GET')
+assert.equal(result.status, 200)
+assert.equal(result.body.providerId, 'deepseek-tts')
+assert.equal(result.body.providerName, 'DeepSeek TTS')
+assert.deepEqual(result.body.voices, ['stella', 'tide'])
+assert.equal(result.body.selectedVoice, 'stella')
+assert.equal(result.body.availability, 'ready')
+
 // AI import calls the configured default model and returns extracted persona JSON.
 const aiSchema = {
   name: '',
@@ -958,7 +941,6 @@ const aiModelOutput = {
   name: 'AI Persona',
   userAddress: 'you',
   prompt: 'AI filled prompt.',
-  mbti: 'INTJ',
   relationships: [{ name: 'Alex', alias: 'Al', relation: 'friend', detail: 'Travel companion.' }],
   emotionFeedback: { happy: { mild: 'Smiles.' } },
 }

@@ -10,28 +10,6 @@
       ['pet', 'workbench.relationshipPet'],
       ['other', 'workbench.relationshipOther'],
     ]
-    const CHARACTER_TYPE_OPTIONS = [
-      ['original', 'workbench.characterTypeOriginal'],
-      ['fanwork', 'workbench.characterTypeFanwork'],
-      ['idol', 'workbench.characterTypeIdol'],
-      ['historical', 'workbench.characterTypeHistorical'],
-      ['ai-tool', 'workbench.characterTypeAiTool'],
-      ['other', 'workbench.characterTypeOther'],
-    ]
-    const ZODIAC_OPTIONS = [
-      ['aries', 'workbench.zodiacAries'],
-      ['taurus', 'workbench.zodiacTaurus'],
-      ['gemini', 'workbench.zodiacGemini'],
-      ['cancer', 'workbench.zodiacCancer'],
-      ['leo', 'workbench.zodiacLeo'],
-      ['virgo', 'workbench.zodiacVirgo'],
-      ['libra', 'workbench.zodiacLibra'],
-      ['scorpio', 'workbench.zodiacScorpio'],
-      ['sagittarius', 'workbench.zodiacSagittarius'],
-      ['capricorn', 'workbench.zodiacCapricorn'],
-      ['aquarius', 'workbench.zodiacAquarius'],
-      ['pisces', 'workbench.zodiacPisces'],
-    ]
     const EMOTION_OPTIONS = [
       ['happy', 'workbench.emotionHappy'],
       ['sad', 'workbench.emotionSad'],

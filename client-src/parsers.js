@@ -30,17 +30,14 @@
       name: ['name', 'nickname', '角色名字', '角色名', '名字', '昵称', '名称'],
       avatar: ['avatar', 'image', '角色头像', '头像', '形象'],
       gender: ['gender', 'sex', '角色性别', '性别'],
-      description: ['description', 'summary', 'intro', 'introduction', 'about', 'Public summary', '角色简介', '简介', '角色介绍', '介绍', '对外简介'],
       species: ['species', 'race', '种族', '物种'],
       title: ['title', '称号', '头衔', '称谓'],
       aliases: ['aliases', 'alias', 'otherNames', '别名', '别称', '小名', '外号', '曾用名', '其他名字'],
       appearance: ['appearance', '外貌', '外观', '外观特征', '外形', '长相', '体貌'],
       prompt: ['prompt', 'settings', 'details', 'Persona details', '角色设定', '设定', '详细设定', '人设', '人设内容', '角色描述'],
       relationship: ['relationship', 'relation', '角色关系', '关系', '与用户关系', '和用户的关系'],
-      characterType: ['characterType', 'character_type', 'type', 'category', '角色类型', '类型', '角色分类'],
       birthday: ['birthday', 'birthDate', '出生日期', '生日', '出生年月日'],
-      zodiac: ['zodiac', '星座', '星象'],
-      mbti: ['mbti', 'MBTI', '人格类型'],
+      voice: ['voice', 'voiceId', 'Character voice', '角色声音', '声音', '音色', '语音'],
       personalitySurface: ['personalitySurface', 'surfacePersonality', '表面性格', '外在性格', '性格表面'],
       personalityCore: ['personalityCore', 'corePersonality', 'personality', '核心性格', '内在性格', '本质性格', '性格', '个性'],
       abilities: ['abilities', 'ability', 'capabilities', '能力', '特殊能力', '技能', '特长', '天赋'],
@@ -56,12 +53,18 @@
       blockTime: ['blockTime', 'block_time', 'noTime', '屏蔽时间', '禁用时间', '屏蔽时间感知', '时间屏蔽'],
       userAddress: ['userAddress', 'formOfAddress', 'address', '称呼', '对用户的称呼', '用户称呼', '称呼用户'],
       selfAddress: ['selfAddress', 'selfReference', '自称', '角色自称'],
-      deviceAddress: ['deviceAddress', 'deviceTerm', '设备称呼', '设备'],
       identity: ['identity', '身份', '角色身份'],
-      greeting: ['greeting', 'opening', 'openingLine', '开场白', '开场'],
       dialogues: ['dialogues', 'dialogue', 'dialogueStyle', 'dialogStyle', '对话风格', '对话示例', '示例对话', '对话', '话风'],
       tags: ['tags', 'tag', '标签', '标签分类'],
       favorite: ['favorite', 'favourite', '收藏', '是否收藏'],
+      __ignored: [
+        'description', 'summary', 'intro', 'introduction', 'about', 'Public summary',
+        '角色简介', '简介', '角色介绍', '介绍', '对外简介',
+        'characterType', 'character_type', 'type', 'category', '角色类型', '类型', '角色分类',
+        'zodiac', '星座', '星象', 'mbti', 'MBTI', '人格类型',
+        'deviceAddress', 'deviceTerm', '设备称呼', '设备',
+        'greeting', 'opening', 'openingLine', '开场白', '开场',
+      ],
     })
 
     const GENDER_VALUE_MAP = makeNormalizedMap({
@@ -75,15 +78,6 @@
       friend: ['friend', '朋友', '好友', '挚友'],
       family: ['family', '亲人', '家人', '亲属'],
       pet: ['pet', '宠物'],
-      other: ['other', '其他', '其它'],
-    }, normalizeProfileValue)
-
-    const CHARACTER_TYPE_VALUE_MAP = makeNormalizedMap({
-      original: ['original', '原创', '原创角色'],
-      fanwork: ['fanwork', 'fan', 'derivative', '二创', '二创角色', '同人'],
-      idol: ['idol', '偶像', '偶像明星', '明星'],
-      historical: ['historical', '历史', '历史人物'],
-      'ai-tool': ['ai-tool', 'AI工具', 'AI 工具'],
       other: ['other', '其他', '其它'],
     }, normalizeProfileValue)
 
@@ -297,10 +291,10 @@
       const partial = {}
       const filled = new Set()
       const stringFields = [
-        'name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description',
+        'name', 'userAddress', 'selfAddress', 'identity',
         'species', 'title', 'aliases', 'appearance',
-        'mbti', 'personalitySurface', 'personalityCore', 'abilities', 'weaknesses', 'likes', 'dislikes',
-        'background', 'speechStyle', 'catchphrases', 'prompt', 'greeting',
+        'personalitySurface', 'personalityCore', 'abilities', 'weaknesses', 'likes', 'dislikes',
+        'background', 'speechStyle', 'catchphrases', 'prompt', 'voice',
       ]
       for (const field of stringFields) {
         if (!(field in fields)) continue
@@ -326,15 +320,6 @@
           const relationship = mapped === undefined ? rawRelationship : mapped
           partial.relationship = relationship
           filled.add('relationship')
-        }
-      }
-      if ('characterType' in fields && typeof fields.characterType === 'string') {
-        const rawCharacterType = fields.characterType.trim()
-        if (rawCharacterType.length > 0) {
-          const mapped = CHARACTER_TYPE_VALUE_MAP.get(normalizeProfileValue(rawCharacterType))
-          const characterType = mapped === undefined ? rawCharacterType : mapped
-          partial.characterType = characterType
-          filled.add('characterType')
         }
       }
       if ('birthday' in fields) {
@@ -431,7 +416,7 @@
       let firstFieldSeen = false
       let currentField = null
       let currentLines = []
-      const singleLineFields = new Set(['name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description', 'species', 'title', 'aliases', 'gender', 'relationship', 'characterType', 'blockEmoji', 'blockTime', 'favorite'])
+      const singleLineFields = new Set(['name', 'userAddress', 'selfAddress', 'identity', 'species', 'title', 'aliases', 'gender', 'relationship', 'voice', 'blockEmoji', 'blockTime', 'favorite'])
       const flush = () => {
         if (currentField === null) return
         if (!Object.prototype.hasOwnProperty.call(fields, currentField)) fields[currentField] = []

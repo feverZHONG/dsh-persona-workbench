@@ -29,6 +29,7 @@ import {
 } from './lib/http.js'
 import { runAiImport } from './lib/ai-import.js'
 import { openPersonaStore } from './lib/store.js'
+import { ttsCatalog } from './lib/tts.js'
 
 /** Cordis plugin name. */
 export const name = 'persona-workbench'
@@ -130,6 +131,23 @@ export async function apply(ctx) {
       sendJson(res, 200, store.snapshot())
     },
   }), `persona-workbench: GET ${ROUTES.state}`)
+
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    auth: 'required',
+    path: ROUTES.tts,
+    handler: (req, res, peer) => {
+      if (!isOwner(peer)) {
+        sendJson(res, 403, { code: 'forbidden', message: 'Owner access required.' })
+        return
+      }
+      if (req.method !== 'GET') {
+        sendMethodNotAllowed(res, 'GET')
+        return
+      }
+      sendJson(res, 200, ttsCatalog(ctx))
+    },
+  }), `persona-workbench: GET ${ROUTES.tts}`)
 
   registerPostRoute(ROUTES.save, async (body) => {
     const savedPersonaId = await store.savePersona(parseSaveBody(body))
