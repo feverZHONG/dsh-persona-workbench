@@ -24,7 +24,6 @@ assert.equal(template.draft.gender, 'undisclosed')
 assert.equal(template.draft.tagsText, 'example, friendly')
 assert.equal(template.draft.dialogues.length, 1)
 assert.ok(template.draft.prompt.length > 0)
-assert.ok(template.filledCount > 0)
 assert.ok(template.filledFields.includes('tagsText'))
 
 const selectedPreview = draftFromImportPreview({
@@ -126,6 +125,6 @@ assert.equal(markdown.draft.dialogues[1].answer, '我来自星海。')
 
 const plainText = parseProfileText('这是一段没有字段标签的角色介绍。\n第二行。')
 assert.equal(plainText.draft.prompt, '这是一段没有字段标签的角色介绍。\n第二行。')
-assert.equal(plainText.filledCount, 1)
+assert.ok(plainText.filledFields.includes('prompt'))
 
 console.log('client tests passed')

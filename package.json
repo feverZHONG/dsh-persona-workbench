@@ -1,9 +1,9 @@
 {
   "name": "@local/persona-workbench",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "private": true,
   "type": "module",
-  "description": "Role persona workbench with a grouped collapsible editor, required nickname, address, and detailed settings, optional identity, image, gender, relationship, character type, opening line, dialogue style, TTS voice, emoji/time guards, JSON template and JSON/Markdown/TXT profile import with a field-approval preview, injected-context preview, JSON import/export, tags, favorites, search, duplication, built-in templates, a left-sidebar entry, per-session quick toolbar, and compaction-safe dynamic context.",
+  "description": "Role persona workbench for DSH with a grouped persona editor, JSON/Markdown/TXT import preview, JSON template, TTS voice picker, injected-context preview, backups, search, and per-session quick switching.",
   "license": "MIT",
   "exports": {
     ".": "./index.js",

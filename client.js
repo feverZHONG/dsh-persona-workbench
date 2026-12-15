@@ -14,8 +14,31 @@ window.__ModuleLoader__.load({
     const IMPORT_MAX_BYTES = 10 * 1024 * 1024
     const AVATAR_MAX_BYTES = 256 * 1024
     const AVATAR_DATA_MAX = 400000
-    const RELATIONSHIP_VALUES = ['lover', 'friend', 'family', 'pet', 'other']
-    const CHARACTER_TYPE_VALUES = ['original', 'fanwork', 'idol', 'historical', 'ai-tool', 'other']
+    const GENDER_OPTIONS = [
+      ['male', 'workbench.genderMale'],
+      ['female', 'workbench.genderFemale'],
+      ['undisclosed', 'workbench.genderUndisclosed'],
+    ]
+    const RELATIONSHIP_OPTIONS = [
+      ['', 'workbench.relationshipUnset'],
+      ['lover', 'workbench.relationshipLover'],
+      ['friend', 'workbench.relationshipFriend'],
+      ['family', 'workbench.relationshipFamily'],
+      ['pet', 'workbench.relationshipPet'],
+      ['other', 'workbench.relationshipOther'],
+    ]
+    const CHARACTER_TYPE_OPTIONS = [
+      ['', 'workbench.characterTypeUnset'],
+      ['original', 'workbench.characterTypeOriginal'],
+      ['fanwork', 'workbench.characterTypeFanwork'],
+      ['idol', 'workbench.characterTypeIdol'],
+      ['historical', 'workbench.characterTypeHistorical'],
+      ['ai-tool', 'workbench.characterTypeAiTool'],
+      ['other', 'workbench.characterTypeOther'],
+    ]
+    const GENDER_VALUES = GENDER_OPTIONS.map(([value]) => value)
+    const RELATIONSHIP_VALUES = RELATIONSHIP_OPTIONS.map(([value]) => value).filter(value => value.length > 0)
+    const CHARACTER_TYPE_VALUES = CHARACTER_TYPE_OPTIONS.map(([value]) => value).filter(value => value.length > 0)
     const EMPTY_DRAFT = { name: '', userAddress: '', selfAddress: '', deviceAddress: '', identity: '', description: '', relationship: '', characterType: '', avatar: '', gender: 'undisclosed', greeting: '', dialogues: [], voice: '', blockEmoji: false, blockTime: false, tagsText: '', favorite: false, prompt: '' }
     function parseTagsText(text) {
       const tags = []
@@ -74,7 +97,7 @@ window.__ModuleLoader__.load({
         relationship: RELATIONSHIP_VALUES.includes(persona.relationship) ? persona.relationship : '',
         characterType: CHARACTER_TYPE_VALUES.includes(persona.characterType) ? persona.characterType : '',
         avatar: typeof persona.avatar === 'string' ? persona.avatar : '',
-        gender: ['male', 'female', 'undisclosed'].includes(persona.gender) ? persona.gender : 'undisclosed',
+        gender: GENDER_VALUES.includes(persona.gender) ? persona.gender : 'undisclosed',
         greeting: typeof persona.greeting === 'string' ? persona.greeting : '',
         dialogues: dialoguesFromPersona(persona.dialogues),
         voice: typeof persona.voice === 'string' ? persona.voice : '',
@@ -392,7 +415,6 @@ window.__ModuleLoader__.load({
           ...partial,
           dialogues: Array.isArray(partial.dialogues) ? partial.dialogues.map(item => ({ ...item })) : [],
         },
-        filledCount: filled.size,
         filledFields: [...filled],
       }
     }
@@ -528,25 +550,13 @@ window.__ModuleLoader__.load({
         field: 'gender',
         label: 'workbench.genderLabel',
         kind: 'select',
-        options: [
-          ['male', 'workbench.genderMale'],
-          ['female', 'workbench.genderFemale'],
-          ['undisclosed', 'workbench.genderUndisclosed'],
-        ],
+        options: GENDER_OPTIONS,
       },
       {
         field: 'characterType',
         label: 'workbench.characterTypeLabel',
         kind: 'select',
-        options: [
-          ['', 'workbench.characterTypeUnset'],
-          ['original', 'workbench.characterTypeOriginal'],
-          ['fanwork', 'workbench.characterTypeFanwork'],
-          ['idol', 'workbench.characterTypeIdol'],
-          ['historical', 'workbench.characterTypeHistorical'],
-          ['ai-tool', 'workbench.characterTypeAiTool'],
-          ['other', 'workbench.characterTypeOther'],
-        ],
+        options: CHARACTER_TYPE_OPTIONS,
       },
       { field: 'identity', label: 'workbench.identityLabel', kind: 'text', maxLength: LIMITS.identity },
       { field: 'description', label: 'workbench.descriptionLabel', kind: 'text', maxLength: LIMITS.description },
@@ -554,14 +564,7 @@ window.__ModuleLoader__.load({
         field: 'relationship',
         label: 'workbench.relationshipLabel',
         kind: 'select',
-        options: [
-          ['', 'workbench.relationshipUnset'],
-          ['lover', 'workbench.relationshipLover'],
-          ['friend', 'workbench.relationshipFriend'],
-          ['family', 'workbench.relationshipFamily'],
-          ['pet', 'workbench.relationshipPet'],
-          ['other', 'workbench.relationshipOther'],
-        ],
+        options: RELATIONSHIP_OPTIONS,
       },
       { field: 'selfAddress', label: 'workbench.selfAddressLabel', kind: 'text', maxLength: LIMITS.selfAddress },
       { field: 'deviceAddress', label: 'workbench.deviceAddressLabel', kind: 'text', maxLength: LIMITS.deviceAddress },
@@ -699,7 +702,6 @@ window.__ModuleLoader__.load({
       'workbench.avatarChoose': '选择图片',
       'workbench.avatarReplace': '更换图片',
       'workbench.avatarRemove': '移除图片',
-      'workbench.avatarNone': '尚未选择图片',
       'workbench.genderLabel': '性别',
       'workbench.genderMale': '男',
       'workbench.genderFemale': '女',
@@ -837,7 +839,6 @@ window.__ModuleLoader__.load({
       'error.userAddressTooLong': '称呼过长。',
       'error.selfAddressTooLong': '自称过长。',
       'error.deviceAddressTooLong': '设备称呼过长。',
-      'error.identityRequired': '请填写身份。',
       'error.identityTooLong': '身份过长。',
       'error.descriptionTooLong': '说明过长。',
       'error.promptTooLong': '人设内容过长。',
@@ -921,7 +922,6 @@ window.__ModuleLoader__.load({
       'workbench.avatarChoose': 'Choose image',
       'workbench.avatarReplace': 'Replace image',
       'workbench.avatarRemove': 'Remove image',
-      'workbench.avatarNone': 'No image selected',
       'workbench.genderLabel': 'Gender',
       'workbench.genderMale': 'Male',
       'workbench.genderFemale': 'Female',
@@ -1059,7 +1059,6 @@ window.__ModuleLoader__.load({
       'error.userAddressTooLong': 'The form of address is too long.',
       'error.selfAddressTooLong': 'The self-reference is too long.',
       'error.deviceAddressTooLong': 'The device term is too long.',
-      'error.identityRequired': 'Enter the persona identity.',
       'error.identityTooLong': 'The identity is too long.',
       'error.descriptionTooLong': 'The description is too long.',
       'error.promptTooLong': 'The persona instructions are too long.',
@@ -1101,7 +1100,6 @@ window.__ModuleLoader__.load({
       'user-address-too-long': 'error.userAddressTooLong',
       'self-address-too-long': 'error.selfAddressTooLong',
       'device-address-too-long': 'error.deviceAddressTooLong',
-      'identity-required': 'error.identityRequired',
       'identity-too-long': 'error.identityTooLong',
       'description-too-long': 'error.descriptionTooLong',
       'prompt-too-long': 'error.promptTooLong',
@@ -1355,7 +1353,7 @@ window.__ModuleLoader__.load({
 .pw-btnPrimary { border-color:var(--dsw-alias-brand-primary); background:var(--dsw-alias-brand-primary); color:var(--dsw-alias-bg-base); }
 .pw-btnPrimary:hover:not(:disabled) { background:var(--dsw-alias-brand-primary); opacity:.9; }
 .pw-btnDanger { border-color:var(--dsw-alias-state-error-primary); color:var(--dsw-alias-state-error-primary); }
-.pw-btn:focus-visible, .pw-row:focus-visible, .pw-chip:focus-visible, .pw-link:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
+.pw-btn:focus-visible, .pw-row:focus-visible, .pw-link:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
 .pw-alert, .pw-notice { padding:8px 10px; border-radius:8px; font-size:12px; line-height:18px; overflow-wrap:anywhere; }
 .pw-alert { border:1px solid var(--dsw-alias-state-error-primary); color:var(--dsw-alias-state-error-primary); background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); }
 .pw-notice { border:1px solid var(--dsw-alias-state-success-primary); color:var(--dsw-alias-state-success-primary); background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent); }
@@ -2767,9 +2765,7 @@ window.__ModuleLoader__.load({
                 setDraft(current => ({ ...current, gender: event.target.value }))
               },
             },
-            h('option', { value: 'male' }, t('workbench.genderMale')),
-            h('option', { value: 'female' }, t('workbench.genderFemale')),
-            h('option', { value: 'undisclosed' }, t('workbench.genderUndisclosed')))))
+            GENDER_OPTIONS.map(([value, labelKey]) => h('option', { key: value, value }, t(labelKey))))))
 
           relationsFields.unshift(h('div', { key: 'relationship', className: 'pw-field' },
             h('label', { htmlFor: 'pw-relationship' },
@@ -2784,12 +2780,7 @@ window.__ModuleLoader__.load({
                 setDraft(current => ({ ...current, relationship: event.target.value }))
               },
             },
-            h('option', { value: '' }, t('workbench.relationshipUnset')),
-            h('option', { value: 'lover' }, t('workbench.relationshipLover')),
-            h('option', { value: 'friend' }, t('workbench.relationshipFriend')),
-            h('option', { value: 'family' }, t('workbench.relationshipFamily')),
-            h('option', { value: 'pet' }, t('workbench.relationshipPet')),
-            h('option', { value: 'other' }, t('workbench.relationshipOther'))),
+            RELATIONSHIP_OPTIONS.map(([value, labelKey]) => h('option', { key: value, value }, t(labelKey)))),
             h('p', { className: 'pw-hint' }, t('workbench.relationshipHint'))))
 
           profileFields.push(h('div', { key: 'characterType', className: 'pw-field' },
@@ -2805,13 +2796,7 @@ window.__ModuleLoader__.load({
                 setDraft(current => ({ ...current, characterType: event.target.value }))
               },
             },
-            h('option', { value: '' }, t('workbench.characterTypeUnset')),
-            h('option', { value: 'original' }, t('workbench.characterTypeOriginal')),
-            h('option', { value: 'fanwork' }, t('workbench.characterTypeFanwork')),
-            h('option', { value: 'idol' }, t('workbench.characterTypeIdol')),
-            h('option', { value: 'historical' }, t('workbench.characterTypeHistorical')),
-            h('option', { value: 'ai-tool' }, t('workbench.characterTypeAiTool')),
-            h('option', { value: 'other' }, t('workbench.characterTypeOther'))),
+            CHARACTER_TYPE_OPTIONS.map(([value, labelKey]) => h('option', { key: value, value }, t(labelKey)))),
             h('p', { className: 'pw-hint' }, t('workbench.characterTypeHint'))))
 
           profileFields.push(h('div', { key: 'identity', className: 'pw-field' },
@@ -3319,7 +3304,6 @@ window.__ModuleLoader__.load({
         PERSONA_JSON_TEMPLATE,
         parseProfileJson,
         parseProfileText,
-        buildImportedDraft,
         draftFromImportPreview,
       },
     }
