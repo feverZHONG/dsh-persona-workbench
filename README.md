@@ -1,31 +1,159 @@
-# 角色人设工作台
+# dsh-persona-workbench
 
-在 DSH 左侧栏新增 **角色人设** 入口，并在每个会话的聊天输入框上方提供快速调用工具栏。
+DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维护角色人设，在会话聊天输入框上方快速切换；每个会话同一时间只应用一个角色人设，且上下文压缩后仍然生效。
+
+> **v1.0.0（2026-12-15）适配 DSH 0.3.0-rc.2**：左侧栏角色人设工作台 + 会话快速调用栏；人设通过动态上下文注入，上下文压缩后自动重新生效；修改人设后，使用它的会话会在下一步同步更新。
+
+## 功能特性
+
+- **角色人设工作台**：左侧栏 **角色人设** 入口打开管理页，支持新建、编辑、删除；名称唯一，人设内容不能为空。
+- **会话快速调用**：聊天输入框上方固定显示角色人设下拉选择，当前会话可随时切换；每个会话同一时间只应用一个选择，选择 **未选择** 可清除。
+- **压缩后仍生效**：人设通过 `ctx.systemPrompt.context()` 作为动态运行时上下文注入。DSH 压缩移除旧快照后，下一次模型请求会自动重新注入当前人设。
+- **修改同步**：会话选择只保存人设 id。工作台修改并保存后，所有使用该人设的会话在下一步读取新内容，不需要重新选择。
+- **单会话隔离**：选择按会话 id 保存，不继承给新会话、分支会话或子智能体；新建人设也不会自动应用到任何会话。
+- **编辑保护**：未保存草稿在切换主面板时保留，刷新或关闭页面前会提示；保存带 `revision` 版本校验，其他标签页已更新时提示冲突。
+- **跨标签页同步**：通过 BroadcastChannel 和窗口聚焦/可见性刷新同步工作台与工具栏；正在编辑的人设被其他位置删除时，草稿会保留为新人设。
+- **本地持久化**：人设与会话选择保存在本地 DSH 存储域 `persona_workbench` 中，重启后保留。
+- **零额外工具**：不新增智能体工具，不访问外部网络；本地接口仅允许 owner 访问。
+
+## 界面入口
+
+| 入口 | 位置 | 作用 |
+|:-----|:-----|:-----|
+| 角色人设 | 左侧栏面板列表 | 打开角色人设工作台 |
+| 角色人设下拉框 | 会话聊天输入框上方 | 为当前会话选择唯一角色人设 |
+| 打开工作台 | 快速调用栏右侧 | 跳转工作台，并优先定位当前会话所选人设 |
 
 ## 使用方式
 
-1. 点击左侧栏的 **角色人设**，打开工作台。
-2. 点击 **新建人设**，填写名称、简述和人设内容，然后保存。名称必须唯一，人设内容不能为空。
-3. 打开任意会话，在聊天输入框上方的工具栏下拉框中选择一个角色人设。每个会话同一时间只应用一个选择；选择其他名称会替换当前选择，选择 **未选择** 会清除该会话的选择。
-4. 回到工作台修改并保存同一个人设后，所有正在使用它的人设在下一步模型调用时同步使用新内容，不需要重新选择；工具栏中的名称也会立即更新。
+1. 点击左侧栏 **角色人设**，打开工作台。
+2. 点击 **新建人设**，填写名称、说明和人设内容，然后保存。
+3. 打开任意会话，在输入框上方的 **角色人设** 下拉框中选择人设；选择其他名称会替换当前选择，选择 **未选择** 会清除选择。
+4. 回到工作台修改同一个人设并保存后，所有正在使用它的会话会在下一步同步使用新内容，无需重新选择；工具栏中的名称也会随之更新。
+5. 删除人设会同时清除所有会话对它的选择。
 
-工作台的未保存草稿在切换主面板时会保留，刷新或关闭页面前会提示；保存带版本校验，其他标签页已更新同一人设时会提示冲突，避免静默覆盖。
+工作台支持未保存离开提示、删除确认、删除前脏数据提醒；切换主面板不会丢失未保存草稿。
 
-## 生效方式
+## 工作原理
 
-- 人设通过 DSH 的 `ctx.systemPrompt.context()` 作为动态运行时上下文注入，而不是写入一次性消息。
-- DSH 把动态上下文存成可重建的 `runtime-context` 快照。上下文压缩移除该快照后，下一次模型调用会自动重新注入当前人设，因此压缩后仍然生效。
-- 因为会话只保存人设 id，修改人设内容后，所有使用该 id 的会话都会读取最新版本。
-- 删除人设会清除所有会话对它的选择。
+### 动态上下文
 
-## 存储与范围
+Host 半在每次模型组装时通过 `ctx.systemPrompt.context()` 注册一个必需的运行时上下文：
 
-- 人设和会话选择保存在本地 DSH 存储域 `persona_workbench` 中，重启后保留。
-- 选择按会话 id 隔离，不继承给新会话、分支会话或子智能体；新建人设也不会自动应用到任何会话。
-- 选择变更从下一次模型步骤开始生效。
-- 如果停用或卸载插件，人设上下文不再贡献；下一次模型步骤会根据其余运行时上下文生成新的快照（若没有其他上下文，则追加 `Current runtime context: none` 清理标记），不会继续注入该人设。
-- 本插件只注册界面、本地路由和动态上下文，不新增智能体工具，也不访问外部网络。
+```js
+ctx.systemPrompt.context({
+  name: 'persona-workbench:persona',
+  order: 90,
+  required: true,
+  interpolate: false,
+  text: context => currentPersonaText(context),
+})
+```
 
-## 权限
+- 上下文文本按 `session.id` 读取该会话当前选中的人设。
+- DSH 把动态上下文存成可重建的 `runtime-context` 快照；上下文压缩移除该快照后，下一次模型尝试会自动重新注入当前人设。
+- `interpolate: false` 保证人设内容里的 `{{...}}` 不会被当作模板变量解析。
+- 停用或卸载插件后，该上下文不再贡献；下一次模型步骤会根据其余运行时上下文生成新的快照。
 
-浏览器端只通过同源接口读写工作台数据。Host 路由要求认证 Peer 且仅允许 owner 访问。
+### 数据流
+
+```mermaid
+flowchart LR
+    W[左侧栏工作台] -->|保存人设| D[(persona_workbench)]
+    T[会话工具栏] -->|选择 persona id| D
+    D --> P[systemPrompt.context 动态上下文]
+    P --> M[下一次模型请求]
+    M --> C{上下文压缩?}
+    C -->|是| R[下一次请求重新注入当前人设]
+```
+
+## 数据与存储
+
+- 存储域：`persona_workbench`（版本 1，单表 `state`）。
+- 人设记录：`id`、`name`、`description`、`prompt`、`revision`、`createdAt`、`updatedAt`。
+- 会话选择：`sessionId -> personaId`；一个人设可以被多个会话选择，但一个会话只有一个选择。
+- 删除人设时清除所有指向它的选择；`selections` 中的 id 会做存在性校验。
+- 限制：名称最多 80 字符，说明最多 240 字符，人设内容最多 16000 字符；名称唯一（忽略大小写）。
+
+## 架构
+
+- **Host 半**（`index.js`）：打开存储域、注册 owner-only HTTP 路由、维护序列化写入链、提供动态上下文。无 Host 第三方依赖。
+- **Client 半**（`client.js`）：单文件浏览器模块；注册左侧栏入口、`main` 工作台页和 `conversation.input.dock` 快速调用栏；内置中英文字典；持有工作台草稿、焦点目标和跨标签页同步状态。
+- **Host 路由**（均为同源 JSON 接口，要求认证 Peer 且仅允许 owner）：
+
+| 路由 | 作用 |
+|:-----|:-----|
+| `GET /persona-workbench/state` | 读取人设与会话选择 |
+| `POST /persona-workbench/personas/save` | 新建或更新人设；更新时校验 `expectedRevision` |
+| `POST /persona-workbench/personas/delete` | 删除人设并清理相关选择 |
+| `POST /persona-workbench/sessions/select` | 为当前会话设置或清除唯一选择 |
+
+- **Slot 注册**：
+
+| Slot | 标识 | 作用 |
+|:-----|:-----|:-----|
+| `sidebar.panellist` | `persona-workbench` | 左侧栏入口图标 |
+| `main` | key `persona-workbench` | 工作台主面板 |
+| `conversation.input.dock` | `persona-workbench` | 会话输入框上方快速调用栏 |
+
+## 安装
+
+在 DSH Desktop 的 **Plugins** 页面选择 **Add plugin**，指向本插件目录即可安装；代理侧也可以调用 `plugin_manager` 的 `install_bundle`，目标填本目录的绝对路径。
+
+安装后如侧栏入口未立即出现，刷新当前 DSH 页面即可。
+
+## 兼容性
+
+| 项目 | 值 |
+|:-----|:-----|
+| DSH 运行版本 | 0.3.0-rc.2 |
+| `engines.dsh` | `^0.3.0-rc.2` |
+| Host 入口 | ESM（Node 内置模块） |
+| Client 入口 | 浏览器单文件模块（React 由宿主提供） |
+| 第三方依赖 | 无 |
+| 构建步骤 | 无 |
+
+## 开发
+
+```powershell
+node --check index.js
+node --check client.js
+node test/host.test.mjs
+```
+
+Host 逻辑测试覆盖 CRUD、每会话单选、人设更新后上下文读取最新文本、删除清理、并发写、版本冲突、重启持久化、权限校验。
+
+本工作区使用 `dsh-plugin-delivery` skill 的 CLI 做校验、版本提交与推送：
+
+```powershell
+node .dsh/skills/dsh-plugin-delivery/scripts/plugin-delivery.mjs validate plugins/dsh-persona-workbench
+node .dsh/skills/dsh-plugin-delivery/scripts/plugin-delivery.mjs release plugins/dsh-persona-workbench --version X.Y.Z --message "Describe the update"
+node .dsh/skills/dsh-plugin-delivery/scripts/plugin-delivery.mjs publish plugins/dsh-persona-workbench --repo feverZHONG/dsh-persona-workbench
+```
+
+修改插件文件后通过 `plugin_manager` 的 `set_plugin` 重新组合；涉及界面变化时刷新页面后确认侧栏入口、工作台和工具栏。
+
+## 目录结构
+
+```text
+dsh-persona-workbench/
+├─ index.js                 # Host：存储、路由、动态上下文
+├─ client.js                # Client：工作台、工具栏、locale
+├─ cordis.patch.yml         # Bundle 插件行
+├─ package.json             # 清单与导出
+├─ icon.svg                 # 原始图标
+├─ locale/
+│  ├─ en.json               # 英文显示元数据
+│  └─ zh.json               # 中文显示元数据
+└─ test/
+   └─ host.test.mjs         # Host 逻辑回归测试
+```
+
+## 相关仓库
+
+- [liya-persona-authoring](https://github.com/feverZHONG/liya-persona-authoring) —— 给 AI agent 写身份文件的方法论与角色设定模板
+- [dsh-chess-xq](https://github.com/feverZHONG/dsh-chess-xq) —— 同账号的 DSH 中国象棋插件
+
+---
+
+*DSH 角色人设工作台 · v1.0.0 · [feverZHONG](https://github.com/feverZHONG)*
