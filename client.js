@@ -1087,6 +1087,18 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function mergeAiImportSource(current, additions) {
+      const base = typeof current === 'string' ? current : ''
+      const blocks = (Array.isArray(additions) ? additions : [])
+        .map(item => (typeof item === 'string' ? item.trim() : ''))
+        .filter(item => item.length > 0)
+      if (blocks.length === 0) return null
+      const addition = blocks.join('\n\n')
+      const trimmedBase = base.trim().length > 0 ? base.replace(/\s+$/, '') : ''
+      const source = trimmedBase.length > 0 ? `${trimmedBase}\n\n${addition}` : addition
+      return { source, tooLong: source.length > AI_SOURCE_MAX }
+    }
+
     function aiDraftIssues(draft, t) {
       const issues = []
       const missing = []
@@ -1437,7 +1449,16 @@ window.__ModuleLoader__.load({
       'workbench.aiImportTitle': 'AI 一键导入角色资料',
       'workbench.aiImportHint': '粘贴角色资料，AI 会使用当前默认模型整理并填入新的未保存草稿：只保留与角色相关的设定，来源、作者、模板提示等无关内容会被过滤；明确的细节优先写入高级设置对应字段，其余整理到详细设定。当前草稿有未保存修改时会先确认替换。不会自动保存或修改已保存的人设；提交的资料会发送给该模型。',
       'workbench.aiImportSourceLabel': '角色资料',
-      'workbench.aiImportSourcePlaceholder': '粘贴角色卡、设定、访谈或其他包含角色信息的文本。',
+      'workbench.aiImportSourcePlaceholder': '粘贴角色卡、设定、访谈或其他包含角色信息的文本，也可以选择文件追加。',
+      'workbench.aiImportPickFiles': '追加文件（可多选）',
+      'workbench.aiImportPickFilesTitle': '可一次选择多个 JSON / Markdown / TXT 文件；内容追加到角色资料',
+      'workbench.aiImportPickingFiles': '正在读取文件…',
+      'workbench.aiImportFilesAdded': '已追加 {count} 个文件：{files}（{length}/{max} 字）。',
+      'workbench.aiImportFileRejected': '未追加任何文件：{file} — {reason}',
+      'workbench.aiImportFilesTooLarge': '未追加任何文件：所选文件合计超过 10 MB。',
+      'workbench.aiImportFilesTooLong': '未追加任何文件：合计 {length} 字，超过 {max} 字上限。',
+      'workbench.aiImportFilesEmpty': '未追加任何文件：所选文件没有可追加的文本。',
+      'workbench.aiImportFilesFailed': '未追加任何文件：无法读取所选文件。',
       'workbench.aiImportStart': 'AI 填写',
       'workbench.aiImporting': 'AI 正在填写…',
       'workbench.aiImportPending': 'AI 已识别 {count} 项字段。确认后会填入一个新的未保存草稿。',
@@ -1554,6 +1575,7 @@ window.__ModuleLoader__.load({
       'error.aiCancelled': 'AI 填写已取消。',
       'error.aiTimedOut': 'AI 响应超时，请精简资料或稍后重试。',
       'error.aiTruncated': 'AI 输出被截断，请精简资料或更换默认模型后重试。',
+      'error.aiFilesUnreadable': '无法读取所选文件。',
       'error.voiceTooLong': '角色声音名称过长。',
       'error.payloadTooLarge': '请求内容过大。',
       'error.nameTaken': '已存在同名的人设。',
@@ -1753,7 +1775,16 @@ window.__ModuleLoader__.load({
       'workbench.aiImportTitle': 'AI one-click character import',
       'workbench.aiImportHint': 'Paste character material. AI uses the current default model to fill a new unsaved draft: only persona-related content is kept, while source, author, and template notes are filtered out; clear details go into their matching Advanced settings fields first, and the rest is organized into Persona details. If the current draft has unsaved changes, you will confirm the replacement first. Nothing is saved automatically and saved personas are not changed. The submitted text is sent to that model.',
       'workbench.aiImportSourceLabel': 'Character material',
-      'workbench.aiImportSourcePlaceholder': 'Paste a character card, profile, interview, or any text with character information.',
+      'workbench.aiImportSourcePlaceholder': 'Paste a character card, profile, interview, or any text with character information, or add files.',
+      'workbench.aiImportPickFiles': 'Add files (multiple)',
+      'workbench.aiImportPickFilesTitle': 'Select one or more JSON, Markdown, or TXT files; contents are appended to the character material',
+      'workbench.aiImportPickingFiles': 'Reading files…',
+      'workbench.aiImportFilesAdded': 'Added {count} file(s): {files} ({length}/{max} chars).',
+      'workbench.aiImportFileRejected': 'No files added: {file} — {reason}',
+      'workbench.aiImportFilesTooLarge': 'No files added: the selected files total more than 10 MB.',
+      'workbench.aiImportFilesTooLong': 'No files added: the combined source is {length} characters, over the {max}-character limit.',
+      'workbench.aiImportFilesEmpty': 'No files added: the selected files contain no text to append.',
+      'workbench.aiImportFilesFailed': 'No files added: could not read the selected files.',
       'workbench.aiImportStart': 'Fill with AI',
       'workbench.aiImporting': 'AI is filling the form…',
       'workbench.aiImportPending': 'AI recognized {count} field(s). Confirming will fill a new unsaved draft.',
@@ -1870,6 +1901,7 @@ window.__ModuleLoader__.load({
       'error.aiCancelled': 'AI filling was cancelled.',
       'error.aiTimedOut': 'The AI request timed out. Shorten the material or try again later.',
       'error.aiTruncated': 'The AI output was truncated. Shorten the material or choose a different default model, then try again.',
+      'error.aiFilesUnreadable': 'Could not read the selected files.',
       'error.voiceTooLong': 'The character voice name is too long.',
       'error.payloadTooLarge': 'The request is too large.',
       'error.nameTaken': 'A persona with this name already exists.',
@@ -2764,6 +2796,8 @@ window.__ModuleLoader__.load({
       const [importPreview, setImportPreview] = useState(null)
       const [previewReplaceConfirm, setPreviewReplaceConfirm] = useState(false)
       const [aiImport, setAiImport] = useState(null)
+      const [aiFilesBusy, setAiFilesBusy] = useState(false)
+      const [aiFilesFeedback, setAiFilesFeedback] = useState(null)
       const confirmCancelRef = useRef(null)
       const deleteButtonRef = useRef(null)
       const fileInputRef = useRef(null)
@@ -2771,6 +2805,8 @@ window.__ModuleLoader__.load({
       const avatarInputRef = useRef(null)
       const focusDeleteAfterCancelRef = useRef(false)
       const aiAbortRef = useRef(null)
+      const aiFileInputRef = useRef(null)
+      const aiFileReadSeqRef = useRef(0)
       const aiTriggerRef = useRef(null)
       const aiSourceRef = useRef(null)
       const aiConfirmRef = useRef(null)
@@ -2802,6 +2838,7 @@ window.__ModuleLoader__.load({
       }, [selectedId, creating, draft, baseRevision, dirty])
 
       useEffect(() => () => {
+        aiFileReadSeqRef.current += 1
         const controller = aiAbortRef.current
         aiAbortRef.current = null
         if (controller !== null) controller.abort()
@@ -2823,8 +2860,12 @@ window.__ModuleLoader__.load({
           if (aiStopRef.current !== null) aiStopRef.current.focus()
           return
         }
+        if (aiFilesBusy) {
+          if (aiStopRef.current !== null) aiStopRef.current.focus()
+          return
+        }
         if (aiSourceRef.current !== null) aiSourceRef.current.focus()
-      }, [aiPanelOpen, aiPendingActive, aiBusyState])
+      }, [aiPanelOpen, aiPendingActive, aiBusyState, aiFilesBusy])
 
       useEffect(() => {
         setPreviewText(null)
@@ -3475,6 +3516,9 @@ window.__ModuleLoader__.load({
 
       const openAiImport = () => {
         if (busy !== null || pending > 0 || importPreview !== null) return
+        aiFileReadSeqRef.current += 1
+        setAiFilesBusy(false)
+        setAiFilesFeedback(null)
         aiFocusTriggerRef.current = false
         setAiImport({ source: workbenchAiMemory.source, error: null, pending: null })
         setActionError(null)
@@ -3489,6 +3533,9 @@ window.__ModuleLoader__.load({
         aiAbortRef.current = null
         if (controller !== null) controller.abort()
         if (busy === 'ai-import') setBusy(null)
+        aiFileReadSeqRef.current += 1
+        setAiFilesBusy(false)
+        setAiFilesFeedback(null)
         aiFocusTriggerRef.current = true
         setAiImport(null)
       }
@@ -3526,12 +3573,13 @@ window.__ModuleLoader__.load({
       }
 
       const startAiImport = async () => {
-        if (aiImport === null || busy !== null || pending > 0) return
+        if (aiImport === null || busy !== null || pending > 0 || aiFilesBusy) return
         const source = aiImport.source.trim()
         if (source.length === 0) {
           setAiImport(current => current === null ? current : { ...current, error: errorWithCode('ai-source-required') })
           return
         }
+        setAiFilesFeedback(null)
         const controller = new AbortController()
         let timedOut = false
         const timeoutId = window.setTimeout(() => {
@@ -3571,6 +3619,89 @@ window.__ModuleLoader__.load({
             aiAbortRef.current = null
             setBusy(null)
           }
+        }
+      }
+
+      const handleAiFiles = async (event) => {
+        const input = event.target
+        const files = input.files ? [...input.files] : []
+        input.value = ''
+        if (files.length === 0 || aiImport === null || busy !== null || pending > 0 || aiFilesBusy) return
+        const readId = aiFileReadSeqRef.current + 1
+        aiFileReadSeqRef.current = readId
+        setAiFilesBusy(true)
+        setAiFilesFeedback(null)
+        setAiImport(current => current === null ? current : { ...current, error: null })
+        try {
+          let totalBytes = 0
+          for (const file of files) {
+            const lowerName = file.name.toLowerCase()
+            const extension = lowerName.includes('.') ? lowerName.slice(lowerName.lastIndexOf('.') + 1) : ''
+            if (!['json', 'md', 'markdown', 'txt'].includes(extension)) {
+              setAiFilesFeedback({
+                tone: 'error',
+                message: t('workbench.aiImportFileRejected', { file: file.name, reason: t('error.profileUnsupported') }),
+              })
+              return
+            }
+            totalBytes += file.size
+            if (file.size > IMPORT_MAX_BYTES) {
+              setAiFilesFeedback({
+                tone: 'error',
+                message: t('workbench.aiImportFileRejected', { file: file.name, reason: t('error.profileTooLarge') }),
+              })
+              return
+            }
+            if (totalBytes > IMPORT_MAX_BYTES) {
+              setAiFilesFeedback({ tone: 'error', message: t('workbench.aiImportFilesTooLarge') })
+              return
+            }
+          }
+          const additions = []
+          for (const file of files) {
+            if (readId !== aiFileReadSeqRef.current) return
+            try {
+              additions.push(await readProfileFileText(file))
+            } catch {
+              if (readId !== aiFileReadSeqRef.current) return
+              setAiFilesFeedback({
+                tone: 'error',
+                message: t('workbench.aiImportFileRejected', { file: file.name, reason: t('error.aiFilesUnreadable') }),
+              })
+              return
+            }
+          }
+          if (readId !== aiFileReadSeqRef.current) return
+          const merged = mergeAiImportSource(workbenchAiMemory.source, additions)
+          if (merged === null) {
+            setAiFilesFeedback({ tone: 'error', message: t('workbench.aiImportFilesEmpty') })
+            return
+          }
+          if (merged.tooLong) {
+            setAiFilesFeedback({ tone: 'error', message: t('workbench.aiImportFilesTooLong', { length: merged.source.length, max: AI_SOURCE_MAX }) })
+            return
+          }
+          const names = files.map(file => file.name)
+          const fileList = names.length > 5 ? `${names.slice(0, 5).join(', ')} …` : names.join(', ')
+          workbenchAiMemory.source = merged.source
+          setAiFilesFeedback({
+            tone: 'success',
+            message: t('workbench.aiImportFilesAdded', {
+              count: files.length,
+              files: fileList,
+              length: merged.source.length,
+              max: AI_SOURCE_MAX,
+            }),
+          })
+          setAiImport(current => current === null ? current : { ...current, source: merged.source, error: null })
+        } catch {
+          if (readId !== aiFileReadSeqRef.current) return
+          setAiFilesFeedback({
+            tone: 'error',
+            message: t('workbench.aiImportFilesFailed'),
+          })
+        } finally {
+          if (readId === aiFileReadSeqRef.current) setAiFilesBusy(false)
         }
       }
 
@@ -3879,7 +4010,7 @@ window.__ModuleLoader__.load({
         let editor
         if (aiImport !== null) {
           const aiBusy = busy === 'ai-import'
-          const aiBlocked = busy !== null || pending > 0
+          const aiBlocked = busy !== null || pending > 0 || aiFilesBusy
           const aiPending = aiImport.pending
           const aiSourceEmpty = aiImport.source.trim().length === 0
           editor = h('section', {
@@ -3917,6 +4048,7 @@ window.__ModuleLoader__.load({
                     onChange: (event) => {
                       const value = event.target.value
                       workbenchAiMemory.source = value
+                      setAiFilesFeedback(null)
                       setAiImport(current => current === null
                         ? current
                         : { ...current, source: value, error: null })
@@ -3925,8 +4057,16 @@ window.__ModuleLoader__.load({
                 aiBusy
                   ? h('p', { className: 'pw-hint', role: 'status' }, t('workbench.aiImportProgress'))
                   : null,
+                aiFilesBusy
+                  ? h('p', { className: 'pw-hint', role: 'status' }, t('workbench.aiImportPickingFiles'))
+                  : null,
                 aiImport.error !== null
                   ? h('div', { className: 'pw-alert', role: 'alert' }, describeError(aiImport.error, t))
+                  : null,
+                aiFilesFeedback !== null
+                  ? aiFilesFeedback.tone === 'error'
+                    ? h('div', { className: 'pw-alert', role: 'alert' }, aiFilesFeedback.message)
+                    : h('p', { className: 'pw-hint', role: 'status' }, aiFilesFeedback.message)
                   : null,
                 h('div', { className: 'pw-actions' },
                   h('button', {
@@ -3935,6 +4075,24 @@ window.__ModuleLoader__.load({
                     disabled: aiBlocked || aiSourceEmpty,
                     onClick: () => { void startAiImport() },
                   }, aiBusy ? t('workbench.aiImporting') : t('workbench.aiImportStart')),
+                  h('button', {
+                    type: 'button',
+                    className: 'pw-btn',
+                    disabled: aiBlocked,
+                    title: t('workbench.aiImportPickFilesTitle'),
+                    onClick: () => {
+                      if (aiFileInputRef.current !== null) aiFileInputRef.current.click()
+                    },
+                  }, t('workbench.aiImportPickFiles')),
+                  h('input', {
+                    ref: aiFileInputRef,
+                    type: 'file',
+                    multiple: true,
+                    accept: 'application/json,.json,.md,.markdown,.txt,text/plain,text/markdown',
+                    style: { display: 'none' },
+                    disabled: aiBlocked,
+                    onChange: (event) => { void handleAiFiles(event) },
+                  }),
                   h('button', {
                     ref: aiStopRef,
                     type: 'button',
@@ -4899,6 +5057,7 @@ window.__ModuleLoader__.load({
       __test: {
         PERSONA_JSON_TEMPLATE,
         buildAiImportPayload,
+        mergeAiImportSource,
         aiDraftIssues,
         resolveDraftBaseline,
         dialogueError,

@@ -16,6 +16,7 @@ const module = loaded.factory(() => ({ createElement() {}, ...hooks }))
 const {
   PERSONA_JSON_TEMPLATE,
   buildAiImportPayload,
+  mergeAiImportSource,
   aiDraftIssues,
   resolveDraftBaseline,
   dialogueError,
@@ -73,6 +74,13 @@ assert.equal(aiPayload.guide.includes('(catch-all for persona-relevant details n
 assert.equal(aiPayload.guide.includes('tags: workbench.tagsLabel'), true)
 assert.equal(aiPayload.guide.includes('tags: max 10 items'), true)
 assert.equal(aiPayload.guide.includes('emotionFeedback.happy/sad/angry/fear/jealous/nervous'), true)
+
+assert.deepEqual(mergeAiImportSource('', ['A', ' B ', '']), { source: 'A\n\nB', tooLong: false })
+assert.deepEqual(mergeAiImportSource('Existing\n\n', ['A']), { source: 'Existing\n\nA', tooLong: false })
+assert.equal(mergeAiImportSource('', ['', '   ']), null)
+assert.equal(mergeAiImportSource('', ['x'.repeat(20_000)]).tooLong, false)
+assert.equal(mergeAiImportSource('', ['x'.repeat(20_001)]).tooLong, true)
+
 const issueT = (key, values) => values === undefined ? key : `${key}:${JSON.stringify(values)}`
 assert.deepEqual(aiDraftIssues(template.draft, issueT), [])
 const invalidAiDraft = {
