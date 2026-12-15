@@ -8,11 +8,11 @@ window.__ModuleLoader__.load({
     const NS = 'persona-workbench'
     const PANEL_ID = 'persona-workbench'
     const BASE = 'persona-workbench'
-    const LIMITS = { name: 80, userAddress: 80, identity: 240, description: 240, prompt: 16000, tagCount: 10, tagLength: 32 }
+    const LIMITS = { name: 80, userAddress: 80, selfAddress: 80, deviceAddress: 80, identity: 240, description: 240, prompt: 16000, tagCount: 10, tagLength: 32 }
     const EXPORT_FORMAT = 'dsh-persona-workbench'
-    const EXPORT_VERSION = 2
+    const EXPORT_VERSION = 3
     const IMPORT_MAX_BYTES = 2 * 1024 * 1024
-    const EMPTY_DRAFT = { name: '', userAddress: '', identity: '', description: '', tagsText: '', favorite: false, prompt: '' }
+    const EMPTY_DRAFT = { name: '', userAddress: '', selfAddress: '', deviceAddress: '', identity: '', description: '', tagsText: '', favorite: false, prompt: '' }
     function parseTagsText(text) {
       const tags = []
       const seen = new Set()
@@ -43,6 +43,8 @@ window.__ModuleLoader__.load({
       return {
         name: persona.name,
         userAddress: typeof persona.userAddress === 'string' ? persona.userAddress : '',
+        selfAddress: typeof persona.selfAddress === 'string' ? persona.selfAddress : '',
+        deviceAddress: typeof persona.deviceAddress === 'string' ? persona.deviceAddress : '',
         identity: typeof persona.identity === 'string' ? persona.identity : '',
         description: typeof persona.description === 'string' ? persona.description : '',
         tagsText: tagsToText(persona.tags),
@@ -53,6 +55,8 @@ window.__ModuleLoader__.load({
     function sameDraft(a, b) {
       return a.name === b.name
         && a.userAddress === b.userAddress
+        && a.selfAddress === b.selfAddress
+        && a.deviceAddress === b.deviceAddress
         && a.identity === b.identity
         && a.description === b.description
         && a.tagsText === b.tagsText
@@ -120,7 +124,7 @@ window.__ModuleLoader__.load({
       'workbench.listTitle': '人设列表',
       'workbench.listCount': '已保存 {count} 个',
       'workbench.listCountFiltered': '显示 {shown} / 共 {total} 个',
-      'workbench.searchPlaceholder': '搜索名字、身份、标签或内容',
+      'workbench.searchPlaceholder': '搜索名字、称呼、身份、标签或内容',
       'workbench.favoritesOnly': '只看收藏',
       'workbench.noMatchTitle': '没有匹配的人设',
       'workbench.noMatchBody': '调整搜索词或筛选条件。',
@@ -134,7 +138,13 @@ window.__ModuleLoader__.load({
       'workbench.namePlaceholder': '例如：严谨的技术评审',
       'workbench.userAddressLabel': '称呼',
       'workbench.userAddressPlaceholder': '例如：老师、老板、你',
-      'workbench.userAddressHint': '必填。角色会这样称呼你。',
+      'workbench.userAddressHint': '必填。角色会这样称呼你；上下文会要求只使用这个称呼。',
+      'workbench.selfAddressLabel': '自称',
+      'workbench.selfAddressPlaceholder': '例如：莉娅',
+      'workbench.selfAddressHint': '可选。角色对自己的固定称呼；填写后会要求模型只用它自称。',
+      'workbench.deviceAddressLabel': '设备称呼',
+      'workbench.deviceAddressPlaceholder': '例如：终端',
+      'workbench.deviceAddressHint': '可选。设备作主语时的称呼；不填则不生成设备规则。',
       'workbench.identityLabel': '身份',
       'workbench.identityPlaceholder': '例如：宇宙美好记录官',
       'workbench.identityHint': '必填。用一句话说明角色是谁。',
@@ -218,6 +228,8 @@ window.__ModuleLoader__.load({
       'error.nameTooLong': '名字过长。',
       'error.userAddressRequired': '请填写称呼。',
       'error.userAddressTooLong': '称呼过长。',
+      'error.selfAddressTooLong': '自称过长。',
+      'error.deviceAddressTooLong': '设备称呼过长。',
       'error.identityRequired': '请填写身份。',
       'error.identityTooLong': '身份过长。',
       'error.descriptionTooLong': '说明过长。',
@@ -248,7 +260,7 @@ window.__ModuleLoader__.load({
       'workbench.listTitle': 'Personas',
       'workbench.listCount': '{count} saved',
       'workbench.listCountFiltered': 'Showing {shown} of {total}',
-      'workbench.searchPlaceholder': 'Search names, identities, tags, or text',
+      'workbench.searchPlaceholder': 'Search names, addresses, identities, tags, or text',
       'workbench.favoritesOnly': 'Favorites only',
       'workbench.noMatchTitle': 'No matching personas',
       'workbench.noMatchBody': 'Adjust your search or filters.',
@@ -262,7 +274,13 @@ window.__ModuleLoader__.load({
       'workbench.namePlaceholder': 'For example: rigorous technical reviewer',
       'workbench.userAddressLabel': 'Form of address',
       'workbench.userAddressPlaceholder': 'For example: teacher, boss, or you',
-      'workbench.userAddressHint': 'Required. How the persona addresses you.',
+      'workbench.userAddressHint': 'Required. How the persona addresses you; the context requires this form only.',
+      'workbench.selfAddressLabel': 'Self-reference',
+      'workbench.selfAddressPlaceholder': 'For example: Lia',
+      'workbench.selfAddressHint': 'Optional. Fixed self-reference; when set, the model must use only this form.',
+      'workbench.deviceAddressLabel': 'Device term',
+      'workbench.deviceAddressPlaceholder': 'For example: terminal',
+      'workbench.deviceAddressHint': 'Optional. Device term when the device is the subject; leave blank to omit device rules.',
       'workbench.identityLabel': 'Identity',
       'workbench.identityPlaceholder': 'For example: keeper of good things in the universe',
       'workbench.identityHint': 'Required. One line describing who the persona is.',
@@ -346,6 +364,8 @@ window.__ModuleLoader__.load({
       'error.nameTooLong': 'The name is too long.',
       'error.userAddressRequired': 'Enter how the persona should address you.',
       'error.userAddressTooLong': 'The form of address is too long.',
+      'error.selfAddressTooLong': 'The self-reference is too long.',
+      'error.deviceAddressTooLong': 'The device term is too long.',
       'error.identityRequired': 'Enter the persona identity.',
       'error.identityTooLong': 'The identity is too long.',
       'error.descriptionTooLong': 'The description is too long.',
@@ -372,6 +392,8 @@ window.__ModuleLoader__.load({
       'name-too-long': 'error.nameTooLong',
       'user-address-required': 'error.userAddressRequired',
       'user-address-too-long': 'error.userAddressTooLong',
+      'self-address-too-long': 'error.selfAddressTooLong',
+      'device-address-too-long': 'error.deviceAddressTooLong',
       'identity-required': 'error.identityRequired',
       'identity-too-long': 'error.identityTooLong',
       'description-too-long': 'error.descriptionTooLong',
@@ -814,7 +836,7 @@ window.__ModuleLoader__.load({
           if (favoritesOnly && persona.favorite !== true) return false
           if (needle.length === 0) return true
           const tags = Array.isArray(persona.tags) ? persona.tags : []
-          return [persona.name, persona.userAddress, persona.identity, persona.description, persona.prompt, ...tags]
+          return [persona.name, persona.userAddress, persona.selfAddress, persona.deviceAddress, persona.identity, persona.description, persona.prompt, ...tags]
             .join('\n')
             .toLowerCase()
             .includes(needle)
@@ -991,6 +1013,8 @@ window.__ModuleLoader__.load({
         }
         const name = draft.name.trim()
         const userAddress = draft.userAddress.trim()
+        const selfAddress = draft.selfAddress.trim()
+        const deviceAddress = draft.deviceAddress.trim()
         const identity = draft.identity.trim()
         const prompt = draft.prompt.trim()
         if (name.length === 0) {
@@ -1028,6 +1052,8 @@ window.__ModuleLoader__.load({
             expectedRevision: baseRevision === null ? undefined : baseRevision,
             name,
             userAddress,
+            selfAddress,
+            deviceAddress,
             identity,
             description: draft.description.trim(),
             tags,
@@ -1063,6 +1089,8 @@ window.__ModuleLoader__.load({
         if (busy !== null) return
         const name = draft.name.trim()
         const userAddress = draft.userAddress.trim()
+        const selfAddress = draft.selfAddress.trim()
+        const deviceAddress = draft.deviceAddress.trim()
         const identity = draft.identity.trim()
         const prompt = draft.prompt.trim()
         if (name.length === 0) {
@@ -1089,6 +1117,8 @@ window.__ModuleLoader__.load({
           const payload = await previewPersona({
             name,
             userAddress,
+            selfAddress,
+            deviceAddress,
             identity,
             description: draft.description.trim(),
             prompt,
@@ -1150,6 +1180,8 @@ window.__ModuleLoader__.load({
           personas: personas.map(persona => ({
             name: persona.name,
             userAddress: persona.userAddress,
+            selfAddress: persona.selfAddress,
+            deviceAddress: persona.deviceAddress,
             identity: persona.identity,
             description: persona.description,
             tags: Array.isArray(persona.tags) ? persona.tags : [],
@@ -1431,6 +1463,46 @@ window.__ModuleLoader__.load({
               },
             }),
             h('p', { className: 'pw-hint' }, t('workbench.userAddressHint'))))
+
+          editorChildren.push(h('div', { key: 'selfAddress', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-self-address' },
+              h('span', null, t('workbench.selfAddressLabel')),
+              h('span', { className: 'pw-counter' }, `${draft.selfAddress.length}/${LIMITS.selfAddress}`)),
+            h('input', {
+              id: 'pw-self-address',
+              className: 'pw-input',
+              disabled: locked,
+              value: draft.selfAddress,
+              maxLength: LIMITS.selfAddress,
+              placeholder: t('workbench.selfAddressPlaceholder'),
+              onChange: (event) => {
+                setNotice(null)
+                setActionError(null)
+                setLeaveTarget(null)
+                setDraft(current => ({ ...current, selfAddress: event.target.value }))
+              },
+            }),
+            h('p', { className: 'pw-hint' }, t('workbench.selfAddressHint'))))
+
+          editorChildren.push(h('div', { key: 'deviceAddress', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-device-address' },
+              h('span', null, t('workbench.deviceAddressLabel')),
+              h('span', { className: 'pw-counter' }, `${draft.deviceAddress.length}/${LIMITS.deviceAddress}`)),
+            h('input', {
+              id: 'pw-device-address',
+              className: 'pw-input',
+              disabled: locked,
+              value: draft.deviceAddress,
+              maxLength: LIMITS.deviceAddress,
+              placeholder: t('workbench.deviceAddressPlaceholder'),
+              onChange: (event) => {
+                setNotice(null)
+                setActionError(null)
+                setLeaveTarget(null)
+                setDraft(current => ({ ...current, deviceAddress: event.target.value }))
+              },
+            }),
+            h('p', { className: 'pw-hint' }, t('workbench.deviceAddressHint'))))
 
           editorChildren.push(h('div', { key: 'identity', className: 'pw-field' },
             h('label', { htmlFor: 'pw-identity' },

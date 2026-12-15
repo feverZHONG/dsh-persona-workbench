@@ -153,7 +153,10 @@ assert.equal(result.status, 200)
 assert.deepEqual(result.body.selections, { s1: reviewer.id })
 assert.equal(textFor('s1').includes('You review code calmly.'), true)
 assert.equal(textFor('s1').includes('Persona identity: code reviewer'), true)
-assert.equal(textFor('s1').includes('Address the user as: colleague'), true)
+assert.equal(textFor('s1').includes('Address the user only as "colleague"'), true)
+assert.equal(textFor('s1').includes('When quoting the user, attribute the words to "colleague"'), true)
+assert.equal(textFor('s1').includes('Refer to yourself only as'), false)
+assert.equal(textFor('s1').includes('When the device is the subject'), false)
 assert.equal(textFor('s2'), '')
 assert.equal(textFor('s1'), context.text({ session: { id: 's1' } }))
 
@@ -174,7 +177,7 @@ assert.equal(result.body.savedPersonaId, reviewer.id)
 assert.equal(textFor('s1').includes('You review code with fresh eyes.'), true)
 assert.equal(textFor('s1').includes('You review code calmly.'), false)
 assert.equal(textFor('s1').includes('Persona identity: senior code reviewer'), true)
-assert.equal(textFor('s1').includes('Address the user as: boss'), true)
+assert.equal(textFor('s1').includes('Address the user only as "boss"'), true)
 
 // A stale editor revision is refused instead of silently overwriting the update.
 result = await request(saveRoute, 'POST', { id: reviewer.id, expectedRevision: 1, name: 'Reviewer', userAddress: 'boss', identity: 'senior code reviewer', prompt: 'Stale write.' })
@@ -261,6 +264,42 @@ result = await request(saveRoute, 'POST', { name: 'Bad favorite', userAddress: '
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'invalid-request')
 
+// Optional address forms: self-reference and device term persist and enter the rules.
+result = await request(saveRoute, 'POST', {
+  name: 'Addressed',
+  userAddress: 'friend',
+  selfAddress: 'Lia',
+  deviceAddress: 'terminal',
+  identity: 'helper',
+  prompt: 'Address test.',
+})
+assert.equal(result.status, 200)
+const addressed = result.body.personas.find(p => p.name === 'Addressed')
+assert.equal(addressed.selfAddress, 'Lia')
+assert.equal(addressed.deviceAddress, 'terminal')
+result = await request(selectRoute, 'POST', { sessionId: 's4', personaId: addressed.id })
+assert.equal(result.status, 200)
+assert.equal(textFor('s4').includes('Address the user only as "friend"'), true)
+assert.equal(textFor('s4').includes('Refer to yourself only as "Lia"'), true)
+assert.equal(textFor('s4').includes('do not switch to another first-person pronoun'), true)
+assert.equal(textFor('s4').includes('When the device is the subject, use only "terminal"'), true)
+result = await request(previewRoute, 'POST', {
+  name: 'Addressed',
+  userAddress: 'friend',
+  selfAddress: 'Lia',
+  deviceAddress: 'terminal',
+  identity: 'helper',
+  prompt: 'Address test.',
+})
+assert.equal(result.status, 200)
+assert.equal(result.body.text, textFor('s4'))
+result = await request(saveRoute, 'POST', { name: 'Long self', userAddress: 'you', identity: 'x', prompt: 'x', selfAddress: 'x'.repeat(81) })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'self-address-too-long')
+result = await request(saveRoute, 'POST', { name: 'Long device', userAddress: 'you', identity: 'x', prompt: 'x', deviceAddress: 'x'.repeat(81) })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'device-address-too-long')
+
 // Import merges new personas atomically and skips names that already exist.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
@@ -282,6 +321,8 @@ assert.ok(importedOne.id.length > 0)
 assert.equal(importedOne.revision, 1)
 assert.equal(importedOne.userAddress, 'friend')
 assert.equal(importedOne.identity, 'imported helper')
+assert.equal(importedOne.selfAddress, '')
+assert.equal(importedOne.deviceAddress, '')
 assert.deepEqual(importedOne.tags, ['Imported', 'friend'])
 assert.equal(importedOne.favorite, true)
 result = await request(selectRoute, 'POST', { sessionId: 's3', personaId: importedOne.id })
@@ -306,11 +347,32 @@ assert.equal(result.body.personas.some(p => p.name === 'Should Not Land'), false
 // Wrong envelope version is refused.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
-  version: 3,
+  version: 4,
   personas: [{ name: 'Wrong', userAddress: 'you', identity: 'x', prompt: 'x' }],
 })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'invalid-import')
+
+// Version 3 imports the optional self-reference and device term.
+result = await request(importRoute, 'POST', {
+  format: 'dsh-persona-workbench',
+  version: 3,
+  personas: [{
+    name: 'Imported Address',
+    userAddress: 'friend',
+    selfAddress: 'Lia',
+    deviceAddress: 'terminal',
+    identity: 'address helper',
+    prompt: 'Imported address.',
+    tags: ['address'],
+    favorite: true,
+  }],
+})
+assert.equal(result.status, 200)
+const importedAddress = result.body.personas.find(p => p.name === 'Imported Address')
+assert.equal(importedAddress.selfAddress, 'Lia')
+assert.equal(importedAddress.deviceAddress, 'terminal')
+assert.equal(importedAddress.favorite, true)
 
 // Legacy entries without required structured fields can still be imported.
 result = await request(importRoute, 'POST', {
@@ -322,6 +384,8 @@ assert.equal(result.status, 200)
 const importedLegacy = result.body.personas.find(p => p.name === 'Imported Legacy')
 assert.equal(importedLegacy.userAddress, '')
 assert.equal(importedLegacy.identity, '')
+assert.equal(importedLegacy.selfAddress, '')
+assert.equal(importedLegacy.deviceAddress, '')
 assert.deepEqual(importedLegacy.tags, [])
 assert.equal(importedLegacy.favorite, false)
 
@@ -346,6 +410,8 @@ const legacyState = await request(legacy.routes.get(STATE), 'GET')
 assert.equal(legacyState.status, 200)
 assert.equal(legacyState.body.personas[0].userAddress, '')
 assert.equal(legacyState.body.personas[0].identity, '')
+assert.equal(legacyState.body.personas[0].selfAddress, '')
+assert.equal(legacyState.body.personas[0].deviceAddress, '')
 assert.deepEqual(legacyState.body.personas[0].tags, [])
 assert.equal(legacyState.body.personas[0].favorite, false)
 assert.equal(legacy.contexts[0].text({ session: { id: 's9' } }).includes('Legacy instructions.'), true)
@@ -368,7 +434,7 @@ result = await request(legacy.routes.get(SAVE), 'POST', {
 })
 assert.equal(result.status, 200)
 assert.equal(legacy.contexts[0].text({ session: { id: 's9' } }).includes('Persona identity: legacy helper'), true)
-assert.equal(legacy.contexts[0].text({ session: { id: 's9' } }).includes('Address the user as: you'), true)
+assert.equal(legacy.contexts[0].text({ session: { id: 's9' } }).includes('Address the user only as "you"'), true)
 
 // Import accepts payloads larger than the normal 64 KB request limit.
 const largeRuntime = await createRuntime(undefined)
