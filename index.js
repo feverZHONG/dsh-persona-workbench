@@ -14,13 +14,15 @@ const STATE_KEY = 'state'
 const MAX_BODY_BYTES = 64 * 1024
 const MAX_IMPORT_BODY_BYTES = 2 * 1024 * 1024
 const IMPORT_FORMAT = 'dsh-persona-workbench'
-const IMPORT_VERSION = 1
+const IMPORT_VERSION = 2
 const LIMITS = {
   name: 80,
   userAddress: 80,
   identity: 240,
   description: 240,
   prompt: 16_000,
+  tagCount: 10,
+  tagLength: 32,
 }
 
 /** Runtime-context entry contributed before each model step. */
@@ -81,6 +83,8 @@ function normalizeState(raw) {
         identity: typeof candidate.identity === 'string' ? candidate.identity.trim() : '',
         description: typeof candidate.description === 'string' ? candidate.description.trim() : '',
         prompt: candidate.prompt.trim(),
+        tags: readTags(candidate.tags, false),
+        favorite: candidate.favorite === true,
         revision,
         createdAt,
         updatedAt,
@@ -150,6 +154,50 @@ function parseJsonBody(text) {
   return value
 }
 
+function readTags(raw, strict = false) {
+  if (raw === undefined || raw === null) return []
+  if (!Array.isArray(raw)) {
+    if (strict) throw new ApiError(400, 'invalid-request', 'Persona tags must be an array of strings.')
+    return []
+  }
+  const tags = []
+  const seen = new Set()
+  for (const item of raw) {
+    if (typeof item !== 'string') {
+      if (strict) throw new ApiError(400, 'invalid-request', 'Persona tags must be strings.')
+      continue
+    }
+    const tag = item.trim()
+    if (tag.length === 0) continue
+    if (tag.length > LIMITS.tagLength) {
+      if (strict) throw new ApiError(400, 'tag-too-long', `Each tag must be at most ${LIMITS.tagLength} characters.`)
+      continue
+    }
+    const key = tag.toLowerCase()
+    if (seen.has(key)) continue
+    if (tags.length >= LIMITS.tagCount) {
+      if (strict) throw new ApiError(400, 'tags-too-many', `A persona can have at most ${LIMITS.tagCount} tags.`)
+      continue
+    }
+    seen.add(key)
+    tags.push(tag)
+  }
+  return tags
+}
+
+function readFavorite(raw, strict = false) {
+  if (raw === undefined || raw === null) return false
+  if (typeof raw !== 'boolean') {
+    if (strict) throw new ApiError(400, 'invalid-request', 'Persona favorite must be a boolean.')
+    return false
+  }
+  return raw
+}
+
+function parsePersonaOrganization(body) {
+  return { tags: readTags(body.tags, true), favorite: readFavorite(body.favorite, true) }
+}
+
 function parsePersonaFields(body, { requireStructuredFields = true } = {}) {
   if (typeof body.name !== 'string' || body.name.trim().length === 0) {
     throw new ApiError(400, 'name-required', 'Persona name is required.')
@@ -201,16 +249,18 @@ function parseSaveBody(body) {
     throw new ApiError(400, 'invalid-request', 'Persona id must be a non-empty string.')
   }
   const fields = parsePersonaFields(body)
+  const organization = parsePersonaOrganization(body)
   const expectedRevision = body.expectedRevision
   if (expectedRevision !== undefined && expectedRevision !== null
     && (!Number.isInteger(expectedRevision) || expectedRevision < 1)) {
     throw new ApiError(400, 'invalid-request', 'Persona revision must be a positive integer.')
   }
-  return { id, ...fields, expectedRevision: expectedRevision ?? undefined }
+  return { id, ...fields, ...organization, expectedRevision: expectedRevision ?? undefined }
 }
 
 function parseImportBody(body) {
-  if (body.format !== IMPORT_FORMAT || body.version !== IMPORT_VERSION) {
+  const version = body.version
+  if (body.format !== IMPORT_FORMAT || (version !== 1 && version !== IMPORT_VERSION)) {
     throw new ApiError(400, 'invalid-import', 'Unsupported persona import format or version.')
   }
   if (!Array.isArray(body.personas) || body.personas.length === 0) {
@@ -221,7 +271,9 @@ function parseImportBody(body) {
       throw new ApiError(400, 'invalid-import', `Persona ${index + 1} must be an object.`)
     }
     try {
-      return parsePersonaFields(candidate, { requireStructuredFields: false })
+      const fields = parsePersonaFields(candidate, { requireStructuredFields: false })
+      if (version === 1) return { ...fields, tags: [], favorite: false }
+      return { ...fields, ...parsePersonaOrganization(candidate) }
     } catch (error) {
       if (error instanceof ApiError) {
         throw new ApiError(400, error.code, `Persona ${index + 1}: ${error.message}`)
@@ -316,6 +368,8 @@ export async function apply(ctx) {
           identity: input.identity,
           description: input.description,
           prompt: input.prompt,
+          tags: input.tags,
+          favorite: input.favorite,
           revision: 1,
           createdAt: now,
           updatedAt: now,
@@ -337,6 +391,8 @@ export async function apply(ctx) {
         identity: input.identity,
         description: input.description,
         prompt: input.prompt,
+        tags: input.tags,
+        favorite: input.favorite,
         revision: existing.revision + 1,
         updatedAt: now,
       }
@@ -370,6 +426,8 @@ export async function apply(ctx) {
           identity: input.identity,
           description: input.description,
           prompt: input.prompt,
+          tags: input.tags,
+          favorite: input.favorite,
           revision: 1,
           createdAt: now,
           updatedAt: now,

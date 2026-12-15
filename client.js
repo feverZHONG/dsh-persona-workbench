@@ -8,17 +8,45 @@ window.__ModuleLoader__.load({
     const NS = 'persona-workbench'
     const PANEL_ID = 'persona-workbench'
     const BASE = 'persona-workbench'
-    const LIMITS = { name: 80, userAddress: 80, identity: 240, description: 240, prompt: 16000 }
+    const LIMITS = { name: 80, userAddress: 80, identity: 240, description: 240, prompt: 16000, tagCount: 10, tagLength: 32 }
     const EXPORT_FORMAT = 'dsh-persona-workbench'
-    const EXPORT_VERSION = 1
+    const EXPORT_VERSION = 2
     const IMPORT_MAX_BYTES = 2 * 1024 * 1024
-    const EMPTY_DRAFT = { name: '', userAddress: '', identity: '', description: '', prompt: '' }
+    const EMPTY_DRAFT = { name: '', userAddress: '', identity: '', description: '', tagsText: '', favorite: false, prompt: '' }
+    function parseTagsText(text) {
+      const tags = []
+      const seen = new Set()
+      for (const part of text.split(/[,，]/)) {
+        const tag = part.trim()
+        if (tag.length === 0) continue
+        const key = tag.toLowerCase()
+        if (seen.has(key)) continue
+        seen.add(key)
+        tags.push(tag)
+      }
+      return tags
+    }
+    function tagsToText(tags) {
+      return Array.isArray(tags) ? tags.join(', ') : ''
+    }
+    function uniqueCopyName(baseName, personas, suffix) {
+      const taken = new Set(personas.map(persona => persona.name.toLowerCase()))
+      for (let index = 1; index < 10000; index += 1) {
+        const marker = index === 1 ? suffix : `${suffix} ${index}`
+        const stem = baseName.slice(0, Math.max(0, LIMITS.name - marker.length))
+        const candidate = `${stem}${marker}`
+        if (!taken.has(candidate.toLowerCase())) return candidate
+      }
+      return baseName.slice(0, Math.max(0, LIMITS.name - suffix.length - 15)) + `${suffix} ${Date.now()}`
+    }
     function draftFromPersona(persona) {
       return {
         name: persona.name,
         userAddress: typeof persona.userAddress === 'string' ? persona.userAddress : '',
         identity: typeof persona.identity === 'string' ? persona.identity : '',
         description: typeof persona.description === 'string' ? persona.description : '',
+        tagsText: tagsToText(persona.tags),
+        favorite: persona.favorite === true,
         prompt: persona.prompt,
       }
     }
@@ -27,6 +55,8 @@ window.__ModuleLoader__.load({
         && a.userAddress === b.userAddress
         && a.identity === b.identity
         && a.description === b.description
+        && a.tagsText === b.tagsText
+        && a.favorite === b.favorite
         && a.prompt === b.prompt
     }
     // The workbench is a keyed main panel, so it unmounts when the user returns
@@ -46,6 +76,11 @@ window.__ModuleLoader__.load({
       'workbench.new': '新建人设',
       'workbench.listTitle': '人设列表',
       'workbench.listCount': '已保存 {count} 个',
+      'workbench.listCountFiltered': '显示 {shown} / 共 {total} 个',
+      'workbench.searchPlaceholder': '搜索名字、身份、标签或内容',
+      'workbench.favoritesOnly': '只看收藏',
+      'workbench.noMatchTitle': '没有匹配的人设',
+      'workbench.noMatchBody': '调整搜索词或筛选条件。',
       'workbench.emptyTitle': '还没有角色人设',
       'workbench.emptyBody': '创建一个人设后，就可以在会话的快速工具栏中选择它。',
       'workbench.emptySelect': '选择一个人设',
@@ -62,8 +97,13 @@ window.__ModuleLoader__.load({
       'workbench.identityHint': '必填。用一句话说明角色是谁。',
       'workbench.descriptionLabel': '说明',
       'workbench.descriptionPlaceholder': '可选，用一句话说明这个人设的用途。',
+      'workbench.tagsLabel': '标签',
+      'workbench.tagsPlaceholder': '例如：技术, 中文, 常用',
+      'workbench.tagsHint': '用逗号分隔，最多 {count} 个，每个最多 {length} 字符。',
+      'workbench.favoriteLabel': '收藏',
+      'workbench.favoriteHint': '收藏后可在列表上方筛选“只看收藏”。',
       'workbench.promptLabel': '人设内容',
-      'workbench.promptPlaceholder': '描述角色的身份、语气、关注点、行为方式和边界……',
+      'workbench.promptPlaceholder': '描述角色的语气、关注点、行为方式和边界……',
       'workbench.promptHint': '将作为动态上下文注入当前会话；上下文压缩后会自动重新生效。',
       'workbench.preview': '预览注入内容',
       'workbench.previewing': '正在生成预览…',
@@ -80,6 +120,9 @@ window.__ModuleLoader__.load({
       'workbench.save': '保存',
       'workbench.saving': '保存中…',
       'workbench.discard': '放弃修改',
+      'workbench.duplicate': '复制人设',
+      'workbench.duplicatedDraft': '已复制为新草稿“{name}”，保存后生效。',
+      'workbench.copySuffix': ' 副本',
       'workbench.delete': '删除',
       'workbench.deleting': '删除中…',
       'workbench.deleteConfirm': '确认删除“{name}”？所有使用该人设的会话都会取消选择。',
@@ -115,6 +158,8 @@ window.__ModuleLoader__.load({
       'error.identityTooLong': '身份过长。',
       'error.descriptionTooLong': '说明过长。',
       'error.promptTooLong': '人设内容过长。',
+      'error.tagsTooMany': '标签最多 10 个。',
+      'error.tagTooLong': '单个标签最多 32 字符。',
       'error.importInvalidJson': '导入文件不是有效的 JSON。',
       'error.importInvalid': '导入文件格式不正确，或其中的人设字段不完整。',
       'error.payloadTooLarge': '请求内容过大。',
@@ -136,6 +181,11 @@ window.__ModuleLoader__.load({
       'workbench.new': 'New persona',
       'workbench.listTitle': 'Personas',
       'workbench.listCount': '{count} saved',
+      'workbench.listCountFiltered': 'Showing {shown} of {total}',
+      'workbench.searchPlaceholder': 'Search names, identities, tags, or text',
+      'workbench.favoritesOnly': 'Favorites only',
+      'workbench.noMatchTitle': 'No matching personas',
+      'workbench.noMatchBody': 'Adjust your search or filters.',
       'workbench.emptyTitle': 'No personas yet',
       'workbench.emptyBody': 'Create a persona, then select it from the quick toolbar in a session.',
       'workbench.emptySelect': 'Select a persona',
@@ -152,8 +202,13 @@ window.__ModuleLoader__.load({
       'workbench.identityHint': 'Required. One line describing who the persona is.',
       'workbench.descriptionLabel': 'Description',
       'workbench.descriptionPlaceholder': 'Optional one-line description of the persona.',
+      'workbench.tagsLabel': 'Tags',
+      'workbench.tagsPlaceholder': 'For example: technical, Chinese, common',
+      'workbench.tagsHint': 'Comma-separated; up to {count} tags, {length} characters each.',
+      'workbench.favoriteLabel': 'Favorite',
+      'workbench.favoriteHint': 'Favorites can be filtered from the list.',
       'workbench.promptLabel': 'Persona instructions',
-      'workbench.promptPlaceholder': 'Describe the role, voice, focus, behavior, and boundaries…',
+      'workbench.promptPlaceholder': 'Describe the voice, focus, behavior, and boundaries…',
       'workbench.promptHint': 'Injected as dynamic context for this session and restored automatically after compaction.',
       'workbench.preview': 'Preview injected context',
       'workbench.previewing': 'Generating preview…',
@@ -170,6 +225,9 @@ window.__ModuleLoader__.load({
       'workbench.save': 'Save',
       'workbench.saving': 'Saving…',
       'workbench.discard': 'Discard changes',
+      'workbench.duplicate': 'Duplicate persona',
+      'workbench.duplicatedDraft': 'Copied to a new draft “{name}”. Save to keep it.',
+      'workbench.copySuffix': ' copy',
       'workbench.delete': 'Delete',
       'workbench.deleting': 'Deleting…',
       'workbench.deleteConfirm': 'Delete “{name}”? Every session using this persona will be cleared.',
@@ -205,6 +263,8 @@ window.__ModuleLoader__.load({
       'error.identityTooLong': 'The identity is too long.',
       'error.descriptionTooLong': 'The description is too long.',
       'error.promptTooLong': 'The persona instructions are too long.',
+      'error.tagsTooMany': 'Use at most 10 tags.',
+      'error.tagTooLong': 'Each tag must be at most 32 characters.',
       'error.importInvalidJson': 'The import file is not valid JSON.',
       'error.importInvalid': 'The import file is not a valid persona-workbench JSON file, or a persona is missing required fields.',
       'error.payloadTooLarge': 'The request is too large.',
@@ -229,6 +289,8 @@ window.__ModuleLoader__.load({
       'identity-too-long': 'error.identityTooLong',
       'description-too-long': 'error.descriptionTooLong',
       'prompt-too-long': 'error.promptTooLong',
+      'tags-too-many': 'error.tagsTooMany',
+      'tag-too-long': 'error.tagTooLong',
       'invalid-import': 'error.importInvalid',
       'import-invalid-json': 'error.importInvalidJson',
       'name-taken': 'error.nameTaken',
@@ -424,13 +486,20 @@ window.__ModuleLoader__.load({
 .pw-listHeader h2 { margin:0; font-size:13px; line-height:20px; font-weight:500; }
 .pw-count { color:var(--dsw-alias-label-secondary); font-size:12px; white-space:nowrap; }
 .pw-list { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.pw-listTools { display:flex; flex-direction:column; gap:8px; padding:0 2px; }
+.pw-listTools .pw-input { padding:6px 8px; font-size:12px; }
+.pw-check { display:flex; align-items:center; gap:8px; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; cursor:pointer; }
+.pw-check input { margin:0; }
+.pw-field label.pw-check { align-items:center; justify-content:flex-start; color:var(--dsw-alias-label-primary); font-size:13px; line-height:20px; font-weight:500; }
 .pw-row { display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%; padding:9px 10px; border:1px solid transparent; border-radius:8px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; box-sizing:border-box; }
 .pw-row:hover:not(:disabled) { background:var(--dsw-alias-bg-layer-2); }
 .pw-row:disabled { cursor:default; opacity:.6; }
 .pw-rowActive { border-color:var(--dsw-alias-brand-primary); background:color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent); }
 .pw-rowActive:hover:not(:disabled) { background:color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent); }
 .pw-rowTitle { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; line-height:20px; font-weight:500; }
+.pw-rowStar { color:var(--dsw-alias-state-warn-primary); }
 .pw-rowMeta { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-rowTags { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-brand-primary); font-size:11px; line-height:16px; }
 .pw-rowUsage { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
 .pw-editor { display:flex; flex-direction:column; gap:16px; padding:20px; min-width:0; }
 .pw-editorHeader { display:flex; align-items:center; justify-content:space-between; gap:12px; }
@@ -605,6 +674,8 @@ window.__ModuleLoader__.load({
       const [actionError, setActionError] = useState(null)
       const [notice, setNotice] = useState(null)
       const [previewText, setPreviewText] = useState(null)
+      const [query, setQuery] = useState('')
+      const [favoritesOnly, setFavoritesOnly] = useState(false)
       const confirmCancelRef = useRef(null)
       const deleteButtonRef = useRef(null)
       const fileInputRef = useRef(null)
@@ -649,6 +720,19 @@ window.__ModuleLoader__.load({
         }
         return counts
       }, [selections])
+
+      const filteredPersonas = useMemo(() => {
+        const needle = query.trim().toLowerCase()
+        return personas.filter(persona => {
+          if (favoritesOnly && persona.favorite !== true) return false
+          if (needle.length === 0) return true
+          const tags = Array.isArray(persona.tags) ? persona.tags : []
+          return [persona.name, persona.userAddress, persona.identity, persona.description, persona.prompt, ...tags]
+            .join('\n')
+            .toLowerCase()
+            .includes(needle)
+        })
+      }, [personas, query, favoritesOnly])
 
       // Keep the selected persona draft in sync with edits made in another tab
       // or from the toolbar, unless this editor already has unsaved changes.
@@ -744,6 +828,8 @@ window.__ModuleLoader__.load({
         setConfirmDelete(false)
         setActionError(null)
         setNotice(null)
+        setQuery('')
+        setFavoritesOnly(false)
       }
 
       const requestNew = () => {
@@ -817,6 +903,15 @@ window.__ModuleLoader__.load({
           setActionError(errorWithCode('prompt-required'))
           return
         }
+        const tags = parseTagsText(draft.tagsText)
+        if (tags.length > LIMITS.tagCount) {
+          setActionError(errorWithCode('tags-too-many'))
+          return
+        }
+        if (tags.some(tag => tag.length > LIMITS.tagLength)) {
+          setActionError(errorWithCode('tag-too-long'))
+          return
+        }
         setBusy('save')
         setLeaveTarget(null)
         setActionError(null)
@@ -829,6 +924,8 @@ window.__ModuleLoader__.load({
             userAddress,
             identity,
             description: draft.description.trim(),
+            tags,
+            favorite: draft.favorite,
             prompt,
           })
           const savedId = typeof payload.savedPersonaId === 'string' ? payload.savedPersonaId : selectedId
@@ -949,6 +1046,8 @@ window.__ModuleLoader__.load({
             userAddress: persona.userAddress,
             identity: persona.identity,
             description: persona.description,
+            tags: Array.isArray(persona.tags) ? persona.tags : [],
+            favorite: persona.favorite === true,
             prompt: persona.prompt,
           })),
         }
@@ -964,6 +1063,22 @@ window.__ModuleLoader__.load({
         window.setTimeout(() => URL.revokeObjectURL(url), 0)
         setActionError(null)
         setNotice(t('workbench.exported', { count: personas.length }))
+      }
+
+      const handleDuplicate = () => {
+        if (busy !== null || pending > 0 || creating || selected === undefined) return
+        const baseName = draft.name.trim().length > 0 ? draft.name.trim() : selected.name
+        const name = uniqueCopyName(baseName, personas, t('workbench.copySuffix'))
+        setCreating(true)
+        setSelectedId(null)
+        setBaseRevision(null)
+        setConfirmDelete(false)
+        setLeaveTarget(null)
+        setActionError(null)
+        setQuery('')
+        setFavoritesOnly(false)
+        setDraft({ ...draft, name })
+        setNotice(t('workbench.duplicatedDraft', { name }))
       }
 
       const handleDeleteClick = () => {
@@ -1063,18 +1178,26 @@ window.__ModuleLoader__.load({
             onClick: () => { void retryLoad() },
           }, t('workbench.retry')) : null)
       } else {
+        const filtering = query.trim().length > 0 || favoritesOnly
         const listChildren = personas.length === 0
           ? h('div', { className: 'pw-empty' },
             h('div', { className: 'pw-emptyMark' }, h(PersonaGlyph, { size: 32 })),
             h('p', { className: 'pw-emptyTitle' }, t('workbench.emptyTitle')),
             h('p', { className: 'pw-emptyText' }, t('workbench.emptyBody')))
-          : h('div', { className: 'pw-list' }, personas.map(persona => {
+          : filteredPersonas.length === 0
+            ? h('div', { className: 'pw-empty' },
+              h('div', { className: 'pw-emptyMark' }, h(PersonaGlyph, { size: 32 })),
+              h('p', { className: 'pw-emptyTitle' }, t('workbench.noMatchTitle')),
+              h('p', { className: 'pw-emptyText' }, t('workbench.noMatchBody')))
+            : h('div', { className: 'pw-list' }, filteredPersonas.map(persona => {
             const isSelected = !creating && selectedId === persona.id
             const summary = persona.description.length > 0
               ? persona.description
               : persona.identity.length > 0
                 ? persona.identity
                 : persona.prompt.replace(/\s+/g, ' ').slice(0, 80)
+            const tags = Array.isArray(persona.tags) ? persona.tags : []
+            const tagSummary = tags.slice(0, 3).join(' · ') + (tags.length > 3 ? ' …' : '')
             const count = usage.get(persona.id) || 0
             return h('button', {
               key: persona.id,
@@ -1084,15 +1207,40 @@ window.__ModuleLoader__.load({
               disabled: busy !== null || pending > 0,
               onClick: () => { requestSelect(persona.id) },
             },
-            h('span', { className: 'pw-rowTitle', title: persona.name }, persona.name),
+            h('span', { className: 'pw-rowTitle', title: persona.name },
+              persona.favorite === true ? h('span', { className: 'pw-rowStar', 'aria-hidden': true }, '★ ') : null,
+              persona.name),
             h('span', { className: 'pw-rowMeta', title: summary }, summary),
+            tags.length > 0 ? h('span', { className: 'pw-rowTags', title: tags.join(', ') }, tagSummary) : null,
             count > 0 ? h('span', { className: 'pw-rowUsage' }, t('workbench.usage', { count })) : null)
           }))
+
+        const listTools = personas.length > 0
+          ? h('div', { className: 'pw-listTools' },
+            h('input', {
+              className: 'pw-input',
+              type: 'search',
+              value: query,
+              placeholder: t('workbench.searchPlaceholder'),
+              'aria-label': t('workbench.searchPlaceholder'),
+              onChange: (event) => { setQuery(event.target.value) },
+            }),
+            h('label', { className: 'pw-check' },
+              h('input', {
+                type: 'checkbox',
+                checked: favoritesOnly,
+                onChange: (event) => { setFavoritesOnly(event.target.checked) },
+              }),
+              h('span', null, t('workbench.favoritesOnly'))))
+          : null
 
         const listPane = h('section', { className: 'pw-card pw-listPane', 'aria-label': t('workbench.listTitle') },
           h('div', { className: 'pw-listHeader' },
             h('h2', null, t('workbench.listTitle')),
-            h('span', { className: 'pw-count' }, t('workbench.listCount', { count: personas.length }))),
+            h('span', { className: 'pw-count' }, filtering
+              ? t('workbench.listCountFiltered', { shown: filteredPersonas.length, total: personas.length })
+              : t('workbench.listCount', { count: personas.length }))),
+          listTools,
           listChildren)
 
         let editor
@@ -1203,6 +1351,42 @@ window.__ModuleLoader__.load({
               },
             })))
 
+          editorChildren.push(h('div', { key: 'tags', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-tags' },
+              h('span', null, t('workbench.tagsLabel')),
+              h('span', { className: 'pw-counter' }, `${parseTagsText(draft.tagsText).length}/${LIMITS.tagCount}`)),
+            h('input', {
+              id: 'pw-tags',
+              className: 'pw-input',
+              disabled: locked,
+              value: draft.tagsText,
+              placeholder: t('workbench.tagsPlaceholder'),
+              onChange: (event) => {
+                setNotice(null)
+                setActionError(null)
+                setLeaveTarget(null)
+                setDraft(current => ({ ...current, tagsText: event.target.value }))
+              },
+            }),
+            h('p', { className: 'pw-hint' }, t('workbench.tagsHint', { count: LIMITS.tagCount, length: LIMITS.tagLength }))))
+
+          editorChildren.push(h('div', { key: 'favorite', className: 'pw-field' },
+            h('label', { className: 'pw-check', htmlFor: 'pw-favorite' },
+              h('input', {
+                id: 'pw-favorite',
+                type: 'checkbox',
+                disabled: locked,
+                checked: draft.favorite,
+                onChange: (event) => {
+                  setNotice(null)
+                  setActionError(null)
+                  setLeaveTarget(null)
+                  setDraft(current => ({ ...current, favorite: event.target.checked }))
+                },
+              }),
+              h('span', null, t('workbench.favoriteLabel'))),
+            h('p', { className: 'pw-hint' }, t('workbench.favoriteHint'))))
+
           editorChildren.push(h('div', { key: 'prompt', className: 'pw-field' },
             h('label', { htmlFor: 'pw-prompt' },
               h('span', null, t('workbench.promptLabel')),
@@ -1290,6 +1474,13 @@ window.__ModuleLoader__.load({
               }, creating ? t('workbench.cancel') : t('workbench.discard')),
             ]
             if (!creating) {
+              actions.push(h('button', {
+                key: 'duplicate',
+                type: 'button',
+                className: 'pw-btn',
+                disabled: locked,
+                onClick: handleDuplicate,
+              }, t('workbench.duplicate')))
               actions.push(h('button', {
                 key: 'delete',
                 ref: deleteButtonRef,

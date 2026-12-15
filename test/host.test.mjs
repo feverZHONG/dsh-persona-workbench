@@ -224,13 +224,50 @@ assert.deepEqual(concurrent.map(item => item.status), [200, 200])
 result = await request(stateRoute, 'GET')
 assert.deepEqual(result.body.personas.map(p => p.name).sort(), ['Analyst', 'Architect', 'Editor'])
 
+// Tags are trimmed and de-duplicated case-insensitively; favorite is persisted.
+result = await request(saveRoute, 'POST', {
+  name: 'Tagged',
+  userAddress: 'you',
+  identity: 'tagger',
+  prompt: 'Tagged persona.',
+  tags: [' Work ', 'work', '中文', '', '  '],
+  favorite: true,
+})
+assert.equal(result.status, 200)
+const tagged = result.body.personas.find(p => p.name === 'Tagged')
+assert.deepEqual(tagged.tags, ['Work', '中文'])
+assert.equal(tagged.favorite, true)
+result = await request(saveRoute, 'POST', {
+  id: tagged.id,
+  expectedRevision: 1,
+  name: 'Tagged',
+  userAddress: 'you',
+  identity: 'tagger',
+  prompt: 'Tagged persona updated.',
+  tags: ['Updated'],
+  favorite: false,
+})
+assert.equal(result.status, 200)
+const updatedTagged = result.body.personas.find(p => p.id === tagged.id)
+assert.deepEqual(updatedTagged.tags, ['Updated'])
+assert.equal(updatedTagged.favorite, false)
+result = await request(saveRoute, 'POST', { name: 'Bad tag', userAddress: 'you', identity: 'x', prompt: 'x', tags: ['x'.repeat(33)] })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'tag-too-long')
+result = await request(saveRoute, 'POST', { name: 'Too many tags', userAddress: 'you', identity: 'x', prompt: 'x', tags: Array.from({ length: 11 }, (_, index) => `tag-${index}`) })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'tags-too-many')
+result = await request(saveRoute, 'POST', { name: 'Bad favorite', userAddress: 'you', identity: 'x', prompt: 'x', favorite: 'yes' })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'invalid-request')
+
 // Import merges new personas atomically and skips names that already exist.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
-  version: 1,
+  version: 2,
   personas: [
     { name: 'Editor', userAddress: 'author', identity: 'duplicate editor', prompt: 'Should be skipped.' },
-    { name: 'Imported One', userAddress: 'friend', identity: 'imported helper', description: 'Imported', prompt: 'You are imported.' },
+    { name: 'Imported One', userAddress: 'friend', identity: 'imported helper', description: 'Imported', prompt: 'You are imported.', tags: ['Imported', 'friend'], favorite: true },
     { name: 'imported one', userAddress: 'friend', identity: 'duplicate in file', prompt: 'Should be skipped too.' },
     { name: 'Imported Two', userAddress: 'friend', identity: 'second imported helper', prompt: 'Second imported.' },
   ],
@@ -245,6 +282,8 @@ assert.ok(importedOne.id.length > 0)
 assert.equal(importedOne.revision, 1)
 assert.equal(importedOne.userAddress, 'friend')
 assert.equal(importedOne.identity, 'imported helper')
+assert.deepEqual(importedOne.tags, ['Imported', 'friend'])
+assert.equal(importedOne.favorite, true)
 result = await request(selectRoute, 'POST', { sessionId: 's3', personaId: importedOne.id })
 assert.equal(result.status, 200)
 assert.equal(textFor('s3').includes('Persona identity: imported helper'), true)
@@ -267,7 +306,7 @@ assert.equal(result.body.personas.some(p => p.name === 'Should Not Land'), false
 // Wrong envelope version is refused.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
-  version: 2,
+  version: 3,
   personas: [{ name: 'Wrong', userAddress: 'you', identity: 'x', prompt: 'x' }],
 })
 assert.equal(result.status, 400)
@@ -283,6 +322,8 @@ assert.equal(result.status, 200)
 const importedLegacy = result.body.personas.find(p => p.name === 'Imported Legacy')
 assert.equal(importedLegacy.userAddress, '')
 assert.equal(importedLegacy.identity, '')
+assert.deepEqual(importedLegacy.tags, [])
+assert.equal(importedLegacy.favorite, false)
 
 // Validation and access control.
 result = await request(saveRoute, 'POST', { name: 'Too long', userAddress: 'you', identity: 'reviewer', prompt: 'x' }, { contentType: 'text/plain' })
@@ -305,6 +346,8 @@ const legacyState = await request(legacy.routes.get(STATE), 'GET')
 assert.equal(legacyState.status, 200)
 assert.equal(legacyState.body.personas[0].userAddress, '')
 assert.equal(legacyState.body.personas[0].identity, '')
+assert.deepEqual(legacyState.body.personas[0].tags, [])
+assert.equal(legacyState.body.personas[0].favorite, false)
 assert.equal(legacy.contexts[0].text({ session: { id: 's9' } }).includes('Legacy instructions.'), true)
 assert.equal(legacy.contexts[0].text({ session: { id: 's9' } }).includes('Persona identity:'), false)
 result = await request(legacy.routes.get(SAVE), 'POST', {
