@@ -1065,7 +1065,7 @@ window.__ModuleLoader__.load({
         const key = definition.field === 'tagsText' ? 'tags' : definition.field
         const required = definition.required === true ? ' (required)' : ''
         const maxLength = typeof definition.maxLength === 'number' ? ` (max ${definition.maxLength} chars)` : ''
-        const catchAll = definition.field === 'prompt' ? ' (catch-all for persona-relevant details not captured by another field)' : ''
+        const catchAll = definition.field === 'prompt' ? ' (catch-all ONLY for persona-relevant details not captured by another field; do not repeat dedicated-field content)' : ''
         return `${key}: ${t(definition.label)}${required}${maxLength}${catchAll}`
       })
       fieldLabels.push(
@@ -1418,7 +1418,7 @@ window.__ModuleLoader__.load({
       'workbench.favoriteLabel': '收藏',
       'workbench.favoriteHint': '收藏后可在列表上方筛选“只看收藏”。',
       'workbench.promptLabel': '详细设定',
-      'workbench.promptPlaceholder': '描述角色的人设、性格、身份、背景经历、聊天风格以及与用户的关系……',
+      'workbench.promptPlaceholder': '补充角色整体应如何表现，以及高级设置中没有对应字段的其他资料；已在其他字段填写的内容无需重复……',
       'workbench.promptHint': '将作为动态上下文注入当前会话；上下文压缩后会自动重新生效。',
       'workbench.preview': '预览注入内容',
       'workbench.previewing': '正在生成预览…',
@@ -1447,7 +1447,7 @@ window.__ModuleLoader__.load({
       'workbench.jsonTemplateDownloaded': '已下载 JSON 模板。',
       'workbench.aiImport': 'AI 一键导入',
       'workbench.aiImportTitle': 'AI 一键导入角色资料',
-      'workbench.aiImportHint': '粘贴角色资料，AI 会使用当前默认模型整理并填入新的未保存草稿：只保留与角色相关的设定，来源、作者、模板提示等无关内容会被过滤；明确的细节优先写入高级设置对应字段，其余整理到详细设定。当前草稿有未保存修改时会先确认替换。不会自动保存或修改已保存的人设；提交的资料会发送给该模型。',
+      'workbench.aiImportHint': '粘贴角色资料，AI 会使用当前默认模型整理并填入新的未保存草稿：只保留与角色相关的设定，来源、作者、模板提示等无关内容会被过滤；明确的细节优先写入高级设置对应字段，其余整理到详细设定，已写入高级设置的字段不会在详细设定中重复。当前草稿有未保存修改时会先确认替换。不会自动保存或修改已保存的人设；提交的资料会发送给该模型。',
       'workbench.aiImportSourceLabel': '角色资料',
       'workbench.aiImportSourcePlaceholder': '粘贴角色卡、设定、访谈或其他包含角色信息的文本，也可以选择文件追加。',
       'workbench.aiImportPickFiles': '追加文件（可多选）',
@@ -1744,7 +1744,7 @@ window.__ModuleLoader__.load({
       'workbench.favoriteLabel': 'Favorite',
       'workbench.favoriteHint': 'Favorites can be filtered from the list.',
       'workbench.promptLabel': 'Persona details',
-      'workbench.promptPlaceholder': 'Describe the persona, personality, identity, background, chat style, and relationship with the user…',
+      'workbench.promptPlaceholder': 'Add how the persona should behave overall, plus any character details without a dedicated field in Advanced settings. Do not repeat what you filled in elsewhere…',
       'workbench.promptHint': 'Injected as dynamic context for this session and restored automatically after compaction.',
       'workbench.preview': 'Preview injected context',
       'workbench.previewing': 'Generating preview…',
@@ -1773,7 +1773,7 @@ window.__ModuleLoader__.load({
       'workbench.jsonTemplateDownloaded': 'JSON template downloaded.',
       'workbench.aiImport': 'AI one-click import',
       'workbench.aiImportTitle': 'AI one-click character import',
-      'workbench.aiImportHint': 'Paste character material. AI uses the current default model to fill a new unsaved draft: only persona-related content is kept, while source, author, and template notes are filtered out; clear details go into their matching Advanced settings fields first, and the rest is organized into Persona details. If the current draft has unsaved changes, you will confirm the replacement first. Nothing is saved automatically and saved personas are not changed. The submitted text is sent to that model.',
+      'workbench.aiImportHint': 'Paste character material. AI uses the current default model to fill a new unsaved draft: only persona-related content is kept, while source, author, and template notes are filtered out; clear details go into their matching Advanced settings fields first, and the rest is organized into Persona details without repeating facts already placed in Advanced settings. If the current draft has unsaved changes, you will confirm the replacement first. Nothing is saved automatically and saved personas are not changed. The submitted text is sent to that model.',
       'workbench.aiImportSourceLabel': 'Character material',
       'workbench.aiImportSourcePlaceholder': 'Paste a character card, profile, interview, or any text with character information, or add files.',
       'workbench.aiImportPickFiles': 'Add files (multiple)',
