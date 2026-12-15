@@ -8,9 +8,9 @@ window.__ModuleLoader__.load({
     const NS = 'persona-workbench'
     const PANEL_ID = 'persona-workbench'
     const BASE = 'persona-workbench'
-    const LIMITS = { name: 80, userAddress: 80, selfAddress: 80, deviceAddress: 80, identity: 240, description: 240, gender: 80, relationship: 80, characterType: 80, voice: 160, greeting: 2000, dialogueCount: 20, dialogueLength: 1000, prompt: 16000, tagCount: 10, tagLength: 32 }
+    const LIMITS = { name: 80, userAddress: 80, selfAddress: 80, deviceAddress: 80, identity: 240, description: 240, gender: 80, relationship: 80, characterType: 80, mbti: 32, background: 8000, speechStyle: 2000, emotionFeedback: 4000, relationshipCount: 20, relationshipFieldLength: 80, relationshipDetailLength: 1000, voice: 160, greeting: 2000, dialogueCount: 20, dialogueLength: 1000, prompt: 16000, tagCount: 10, tagLength: 32 }
     const EXPORT_FORMAT = 'dsh-persona-workbench'
-    const EXPORT_VERSION = 5
+    const EXPORT_VERSION = 6
     const IMPORT_MAX_BYTES = 10 * 1024 * 1024
     const AVATAR_MAX_BYTES = 256 * 1024
     const AVATAR_DATA_MAX = 400000
@@ -34,6 +34,20 @@ window.__ModuleLoader__.load({
       ['ai-tool', 'workbench.characterTypeAiTool'],
       ['other', 'workbench.characterTypeOther'],
     ]
+    const ZODIAC_OPTIONS = [
+      ['aries', 'workbench.zodiacAries'],
+      ['taurus', 'workbench.zodiacTaurus'],
+      ['gemini', 'workbench.zodiacGemini'],
+      ['cancer', 'workbench.zodiacCancer'],
+      ['leo', 'workbench.zodiacLeo'],
+      ['virgo', 'workbench.zodiacVirgo'],
+      ['libra', 'workbench.zodiacLibra'],
+      ['scorpio', 'workbench.zodiacScorpio'],
+      ['sagittarius', 'workbench.zodiacSagittarius'],
+      ['capricorn', 'workbench.zodiacCapricorn'],
+      ['aquarius', 'workbench.zodiacAquarius'],
+      ['pisces', 'workbench.zodiacPisces'],
+    ]
     function optionDisplayText(value, options, t) {
       if (typeof value !== 'string' || value.length === 0) return ''
       const option = options.find(([token]) => token === value)
@@ -48,7 +62,123 @@ window.__ModuleLoader__.load({
       }
       return text
     }
-    const EMPTY_DRAFT = { name: '', userAddress: '', selfAddress: '', deviceAddress: '', identity: '', description: '', relationship: '', characterType: '', avatar: '', gender: 'undisclosed', greeting: '', dialogues: [], voice: '', blockEmoji: false, blockTime: false, tagsText: '', favorite: false, prompt: '' }
+    const EMPTY_DRAFT = { name: '', userAddress: '', selfAddress: '', deviceAddress: '', identity: '', description: '', relationship: '', characterType: '', birthday: { year: '', month: '', day: '' }, mbti: '', background: '', speechStyle: '', emotionFeedback: '', relationships: [], avatar: '', gender: 'undisclosed', greeting: '', dialogues: [], voice: '', blockEmoji: false, blockTime: false, tagsText: '', favorite: false, prompt: '' }
+    function birthdayDaysInMonth(month, year) {
+      if (month === 2) {
+        if (year === null) return 29
+        return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28
+      }
+      return [4, 6, 9, 11].includes(month) ? 30 : 31
+    }
+    function parseBirthdayText(text) {
+      const full = /^(\d{1,4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?$/.exec(text)
+      if (full !== null) return { year: full[1], month: full[2], day: full[3] }
+      const partial = /^(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?$/.exec(text)
+      if (partial !== null) return { year: '', month: partial[1], day: partial[2] }
+      return null
+    }
+    function birthdayPart(value) {
+      if (value === undefined || value === null) return ''
+      if (typeof value === 'number') return Number.isInteger(value) ? String(value) : null
+      if (typeof value === 'string') return value.trim()
+      return null
+    }
+    function birthdayError(birthday) {
+      if (birthday === null || typeof birthday !== 'object' || Array.isArray(birthday)) return 'birthday-invalid'
+      const year = birthdayPart(birthday.year)
+      const month = birthdayPart(birthday.month)
+      const day = birthdayPart(birthday.day)
+      if (year === null || month === null || day === null) return 'birthday-invalid'
+      if (year.length === 0 && month.length === 0 && day.length === 0) return null
+      if (month.length === 0 || day.length === 0) return 'birthday-incomplete'
+      if (year.length > 0 && (!/^\d{1,4}$/.test(year) || Number(year) < 1 || Number(year) > 9999)) return 'birthday-invalid'
+      if (!/^\d{1,2}$/.test(month) || !/^\d{1,2}$/.test(day)) return 'birthday-invalid'
+      const monthNumber = Number(month)
+      const dayNumber = Number(day)
+      if (monthNumber < 1 || monthNumber > 12 || dayNumber < 1
+        || dayNumber > birthdayDaysInMonth(monthNumber, year.length > 0 ? Number(year) : null)) {
+        return 'birthday-invalid'
+      }
+      return null
+    }
+    function normalizeBirthdayValue(raw) {
+      if (raw === undefined || raw === null || raw === '') return { year: '', month: '', day: '' }
+      let source = raw
+      if (typeof raw === 'string') {
+        const parsed = parseBirthdayText(cleanProfileInlineLine(raw.trim()))
+        if (parsed === null) return null
+        source = parsed
+      }
+      if (source === null || typeof source !== 'object' || Array.isArray(source)) return null
+      const year = birthdayPart(source.year !== undefined ? source.year : source['年'])
+      const month = birthdayPart(source.month !== undefined ? source.month : source['月'])
+      const day = birthdayPart(source.day !== undefined ? source.day : source['日'])
+      if (year === null || month === null || day === null) return null
+      if (year.length === 0 && month.length === 0 && day.length === 0) {
+        return { year: '', month: '', day: '' }
+      }
+      const birthday = { year: year.trim(), month: month.trim(), day: day.trim() }
+      if (birthdayError(birthday) !== null) return null
+      return {
+        year: birthday.year,
+        month: birthday.month.padStart(2, '0'),
+        day: birthday.day.padStart(2, '0'),
+      }
+    }
+    function zodiacForBirthday(birthday) {
+      if (birthday === null || typeof birthday !== 'object') return ''
+      const month = Number(birthday.month)
+      const day = Number(birthday.day)
+      if (!Number.isInteger(month) || !Number.isInteger(day) || month < 1 || month > 12 || day < 1 || day > 31) return ''
+      if (month === 1) return day <= 19 ? 'capricorn' : 'aquarius'
+      if (month === 2) return day <= 18 ? 'aquarius' : 'pisces'
+      if (month === 3) return day <= 20 ? 'pisces' : 'aries'
+      if (month === 4) return day <= 19 ? 'aries' : 'taurus'
+      if (month === 5) return day <= 20 ? 'taurus' : 'gemini'
+      if (month === 6) return day <= 21 ? 'gemini' : 'cancer'
+      if (month === 7) return day <= 22 ? 'cancer' : 'leo'
+      if (month === 8) return day <= 22 ? 'leo' : 'virgo'
+      if (month === 9) return day <= 22 ? 'virgo' : 'libra'
+      if (month === 10) return day <= 23 ? 'libra' : 'scorpio'
+      if (month === 11) return day <= 22 ? 'scorpio' : 'sagittarius'
+      return day <= 21 ? 'sagittarius' : 'capricorn'
+    }
+    function relationshipsFromPersona(relationships) {
+      if (!Array.isArray(relationships)) return []
+      const result = []
+      for (const item of relationships) {
+        if (item === null || typeof item !== 'object' || Array.isArray(item)) continue
+        result.push({
+          name: typeof item.name === 'string' ? item.name : '',
+          relation: typeof item.relation === 'string' ? item.relation : '',
+          detail: typeof item.detail === 'string' ? item.detail : '',
+        })
+      }
+      return result
+    }
+    function sameBirthday(a, b) {
+      return a.year === b.year && a.month === b.month && a.day === b.day
+    }
+    function sameRelationships(a, b) {
+      if (!Array.isArray(a) || !Array.isArray(b)) return a === b
+      if (a.length !== b.length) return false
+      for (let index = 0; index < a.length; index += 1) {
+        if (a[index].name !== b[index].name
+          || a[index].relation !== b[index].relation
+          || a[index].detail !== b[index].detail) return false
+      }
+      return true
+    }
+    function relationshipNetworkIncomplete(relationships) {
+      if (!Array.isArray(relationships)) return false
+      return relationships.some(item => {
+        const name = typeof item.name === 'string' ? item.name.trim() : ''
+        const relation = typeof item.relation === 'string' ? item.relation.trim() : ''
+        const detail = typeof item.detail === 'string' ? item.detail.trim() : ''
+        return (name.length > 0 || relation.length > 0 || detail.length > 0)
+          && (name.length === 0 || relation.length === 0)
+      })
+    }
     function parseTagsText(text) {
       const tags = []
       const seen = new Set()
@@ -105,6 +235,12 @@ window.__ModuleLoader__.load({
         description: typeof persona.description === 'string' ? persona.description : '',
         relationship: typeof persona.relationship === 'string' ? persona.relationship : '',
         characterType: typeof persona.characterType === 'string' ? persona.characterType : '',
+        birthday: normalizeBirthdayValue(persona.birthday) || { year: '', month: '', day: '' },
+        mbti: typeof persona.mbti === 'string' ? persona.mbti : '',
+        background: typeof persona.background === 'string' ? persona.background : '',
+        speechStyle: typeof persona.speechStyle === 'string' ? persona.speechStyle : '',
+        emotionFeedback: typeof persona.emotionFeedback === 'string' ? persona.emotionFeedback : '',
+        relationships: relationshipsFromPersona(persona.relationships),
         avatar: typeof persona.avatar === 'string' ? persona.avatar : '',
         gender: typeof persona.gender === 'string' && persona.gender.length > 0 ? persona.gender : 'undisclosed',
         greeting: typeof persona.greeting === 'string' ? persona.greeting : '',
@@ -126,6 +262,12 @@ window.__ModuleLoader__.load({
         && a.description === b.description
         && a.relationship === b.relationship
         && a.characterType === b.characterType
+        && sameBirthday(a.birthday, b.birthday)
+        && a.mbti === b.mbti
+        && a.background === b.background
+        && a.speechStyle === b.speechStyle
+        && a.emotionFeedback === b.emotionFeedback
+        && sameRelationships(a.relationships, b.relationships)
         && a.avatar === b.avatar
         && a.gender === b.gender
         && a.greeting === b.greeting
@@ -149,6 +291,14 @@ window.__ModuleLoader__.load({
       gender: 'undisclosed',
       relationship: 'friend',
       characterType: 'original',
+      birthday: { year: '1995', month: '04', day: '23' },
+      mbti: 'INTJ',
+      background: 'Describe where this persona comes from, what they experienced, and how they see the world.',
+      speechStyle: 'Describe how this persona speaks, including catchphrases or verbal habits.',
+      emotionFeedback: 'Describe how this persona acts when happy, angry, or otherwise emotional.',
+      relationships: [
+        { name: 'Alex', relation: 'friend', detail: 'A close companion who shares the persona\'s adventures.' },
+      ],
       greeting: 'Hello! How can I help you today?',
       dialogues: [
         { question: 'How are you?', answer: 'I am here and ready to help.' },
@@ -198,6 +348,13 @@ window.__ModuleLoader__.load({
       relationship: ['relationship', 'relation', '角色关系', '关系', '与用户关系', '和用户的关系'],
       voice: ['voice', 'voiceId', '角色声音', '声音', '音色', '语音'],
       characterType: ['characterType', 'character_type', 'type', 'category', '角色类型', '类型', '角色分类'],
+      birthday: ['birthday', 'birthDate', '出生日期', '生日', '出生年月日'],
+      zodiac: ['zodiac', '星座', '星象'],
+      mbti: ['mbti', 'MBTI', '人格类型'],
+      background: ['background', '角色背景', '背景', '背景故事', '人物背景', '角色经历', '经历'],
+      speechStyle: ['speechStyle', 'speakingStyle', '说话风格', '语言风格', '口癖', '语气风格'],
+      emotionFeedback: ['emotionFeedback', 'emotionalFeedback', '情绪反馈', '情绪表现', '情感反馈'],
+      relationships: ['relationships', 'relationshipNetwork', '人物关系', '关系网络', '关系网', '人际关系'],
       blockEmoji: ['blockEmoji', 'block_emoji', 'noEmoji', '屏蔽emoji', '屏蔽表情', '禁用emoji', '禁止emoji', '屏蔽表情符号'],
       blockTime: ['blockTime', 'block_time', 'noTime', '屏蔽时间', '禁用时间', '屏蔽时间感知', '时间屏蔽'],
       userAddress: ['userAddress', 'formOfAddress', 'address', '称呼', '对用户的称呼', '用户称呼', '称呼用户'],
@@ -335,6 +492,56 @@ window.__ModuleLoader__.load({
       return rows
     }
 
+    function normalizeProfileRelationships(value) {
+      const rows = []
+      const pushRow = (nameRaw, relationRaw, detailRaw) => {
+        const name = typeof nameRaw === 'string' ? nameRaw.trim() : ''
+        const relation = typeof relationRaw === 'string' ? relationRaw.trim() : ''
+        const detail = typeof detailRaw === 'string' ? detailRaw.trim() : ''
+        if (name.length === 0 || relation.length === 0) return
+        if (rows.length >= LIMITS.relationshipCount) return
+        rows.push({ name, relation, detail })
+      }
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          if (item === null || typeof item !== 'object' || Array.isArray(item)) continue
+          const name = item.name ?? item.characterName ?? item.character ?? item['角色名'] ?? item['角色']
+          const relation = item.relation ?? item.relationship ?? item.type ?? item['关系']
+          const detail = item.detail ?? item.details ?? item.description ?? item.content ?? item['详细内容'] ?? item['详情']
+          pushRow(name, relation, detail)
+        }
+        return rows
+      }
+      if (typeof value !== 'string') return rows
+      for (const rawLine of value.split(/\r?\n/)) {
+        const line = cleanProfileInlineLine(rawLine)
+        if (line.length === 0) continue
+        let segments = line.split(/[|｜]/).map(segment => segment.trim()).filter(Boolean)
+        if (segments.length < 2) {
+          segments = line.split(/[；;]/).map(segment => segment.trim()).filter(Boolean)
+        }
+        if (segments.length < 2) continue
+        const labeled = { name: '', relation: '', detail: '' }
+        const positional = []
+        for (const segment of segments) {
+          const match = /^([^:：]{1,20})[:：]\s*(.*)$/.exec(segment)
+          if (match !== null) {
+            const key = normalizeProfileKey(match[1])
+            const text = match[2].trim()
+            if (['角色名', '角色', '姓名', '名字', 'name', 'character'].includes(key)) labeled.name = text
+            else if (['关系', 'relation', 'relationship'].includes(key)) labeled.relation = text
+            else if (['详情', '详细内容', '内容', 'detail', 'details', 'description'].includes(key)) labeled.detail = text
+            else positional.push(segment)
+          } else positional.push(segment)
+        }
+        if (labeled.name.length === 0 && positional.length > 0) labeled.name = positional.shift()
+        if (labeled.relation.length === 0 && positional.length > 0) labeled.relation = positional.shift()
+        if (labeled.detail.length === 0 && positional.length > 0) labeled.detail = positional.join(' | ')
+        pushRow(labeled.name, labeled.relation, labeled.detail)
+      }
+      return rows
+    }
+
     function normalizeProfileAvatar(value) {
       if (typeof value !== 'string') return ''
       const match = value.match(/data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+/)
@@ -362,7 +569,7 @@ window.__ModuleLoader__.load({
       }
       const partial = {}
       const filled = new Set()
-      const stringFields = ['name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description', 'voice', 'prompt', 'greeting']
+      const stringFields = ['name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description', 'mbti', 'background', 'speechStyle', 'emotionFeedback', 'voice', 'prompt', 'greeting']
       for (const field of stringFields) {
         if (!(field in fields)) continue
         const raw = fields[field]
@@ -398,6 +605,13 @@ window.__ModuleLoader__.load({
           filled.add('characterType')
         }
       }
+      if ('birthday' in fields) {
+        const birthday = normalizeBirthdayValue(fields.birthday)
+        if (birthday !== null && (birthday.year.length > 0 || birthday.month.length > 0 || birthday.day.length > 0)) {
+          partial.birthday = birthday
+          filled.add('birthday')
+        }
+      }
       for (const field of ['blockEmoji', 'blockTime', 'favorite']) {
         if (!(field in fields)) continue
         const value = normalizeProfileBoolean(fields[field])
@@ -420,6 +634,13 @@ window.__ModuleLoader__.load({
           filled.add('dialogues')
         }
       }
+      if ('relationships' in fields) {
+        const relationships = normalizeProfileRelationships(fields.relationships)
+        if (relationships.length > 0) {
+          partial.relationships = relationships
+          filled.add('relationships')
+        }
+      }
       if ('avatar' in fields) {
         const avatar = normalizeProfileAvatar(fields.avatar)
         if (avatar.length > 0) {
@@ -432,7 +653,9 @@ window.__ModuleLoader__.load({
         draft: {
           ...EMPTY_DRAFT,
           ...partial,
+          birthday: partial.birthday ? { ...partial.birthday } : { year: '', month: '', day: '' },
           dialogues: Array.isArray(partial.dialogues) ? partial.dialogues.map(item => ({ ...item })) : [],
+          relationships: Array.isArray(partial.relationships) ? partial.relationships.map(item => ({ ...item })) : [],
         },
         filledFields: [...filled],
       }
@@ -484,6 +707,7 @@ window.__ModuleLoader__.load({
           continue
         }
         const headingMatch = /^(#{1,6})\s+(.*)$/.exec(trimmed)
+        const bulleted = !headingMatch && /^(?:[-*+]|\d+[.、)])\s+/.test(trimmed)
         let candidate = headingMatch ? headingMatch[2].trim() : trimmed
         if (!headingMatch) candidate = candidate.replace(/^(?:[-*+]|\d+[.、)])\s+/, '')
         let labelField = null
@@ -499,6 +723,11 @@ window.__ModuleLoader__.load({
         if (labelField === null) {
           const field = PROFILE_FIELD_ALIASES.get(normalizeProfileKey(candidate))
           if (field !== undefined) labelField = field
+        }
+        if (labelField !== null && currentField === 'relationships'
+          && (bulleted || /[；;|｜]/.test(candidate))) {
+          labelField = null
+          rest = ''
         }
         if (labelField !== null) {
           flush()
@@ -581,8 +810,11 @@ window.__ModuleLoader__.load({
         maxLength: LIMITS.characterType,
         options: CHARACTER_TYPE_OPTIONS,
       },
+      { field: 'birthday', label: 'workbench.birthdayLabel', kind: 'birthday' },
+      { field: 'mbti', label: 'workbench.mbtiLabel', kind: 'text', maxLength: LIMITS.mbti },
       { field: 'identity', label: 'workbench.identityLabel', kind: 'text', maxLength: LIMITS.identity },
       { field: 'description', label: 'workbench.descriptionLabel', kind: 'text', maxLength: LIMITS.description },
+      { field: 'background', label: 'workbench.backgroundLabel', kind: 'textarea', maxLength: LIMITS.background, tall: true },
       {
         field: 'relationship',
         label: 'workbench.relationshipLabel',
@@ -591,10 +823,13 @@ window.__ModuleLoader__.load({
         maxLength: LIMITS.relationship,
         options: RELATIONSHIP_OPTIONS,
       },
+      { field: 'relationships', label: 'workbench.relationshipNetworkLabel', kind: 'relationships' },
       { field: 'selfAddress', label: 'workbench.selfAddressLabel', kind: 'text', maxLength: LIMITS.selfAddress },
       { field: 'deviceAddress', label: 'workbench.deviceAddressLabel', kind: 'text', maxLength: LIMITS.deviceAddress },
       { field: 'greeting', label: 'workbench.greetingLabel', kind: 'textarea', maxLength: LIMITS.greeting },
       { field: 'dialogues', label: 'workbench.dialoguesLabel', kind: 'dialogues' },
+      { field: 'speechStyle', label: 'workbench.speechStyleLabel', kind: 'textarea', maxLength: LIMITS.speechStyle },
+      { field: 'emotionFeedback', label: 'workbench.emotionFeedbackLabel', kind: 'textarea', maxLength: LIMITS.emotionFeedback },
       { field: 'voice', label: 'workbench.voiceLabel', kind: 'text', maxLength: LIMITS.voice },
       { field: 'blockEmoji', label: 'workbench.blockEmojiLabel', kind: 'boolean' },
       { field: 'blockTime', label: 'workbench.blockTimeLabel', kind: 'boolean' },
@@ -603,7 +838,7 @@ window.__ModuleLoader__.load({
     ]
 
     function draftFromImportPreview(preview) {
-      const draft = { ...EMPTY_DRAFT }
+      const draft = { ...EMPTY_DRAFT, birthday: { ...EMPTY_DRAFT.birthday }, dialogues: [], relationships: [] }
       if (preview === null || typeof preview !== 'object' || preview.included === null || typeof preview.included !== 'object') {
         return draft
       }
@@ -614,6 +849,21 @@ window.__ModuleLoader__.load({
             && typeof preview.draft === 'object'
             && Array.isArray(preview.draft.dialogues)
             ? preview.draft.dialogues.map(item => ({ ...item }))
+            : []
+        } else if (field === 'birthday') {
+          const birthday = preview.draft !== null && typeof preview.draft === 'object'
+            ? preview.draft.birthday
+            : null
+          draft.birthday = {
+            year: birthday !== null && typeof birthday === 'object' && typeof birthday.year === 'string' ? birthday.year : '',
+            month: birthday !== null && typeof birthday === 'object' && typeof birthday.month === 'string' ? birthday.month : '',
+            day: birthday !== null && typeof birthday === 'object' && typeof birthday.day === 'string' ? birthday.day : '',
+          }
+        } else if (field === 'relationships') {
+          draft.relationships = preview.draft !== null
+            && typeof preview.draft === 'object'
+            && Array.isArray(preview.draft.relationships)
+            ? preview.draft.relationships.map(item => ({ ...item }))
             : []
         } else if (field === 'blockEmoji' || field === 'blockTime' || field === 'favorite') {
           draft[field] = true
@@ -689,8 +939,9 @@ window.__ModuleLoader__.load({
       'workbench.sectionAdvanced': '高级设置',
       'workbench.advancedFilled': '已填 {count} 项',
       'workbench.sectionProfile': '形象与身份',
+      'workbench.sectionDetails': '资料与背景',
       'workbench.sectionRelations': '关系与称呼',
-      'workbench.sectionDialogue': '对话与声音',
+      'workbench.sectionDialogue': '对话与情绪',
       'workbench.sectionGuards': '回复约束',
       'workbench.sectionMeta': '标签与收藏',
       'workbench.listTitle': '人设列表',
@@ -750,6 +1001,49 @@ window.__ModuleLoader__.load({
       'workbench.characterTypeAiTool': 'AI 工具',
       'workbench.characterTypeOther': '其他',
       'workbench.characterTypeHint': '可选。可从预设选择或直接输入自定义类型；填写后会写入上下文。',
+      'workbench.birthdayLabel': '生日',
+      'workbench.birthdayHint': '可选。填写时月和日必填，年份可选。',
+      'workbench.birthdayYearPlaceholder': '年（可选）',
+      'workbench.birthdayMonthPlaceholder': '月',
+      'workbench.birthdayDayPlaceholder': '日',
+      'workbench.birthdayYearLabel': '出生年',
+      'workbench.birthdayMonthLabel': '出生月',
+      'workbench.birthdayDayLabel': '出生日',
+      'workbench.birthdayMonthOption': '{month}月',
+      'workbench.birthdayDayOption': '{day}日',
+      'workbench.zodiacLabel': '星座',
+      'workbench.zodiacPlaceholder': '由生日自动计算',
+      'workbench.zodiacHint': '随生日自动填写并锁定。',
+      'workbench.zodiacAries': '白羊座',
+      'workbench.zodiacTaurus': '金牛座',
+      'workbench.zodiacGemini': '双子座',
+      'workbench.zodiacCancer': '巨蟹座',
+      'workbench.zodiacLeo': '狮子座',
+      'workbench.zodiacVirgo': '处女座',
+      'workbench.zodiacLibra': '天秤座',
+      'workbench.zodiacScorpio': '天蝎座',
+      'workbench.zodiacSagittarius': '射手座',
+      'workbench.zodiacCapricorn': '摩羯座',
+      'workbench.zodiacAquarius': '水瓶座',
+      'workbench.zodiacPisces': '双鱼座',
+      'workbench.mbtiLabel': 'MBTI',
+      'workbench.mbtiPlaceholder': '例如：INTJ、ENFP',
+      'workbench.backgroundLabel': '角色背景',
+      'workbench.backgroundPlaceholder': '描写角色的出身、经历、世界观等设定。',
+      'workbench.speechStyleLabel': '说话风格',
+      'workbench.speechStylePlaceholder': '例如：句尾常加“喵”，或频繁使用成语。',
+      'workbench.emotionFeedbackLabel': '情绪反馈',
+      'workbench.emotionFeedbackPlaceholder': '例如：开心时会……；生气时会……',
+      'workbench.relationshipNetworkLabel': '关系网络',
+      'workbench.relationshipNetworkHint': '可选。每个条目填写对应的角色名、关系与详细内容。',
+      'workbench.relationshipNetworkName': '角色名',
+      'workbench.relationshipNetworkRelation': '关系',
+      'workbench.relationshipNetworkDetail': '详细内容',
+      'workbench.relationshipNetworkNamePlaceholder': '角色名',
+      'workbench.relationshipNetworkRelationPlaceholder': '关系，例如：朋友',
+      'workbench.relationshipNetworkDetailPlaceholder': '关系的详细内容',
+      'workbench.addRelationship': '追加关系',
+      'workbench.removeRelationship': '删除关系',
       'workbench.greetingLabel': '开场白',
       'workbench.greetingPlaceholder': '可选。角色开场时会说的话。',
       'workbench.greetingHint': '可选。只作为上下文提供给模型，不会自动发送到会话。',
@@ -887,6 +1181,16 @@ window.__ModuleLoader__.load({
       'error.genderTooLong': '性别过长。',
       'error.relationshipTooLong': '角色关系过长。',
       'error.characterTypeTooLong': '角色类型过长。',
+      'error.birthdayIncomplete': '生日需要同时填写月和日（年份可选）。',
+      'error.birthdayInvalid': '生日日期无效。',
+      'error.mbtiTooLong': 'MBTI 内容过长。',
+      'error.backgroundTooLong': '角色背景过长。',
+      'error.speechStyleTooLong': '说话风格过长。',
+      'error.emotionFeedbackTooLong': '情绪反馈过长。',
+      'error.relationshipsInvalid': '关系网络必须是条目列表。',
+      'error.relationshipsTooMany': '关系网络最多 20 个条目。',
+      'error.relationshipNetworkIncomplete': '关系网络中的每个条目都需要填写角色名和关系。',
+      'error.relationshipNetworkTooLong': '关系网络中的某个字段过长。',
       'error.voiceTooLong': '角色声音名称过长。',
       'error.payloadTooLarge': '请求内容过大。',
       'error.nameTaken': '已存在同名的人设。',
@@ -912,8 +1216,9 @@ window.__ModuleLoader__.load({
       'workbench.sectionAdvanced': 'Advanced settings',
       'workbench.advancedFilled': '{count} set',
       'workbench.sectionProfile': 'Image & identity',
+      'workbench.sectionDetails': 'Details & background',
       'workbench.sectionRelations': 'Relationships & addressing',
-      'workbench.sectionDialogue': 'Dialogue & voice',
+      'workbench.sectionDialogue': 'Dialogue & emotions',
       'workbench.sectionGuards': 'Response guards',
       'workbench.sectionMeta': 'Tags & favorites',
       'workbench.listTitle': 'Personas',
@@ -973,6 +1278,49 @@ window.__ModuleLoader__.load({
       'workbench.characterTypeAiTool': 'AI tool',
       'workbench.characterTypeOther': 'Other',
       'workbench.characterTypeHint': 'Optional. Choose a preset or type a custom character type; when set it is included in the context.',
+      'workbench.birthdayLabel': 'Birthday',
+      'workbench.birthdayHint': 'Optional. Month and day are required when a birthday is set; the year is optional.',
+      'workbench.birthdayYearPlaceholder': 'Year (optional)',
+      'workbench.birthdayMonthPlaceholder': 'Month',
+      'workbench.birthdayDayPlaceholder': 'Day',
+      'workbench.birthdayYearLabel': 'Birth year',
+      'workbench.birthdayMonthLabel': 'Birth month',
+      'workbench.birthdayDayLabel': 'Birth day',
+      'workbench.birthdayMonthOption': 'Month {month}',
+      'workbench.birthdayDayOption': 'Day {day}',
+      'workbench.zodiacLabel': 'Zodiac',
+      'workbench.zodiacPlaceholder': 'Calculated from the birthday',
+      'workbench.zodiacHint': 'Filled automatically from the birthday and locked.',
+      'workbench.zodiacAries': 'Aries',
+      'workbench.zodiacTaurus': 'Taurus',
+      'workbench.zodiacGemini': 'Gemini',
+      'workbench.zodiacCancer': 'Cancer',
+      'workbench.zodiacLeo': 'Leo',
+      'workbench.zodiacVirgo': 'Virgo',
+      'workbench.zodiacLibra': 'Libra',
+      'workbench.zodiacScorpio': 'Scorpio',
+      'workbench.zodiacSagittarius': 'Sagittarius',
+      'workbench.zodiacCapricorn': 'Capricorn',
+      'workbench.zodiacAquarius': 'Aquarius',
+      'workbench.zodiacPisces': 'Pisces',
+      'workbench.mbtiLabel': 'MBTI',
+      'workbench.mbtiPlaceholder': 'e.g. INTJ, ENFP',
+      'workbench.backgroundLabel': 'Character background',
+      'workbench.backgroundPlaceholder': 'Describe where the persona comes from, what they experienced, and how they see the world.',
+      'workbench.speechStyleLabel': 'Speech style',
+      'workbench.speechStylePlaceholder': 'e.g. ends sentences with “meow”, or frequently uses idioms.',
+      'workbench.emotionFeedbackLabel': 'Emotional feedback',
+      'workbench.emotionFeedbackPlaceholder': 'e.g. what they do or say when happy; how they act when angry.',
+      'workbench.relationshipNetworkLabel': 'Relationship network',
+      'workbench.relationshipNetworkHint': 'Optional. Add each character name, relation, and details.',
+      'workbench.relationshipNetworkName': 'Character',
+      'workbench.relationshipNetworkRelation': 'Relation',
+      'workbench.relationshipNetworkDetail': 'Details',
+      'workbench.relationshipNetworkNamePlaceholder': 'Character name',
+      'workbench.relationshipNetworkRelationPlaceholder': 'Relation, e.g. friend',
+      'workbench.relationshipNetworkDetailPlaceholder': 'Relationship details',
+      'workbench.addRelationship': 'Add relationship',
+      'workbench.removeRelationship': 'Remove relationship',
       'workbench.greetingLabel': 'Opening line',
       'workbench.greetingPlaceholder': 'Optional. What the persona says when starting.',
       'workbench.greetingHint': 'Optional. Provided to the model as context; not sent automatically.',
@@ -1110,6 +1458,16 @@ window.__ModuleLoader__.load({
       'error.genderTooLong': 'The gender is too long.',
       'error.relationshipTooLong': 'The relationship is too long.',
       'error.characterTypeTooLong': 'The character type is too long.',
+      'error.birthdayIncomplete': 'Birthday needs both month and day; year is optional.',
+      'error.birthdayInvalid': 'The birthday is not a valid date.',
+      'error.mbtiTooLong': 'The MBTI value is too long.',
+      'error.backgroundTooLong': 'The character background is too long.',
+      'error.speechStyleTooLong': 'The speech style is too long.',
+      'error.emotionFeedbackTooLong': 'The emotional feedback is too long.',
+      'error.relationshipsInvalid': 'The relationship network must be a list.',
+      'error.relationshipsTooMany': 'Use at most 20 relationship entries.',
+      'error.relationshipNetworkIncomplete': 'Each relationship entry needs a character name and a relation.',
+      'error.relationshipNetworkTooLong': 'A relationship entry is too long.',
       'error.voiceTooLong': 'The character voice name is too long.',
       'error.payloadTooLarge': 'The request is too large.',
       'error.nameTaken': 'A persona with this name already exists.',
@@ -1152,6 +1510,16 @@ window.__ModuleLoader__.load({
       'gender-too-long': 'error.genderTooLong',
       'relationship-too-long': 'error.relationshipTooLong',
       'character-type-too-long': 'error.characterTypeTooLong',
+      'birthday-incomplete': 'error.birthdayIncomplete',
+      'birthday-invalid': 'error.birthdayInvalid',
+      'mbti-too-long': 'error.mbtiTooLong',
+      'background-too-long': 'error.backgroundTooLong',
+      'speech-style-too-long': 'error.speechStyleTooLong',
+      'emotion-feedback-too-long': 'error.emotionFeedbackTooLong',
+      'relationships-invalid': 'error.relationshipsInvalid',
+      'relationships-too-many': 'error.relationshipsTooMany',
+      'relationship-network-incomplete': 'error.relationshipNetworkIncomplete',
+      'relationship-network-too-long': 'error.relationshipNetworkTooLong',
       'voice-too-long': 'error.voiceTooLong',
       'name-taken': 'error.nameTaken',
       conflict: 'error.conflict',
@@ -1440,6 +1808,15 @@ window.__ModuleLoader__.load({
 .pw-dialogueColumn { display:flex; flex:1 1 160px; flex-direction:column; gap:4px; min-width:140px; }
 .pw-dialogueColumn label { display:block; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; font-weight:500; }
 .pw-dialogueRemove { flex:none; }
+.pw-birthdayRow { display:grid; grid-template-columns:minmax(0, 0.8fr) minmax(0, 0.6fr) minmax(0, 0.6fr); gap:8px; }
+.pw-inputReadOnly { background:var(--dsw-alias-bg-layer-2); cursor:default; }
+.pw-relationshipEditor { display:flex; flex-direction:column; gap:10px; }
+.pw-relationshipList { display:flex; flex-direction:column; gap:10px; }
+.pw-relationshipRow { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px; padding:10px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-base); }
+.pw-relationshipColumn { display:flex; flex:1 1 150px; flex-direction:column; gap:4px; min-width:130px; }
+.pw-relationshipColumn label { display:block; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; font-weight:500; }
+.pw-relationshipColumnDetail { flex:2 1 260px; }
+.pw-relationshipRemove { flex:none; }
 .pw-importPreviewFile { display:block; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; overflow-wrap:anywhere; }
 .pw-importPreview .pw-editorHeader { flex-wrap:wrap; }
 .pw-importPreviewCount { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
@@ -1558,6 +1935,143 @@ window.__ModuleLoader__.load({
         h('div', { className: 'pw-toolbarInner', role: 'group', 'aria-label': t('toolbar.label') }, children))
     }
 
+    function BirthdayEditor(props) {
+      const { value, onChange, disabled, t, idPrefix } = props
+      const birthday = value !== null && typeof value === 'object' ? value : { year: '', month: '', day: '' }
+      const year = typeof birthday.year === 'string' ? birthday.year : ''
+      const month = typeof birthday.month === 'string' ? birthday.month : ''
+      const day = typeof birthday.day === 'string' ? birthday.day : ''
+      const effectiveYear = /^\d{4}$/.test(year) ? Number(year) : null
+      const update = (field, next) => {
+        const nextBirthday = { ...birthday, [field]: next }
+        if (field !== 'day' && nextBirthday.day.length > 0) {
+          const monthNumber = Number(nextBirthday.month)
+          const yearNumber = /^\d{4}$/.test(nextBirthday.year) ? Number(nextBirthday.year) : null
+          const limit = monthNumber >= 1 && monthNumber <= 12
+            ? birthdayDaysInMonth(monthNumber, yearNumber)
+            : 31
+          if (Number(nextBirthday.day) > limit) nextBirthday.day = ''
+        }
+        onChange(nextBirthday)
+      }
+      const monthNumber = Number(month)
+      const dayLimit = monthNumber >= 1 && monthNumber <= 12
+        ? birthdayDaysInMonth(monthNumber, effectiveYear)
+        : 31
+      return h('div', { className: 'pw-birthdayRow' },
+        h('input', {
+          id: `${idPrefix}-year`,
+          className: 'pw-input',
+          type: 'text',
+          inputMode: 'numeric',
+          maxLength: 4,
+          disabled,
+          value: year,
+          placeholder: t('workbench.birthdayYearPlaceholder'),
+          'aria-label': t('workbench.birthdayYearLabel'),
+          onChange: (event) => update('year', event.target.value.replace(/\D/g, '').slice(0, 4)),
+        }),
+        h('select', {
+          id: `${idPrefix}-month`,
+          className: 'pw-input',
+          disabled,
+          value: month,
+          'aria-label': t('workbench.birthdayMonthLabel'),
+          onChange: (event) => update('month', event.target.value),
+        },
+          h('option', { value: '' }, t('workbench.birthdayMonthPlaceholder')),
+          Array.from({ length: 12 }, (_, index) => {
+            const monthNumber = index + 1
+            return h('option', { key: monthNumber, value: String(monthNumber).padStart(2, '0') },
+              t('workbench.birthdayMonthOption', { month: monthNumber }))
+          })),
+        h('select', {
+          id: `${idPrefix}-day`,
+          className: 'pw-input',
+          disabled,
+          value: day,
+          'aria-label': t('workbench.birthdayDayLabel'),
+          onChange: (event) => update('day', event.target.value),
+        },
+          h('option', { value: '' }, t('workbench.birthdayDayPlaceholder')),
+          Array.from({ length: dayLimit }, (_, index) => {
+            const dayNumber = index + 1
+            return h('option', { key: dayNumber, value: String(dayNumber).padStart(2, '0') },
+              t('workbench.birthdayDayOption', { day: dayNumber }))
+          })))
+    }
+
+    function RelationshipEditor(props) {
+      const { value, onChange, disabled, t, idPrefix } = props
+      const rows = Array.isArray(value) ? value : []
+      const updateRow = (index, field, next) => {
+        onChange(rows.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: next } : item))
+      }
+      const removeRow = (index) => {
+        onChange(rows.filter((_, itemIndex) => itemIndex !== index))
+      }
+      const addRow = () => {
+        if (rows.length >= LIMITS.relationshipCount) return
+        onChange([...rows, { name: '', relation: '', detail: '' }])
+      }
+      return h('div', { className: 'pw-relationshipEditor' },
+        h('div', { className: 'pw-relationshipList' },
+          rows.map((row, index) => {
+            const name = typeof row.name === 'string' ? row.name : ''
+            const relation = typeof row.relation === 'string' ? row.relation : ''
+            const detail = typeof row.detail === 'string' ? row.detail : ''
+            return h('div', { key: index, className: 'pw-relationshipRow' },
+              h('div', { className: 'pw-relationshipColumn' },
+                h('label', { htmlFor: `${idPrefix}-name-${index}` }, t('workbench.relationshipNetworkName')),
+                h('input', {
+                  id: `${idPrefix}-name-${index}`,
+                  className: 'pw-input',
+                  type: 'text',
+                  disabled,
+                  value: name,
+                  maxLength: LIMITS.relationshipFieldLength,
+                  placeholder: t('workbench.relationshipNetworkNamePlaceholder'),
+                  onChange: (event) => updateRow(index, 'name', event.target.value),
+                })),
+              h('div', { className: 'pw-relationshipColumn' },
+                h('label', { htmlFor: `${idPrefix}-relation-${index}` }, t('workbench.relationshipNetworkRelation')),
+                h('input', {
+                  id: `${idPrefix}-relation-${index}`,
+                  className: 'pw-input',
+                  type: 'text',
+                  disabled,
+                  value: relation,
+                  maxLength: LIMITS.relationshipFieldLength,
+                  placeholder: t('workbench.relationshipNetworkRelationPlaceholder'),
+                  onChange: (event) => updateRow(index, 'relation', event.target.value),
+                })),
+              h('div', { className: 'pw-relationshipColumn pw-relationshipColumnDetail' },
+                h('label', { htmlFor: `${idPrefix}-detail-${index}` }, t('workbench.relationshipNetworkDetail')),
+                h('textarea', {
+                  id: `${idPrefix}-detail-${index}`,
+                  className: 'pw-textarea pw-textareaShort',
+                  disabled,
+                  value: detail,
+                  maxLength: LIMITS.relationshipDetailLength,
+                  placeholder: t('workbench.relationshipNetworkDetailPlaceholder'),
+                  onChange: (event) => updateRow(index, 'detail', event.target.value),
+                })),
+              h('button', {
+                type: 'button',
+                className: 'pw-btn pw-btnDanger pw-relationshipRemove',
+                disabled,
+                onClick: () => removeRow(index),
+              }, t('workbench.removeRelationship')))
+          })),
+        h('div', { className: 'pw-actions' },
+          h('button', {
+            type: 'button',
+            className: 'pw-btn',
+            disabled: disabled || rows.length >= LIMITS.relationshipCount,
+            onClick: addRow,
+          }, t('workbench.addRelationship'))))
+    }
+
     function OptionCombo(props) {
       const { id, value, options, placeholder, maxLength, disabled, t, ariaLabel, onChange } = props
       const [focused, setFocused] = useState(false)
@@ -1647,6 +2161,22 @@ window.__ModuleLoader__.load({
           typeof draft.avatar === 'string' && draft.avatar.length > 0
             ? h('img', { className: 'pw-avatarImage', src: draft.avatar, alt: label })
             : null)
+      } else if (definition.kind === 'birthday') {
+        control = h(BirthdayEditor, {
+          value: draft.birthday,
+          onChange: (value) => onChange('birthday', value),
+          disabled,
+          t,
+          idPrefix: 'pw-import-birthday',
+        })
+      } else if (definition.kind === 'relationships') {
+        control = h(RelationshipEditor, {
+          value: draft.relationships,
+          onChange: (value) => onChange('relationships', value),
+          disabled,
+          t,
+          idPrefix: 'pw-import-relationship',
+        })
       } else if (definition.kind === 'dialogues') {
         const dialogues = Array.isArray(draft.dialogues) ? draft.dialogues : []
         control = h('div', { className: 'pw-importDialogues' },
@@ -1790,6 +2320,13 @@ window.__ModuleLoader__.load({
           if (needle.length === 0) return true
           const tags = Array.isArray(persona.tags) ? persona.tags : []
           const dialogues = Array.isArray(persona.dialogues) ? persona.dialogues : []
+          const relationships = Array.isArray(persona.relationships) ? persona.relationships : []
+          const birthday = persona.birthday !== null && typeof persona.birthday === 'object' ? persona.birthday : {}
+          const birthdayText = birthday.year
+            ? `${birthday.year}-${birthday.month}-${birthday.day}`
+            : birthday.month
+              ? `${birthday.month}-${birthday.day}`
+              : ''
           return [
             persona.name,
             persona.userAddress,
@@ -1803,6 +2340,14 @@ window.__ModuleLoader__.load({
             optionDisplayText(persona.relationship, RELATIONSHIP_OPTIONS, t),
             persona.characterType,
             optionDisplayText(persona.characterType, CHARACTER_TYPE_OPTIONS, t),
+            birthdayText,
+            persona.zodiac,
+            optionDisplayText(persona.zodiac, ZODIAC_OPTIONS, t),
+            persona.mbti,
+            persona.background,
+            persona.speechStyle,
+            persona.emotionFeedback,
+            ...relationships.flatMap(item => [item.name, item.relation, item.detail]),
             persona.voice,
             persona.greeting,
             ...dialogues.flatMap(item => [item.question, item.answer]),
@@ -2001,6 +2546,15 @@ window.__ModuleLoader__.load({
           setActionError(errorWithCode('prompt-required'))
           return
         }
+        const birthdayIssue = birthdayError(draft.birthday)
+        if (birthdayIssue !== null) {
+          setActionError(errorWithCode(birthdayIssue))
+          return
+        }
+        if (relationshipNetworkIncomplete(draft.relationships)) {
+          setActionError(errorWithCode('relationship-network-incomplete'))
+          return
+        }
         const tags = parseTagsText(draft.tagsText)
         if (tags.length > LIMITS.tagCount) {
           setActionError(errorWithCode('tags-too-many'))
@@ -2026,6 +2580,12 @@ window.__ModuleLoader__.load({
             description: draft.description.trim(),
             relationship: draft.relationship,
             characterType: draft.characterType,
+            birthday: draft.birthday,
+            mbti: draft.mbti.trim(),
+            background: draft.background.trim(),
+            speechStyle: draft.speechStyle.trim(),
+            emotionFeedback: draft.emotionFeedback.trim(),
+            relationships: draft.relationships,
             voice: draft.voice,
             blockEmoji: draft.blockEmoji,
             blockTime: draft.blockTime,
@@ -2082,6 +2642,15 @@ window.__ModuleLoader__.load({
           setActionError(errorWithCode('prompt-required'))
           return
         }
+        const birthdayIssue = birthdayError(draft.birthday)
+        if (birthdayIssue !== null) {
+          setActionError(errorWithCode(birthdayIssue))
+          return
+        }
+        if (relationshipNetworkIncomplete(draft.relationships)) {
+          setActionError(errorWithCode('relationship-network-incomplete'))
+          return
+        }
         setPreviewText(null)
         setBusy('preview')
         setActionError(null)
@@ -2096,6 +2665,12 @@ window.__ModuleLoader__.load({
             description: draft.description.trim(),
             relationship: draft.relationship,
             characterType: draft.characterType,
+            birthday: draft.birthday,
+            mbti: draft.mbti.trim(),
+            background: draft.background.trim(),
+            speechStyle: draft.speechStyle.trim(),
+            emotionFeedback: draft.emotionFeedback.trim(),
+            relationships: draft.relationships,
             blockEmoji: draft.blockEmoji,
             blockTime: draft.blockTime,
             gender: draft.gender,
@@ -2219,7 +2794,11 @@ window.__ModuleLoader__.load({
             fileName: file.name,
             draft: {
               ...result.draft,
+              birthday: result.draft.birthday !== null && typeof result.draft.birthday === 'object'
+                ? { ...result.draft.birthday }
+                : { year: '', month: '', day: '' },
               dialogues: Array.isArray(result.draft.dialogues) ? result.draft.dialogues.map(item => ({ ...item })) : [],
+              relationships: Array.isArray(result.draft.relationships) ? result.draft.relationships.map(item => ({ ...item })) : [],
             },
             included,
           })
@@ -2353,6 +2932,13 @@ window.__ModuleLoader__.load({
             description: persona.description,
             relationship: persona.relationship,
             characterType: persona.characterType,
+            birthday: persona.birthday,
+            zodiac: persona.zodiac,
+            mbti: persona.mbti,
+            background: persona.background,
+            speechStyle: persona.speechStyle,
+            emotionFeedback: persona.emotionFeedback,
+            relationships: Array.isArray(persona.relationships) ? persona.relationships : [],
             voice: persona.voice,
             blockEmoji: persona.blockEmoji === true,
             blockTime: persona.blockTime === true,
@@ -2391,7 +2977,13 @@ window.__ModuleLoader__.load({
         setActionError(null)
         setQuery('')
         setFavoritesOnly(false)
-        setDraft({ ...draft, name, dialogues: draft.dialogues.map(item => ({ ...item })) })
+        setDraft({
+          ...draft,
+          name,
+          birthday: { ...draft.birthday },
+          dialogues: draft.dialogues.map(item => ({ ...item })),
+          relationships: draft.relationships.map(item => ({ ...item })),
+        })
         setNotice(t('workbench.duplicatedDraft', { name }))
       }
 
@@ -2680,6 +3272,7 @@ window.__ModuleLoader__.load({
           const editorChildren = []
           const coreFields = []
           const profileFields = []
+          const detailFields = []
           const relationsFields = []
           const dialogueFields = []
           const guardFields = []
@@ -2865,6 +3458,22 @@ window.__ModuleLoader__.load({
             }),
             h('p', { className: 'pw-hint' }, t('workbench.relationshipHint'))))
 
+          relationsFields.splice(1, 0, h('div', { key: 'relationships', className: 'pw-field' },
+            h('label', null,
+              h('span', null, t('workbench.relationshipNetworkLabel')),
+              h('span', { className: 'pw-counter' }, `${draft.relationships.length}/${LIMITS.relationshipCount}`)),
+            h('p', { className: 'pw-hint' }, t('workbench.relationshipNetworkHint')),
+            h(RelationshipEditor, {
+              value: draft.relationships,
+              onChange: (value) => {
+                clearFieldMessages()
+                setDraft(current => ({ ...current, relationships: value }))
+              },
+              disabled: locked,
+              t,
+              idPrefix: 'pw-relationship',
+            })))
+
           profileFields.push(h('div', { key: 'characterType', className: 'pw-field' },
             h('label', { htmlFor: 'pw-character-type' },
               h('span', null, t('workbench.characterTypeLabel'))),
@@ -2903,7 +3512,7 @@ window.__ModuleLoader__.load({
             }),
             h('p', { className: 'pw-hint' }, t('workbench.identityHint'))))
 
-          profileFields.push(h('div', { key: 'description', className: 'pw-field' },
+          detailFields.push(h('div', { key: 'description', className: 'pw-field' },
             h('label', { htmlFor: 'pw-description' },
               h('span', null, t('workbench.descriptionLabel')),
               h('span', { className: 'pw-counter' }, `${draft.description.length}/${LIMITS.description}`)),
@@ -2919,6 +3528,72 @@ window.__ModuleLoader__.load({
                 setActionError(null)
                 setLeaveTarget(null)
                 setDraft(current => ({ ...current, description: event.target.value }))
+              },
+            })))
+
+          const birthdayIssue = birthdayError(draft.birthday)
+          const zodiac = birthdayIssue === null ? zodiacForBirthday(draft.birthday) : ''
+
+          detailFields.push(h('div', { key: 'birthday', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-birthday-year' },
+              h('span', null, t('workbench.birthdayLabel'))),
+            h(BirthdayEditor, {
+              value: draft.birthday,
+              onChange: (value) => {
+                clearFieldMessages()
+                setDraft(current => ({ ...current, birthday: value }))
+              },
+              disabled: locked,
+              t,
+              idPrefix: 'pw-birthday',
+            }),
+            h('p', { className: 'pw-hint' }, t('workbench.birthdayHint'))))
+
+          detailFields.push(h('div', { key: 'zodiac', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-zodiac' },
+              h('span', null, t('workbench.zodiacLabel'))),
+            h('input', {
+              id: 'pw-zodiac',
+              className: 'pw-input pw-inputReadOnly',
+              readOnly: true,
+              disabled: locked,
+              value: zodiac.length > 0 ? optionDisplayText(zodiac, ZODIAC_OPTIONS, t) : '',
+              placeholder: t('workbench.zodiacPlaceholder'),
+              'aria-readonly': true,
+            }),
+            h('p', { className: 'pw-hint' }, t('workbench.zodiacHint'))))
+
+          detailFields.push(h('div', { key: 'mbti', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-mbti' },
+              h('span', null, t('workbench.mbtiLabel')),
+              h('span', { className: 'pw-counter' }, `${draft.mbti.length}/${LIMITS.mbti}`)),
+            h('input', {
+              id: 'pw-mbti',
+              className: 'pw-input',
+              disabled: locked,
+              value: draft.mbti,
+              maxLength: LIMITS.mbti,
+              placeholder: t('workbench.mbtiPlaceholder'),
+              onChange: (event) => {
+                clearFieldMessages()
+                setDraft(current => ({ ...current, mbti: event.target.value }))
+              },
+            })))
+
+          detailFields.push(h('div', { key: 'background', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-background' },
+              h('span', null, t('workbench.backgroundLabel')),
+              h('span', { className: 'pw-counter' }, `${draft.background.length}/${LIMITS.background}`)),
+            h('textarea', {
+              id: 'pw-background',
+              className: 'pw-textarea',
+              disabled: locked,
+              value: draft.background,
+              maxLength: LIMITS.background,
+              placeholder: t('workbench.backgroundPlaceholder'),
+              onChange: (event) => {
+                clearFieldMessages()
+                setDraft(current => ({ ...current, background: event.target.value }))
               },
             })))
 
@@ -3011,6 +3686,40 @@ window.__ModuleLoader__.load({
                   }))
                 },
               }, t('workbench.addDialogue')))))
+
+          dialogueFields.push(h('div', { key: 'speechStyle', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-speech-style' },
+              h('span', null, t('workbench.speechStyleLabel')),
+              h('span', { className: 'pw-counter' }, `${draft.speechStyle.length}/${LIMITS.speechStyle}`)),
+            h('textarea', {
+              id: 'pw-speech-style',
+              className: 'pw-textarea pw-textareaShort',
+              disabled: locked,
+              value: draft.speechStyle,
+              maxLength: LIMITS.speechStyle,
+              placeholder: t('workbench.speechStylePlaceholder'),
+              onChange: (event) => {
+                clearFieldMessages()
+                setDraft(current => ({ ...current, speechStyle: event.target.value }))
+              },
+            })))
+
+          dialogueFields.push(h('div', { key: 'emotionFeedback', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-emotion-feedback' },
+              h('span', null, t('workbench.emotionFeedbackLabel')),
+              h('span', { className: 'pw-counter' }, `${draft.emotionFeedback.length}/${LIMITS.emotionFeedback}`)),
+            h('textarea', {
+              id: 'pw-emotion-feedback',
+              className: 'pw-textarea pw-textareaShort',
+              disabled: locked,
+              value: draft.emotionFeedback,
+              maxLength: LIMITS.emotionFeedback,
+              placeholder: t('workbench.emotionFeedbackPlaceholder'),
+              onChange: (event) => {
+                clearFieldMessages()
+                setDraft(current => ({ ...current, emotionFeedback: event.target.value }))
+              },
+            })))
 
           const voiceOptions = [...voiceCatalog.voices]
           if (draft.voice.length > 0 && !voiceOptions.includes(draft.voice)) voiceOptions.push(draft.voice)
@@ -3135,6 +3844,13 @@ window.__ModuleLoader__.load({
             draft.description.trim().length > 0,
             draft.relationship.length > 0,
             draft.characterType.length > 0,
+            draft.birthday.year.trim().length > 0 || draft.birthday.month.length > 0 || draft.birthday.day.length > 0,
+            zodiac.length > 0,
+            draft.mbti.trim().length > 0,
+            draft.background.trim().length > 0,
+            draft.speechStyle.trim().length > 0,
+            draft.emotionFeedback.trim().length > 0,
+            draft.relationships.some(item => item.name.trim().length > 0 || item.relation.trim().length > 0 || item.detail.trim().length > 0),
             draft.selfAddress.trim().length > 0,
             draft.deviceAddress.trim().length > 0,
             parseTagsText(draft.tagsText).length > 0,
@@ -3165,6 +3881,11 @@ window.__ModuleLoader__.load({
                     h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '👤'),
                     h('span', null, t('workbench.sectionProfile'))),
                   profileFields),
+                h('section', { key: 'detailGroup', className: 'pw-advancedGroup' },
+                  h('h4', { className: 'pw-subsectionTitle' },
+                    h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '📋'),
+                    h('span', null, t('workbench.sectionDetails'))),
+                  detailFields),
                 h('section', { key: 'relationsGroup', className: 'pw-advancedGroup' },
                   h('h4', { className: 'pw-subsectionTitle' },
                     h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '🤝'),

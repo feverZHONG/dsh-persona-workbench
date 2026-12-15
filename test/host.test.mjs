@@ -429,6 +429,13 @@ assert.equal(importedOne.characterType, '')
 assert.equal(importedOne.voice, '')
 assert.equal(importedOne.blockEmoji, false)
 assert.equal(importedOne.blockTime, false)
+assert.deepEqual(importedOne.birthday, { year: '', month: '', day: '' })
+assert.equal(importedOne.zodiac, '')
+assert.equal(importedOne.mbti, '')
+assert.equal(importedOne.background, '')
+assert.equal(importedOne.speechStyle, '')
+assert.equal(importedOne.emotionFeedback, '')
+assert.deepEqual(importedOne.relationships, [])
 assert.deepEqual(importedOne.tags, ['Imported', 'friend'])
 assert.equal(importedOne.favorite, true)
 result = await request(selectRoute, 'POST', { sessionId: 's3', personaId: importedOne.id })
@@ -453,7 +460,7 @@ assert.equal(result.body.personas.some(p => p.name === 'Should Not Land'), false
 // Wrong envelope version is refused.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
-  version: 6,
+  version: 7,
   personas: [{ name: 'Wrong', userAddress: 'you', identity: 'x', prompt: 'x' }],
 })
 assert.equal(result.status, 400)
@@ -557,6 +564,97 @@ assert.equal(textFor('s10').includes('Character type: AI tool'), true)
 assert.equal(textFor('s10').includes('Do not use emoji or emoticons in any response.'), true)
 assert.equal(textFor('s10').includes('Time awareness is disabled for this persona.'), true)
 
+// Version 6 adds birthday/zodiac, MBTI, background, speech style, emotional feedback, and relationship network.
+const storyRuntime = await createRuntime(undefined)
+const storySave = storyRuntime.routes.get(SAVE)
+result = await request(storySave, 'POST', {
+  name: 'Story',
+  userAddress: 'you',
+  prompt: 'Story prompt.',
+  birthday: { year: '1995', month: '4', day: '23' },
+  mbti: 'INTJ',
+  background: 'Raised in the north.',
+  speechStyle: 'Ends sentences with meow.',
+  emotionFeedback: 'Happy: hums. Angry: goes quiet.',
+  relationships: [{ name: 'Alex', relation: 'friend', detail: 'Travel companion.' }],
+})
+assert.equal(result.status, 200)
+const storyPersona = result.body.personas[0]
+assert.deepEqual(storyPersona.birthday, { year: '1995', month: '04', day: '23' })
+assert.equal(storyPersona.zodiac, 'taurus')
+assert.equal(storyPersona.mbti, 'INTJ')
+assert.equal(storyPersona.background, 'Raised in the north.')
+assert.equal(storyPersona.speechStyle, 'Ends sentences with meow.')
+assert.equal(storyPersona.emotionFeedback, 'Happy: hums. Angry: goes quiet.')
+assert.deepEqual(storyPersona.relationships, [{ name: 'Alex', relation: 'friend', detail: 'Travel companion.' }])
+result = await request(storyRuntime.routes.get(SELECT), 'POST', { sessionId: 's12', personaId: storyPersona.id })
+assert.equal(result.status, 200)
+const storyText = storyRuntime.contexts[0].text({ session: { id: 's12' } })
+assert.equal(storyText.includes('Birthday: 1995-04-23'), true)
+assert.equal(storyText.includes('Zodiac: Taurus'), true)
+assert.equal(storyText.includes('MBTI: INTJ'), true)
+assert.equal(storyText.includes('Character background:\nRaised in the north.'), true)
+assert.equal(storyText.includes('Speech style:\nEnds sentences with meow.'), true)
+assert.equal(storyText.includes('Emotional feedback:\nHappy: hums. Angry: goes quiet.'), true)
+assert.equal(storyText.includes('Relationship network:\n- Alex (friend): Travel companion.'), true)
+result = await request(storyRuntime.routes.get(PREVIEW), 'POST', {
+  name: 'Story',
+  userAddress: 'you',
+  prompt: 'Story prompt.',
+  birthday: { year: '1995', month: '4', day: '23' },
+  mbti: 'INTJ',
+  background: 'Raised in the north.',
+  speechStyle: 'Ends sentences with meow.',
+  emotionFeedback: 'Happy: hums. Angry: goes quiet.',
+  relationships: [{ name: 'Alex', relation: 'friend', detail: 'Travel companion.' }],
+})
+assert.equal(result.status, 200)
+assert.equal(result.body.text, storyText)
+
+const storyInvalidCases = [
+  [{ birthday: { year: '1995' } }, 'birthday-incomplete'],
+  [{ birthday: { year: '1999', month: '02', day: '29' } }, 'birthday-invalid'],
+  [{ mbti: 'x'.repeat(33) }, 'mbti-too-long'],
+  [{ background: 'x'.repeat(8_001) }, 'background-too-long'],
+  [{ speechStyle: 'x'.repeat(2_001) }, 'speech-style-too-long'],
+  [{ emotionFeedback: 'x'.repeat(4_001) }, 'emotion-feedback-too-long'],
+  [{ relationships: 'nope' }, 'relationships-invalid'],
+  [{ relationships: [{ name: 'Alex' }] }, 'relationship-network-incomplete'],
+  [{ relationships: Array.from({ length: 21 }, (_, index) => ({ name: `N${index}`, relation: 'friend' })) }, 'relationships-too-many'],
+  [{ relationships: [{ name: 'Alex', relation: 'friend', detail: 'x'.repeat(1_001) }] }, 'relationship-network-too-long'],
+]
+for (const [extra, code] of storyInvalidCases) {
+  result = await request(storySave, 'POST', { name: 'Invalid story', userAddress: 'you', prompt: 'x', ...extra })
+  assert.equal(result.status, 400, code)
+  assert.equal(result.body.code, code, code)
+}
+
+result = await request(storyRuntime.routes.get(IMPORT), 'POST', {
+  format: 'dsh-persona-workbench',
+  version: 6,
+  personas: [{
+    name: 'Imported Story',
+    userAddress: 'you',
+    prompt: 'Imported story.',
+    birthday: '2000-02-29',
+    zodiac: 'aries',
+    mbti: 'ENFP',
+    background: 'Imported background.',
+    speechStyle: 'Imported speech.',
+    emotionFeedback: 'Imported feedback.',
+    relationships: [{ name: 'Sam', relation: 'rival', detail: 'Friendly rival.' }],
+  }],
+})
+assert.equal(result.status, 200)
+const importedStory = result.body.personas.find(p => p.name === 'Imported Story')
+assert.deepEqual(importedStory.birthday, { year: '2000', month: '02', day: '29' })
+assert.equal(importedStory.zodiac, 'pisces')
+assert.equal(importedStory.mbti, 'ENFP')
+assert.equal(importedStory.background, 'Imported background.')
+assert.equal(importedStory.speechStyle, 'Imported speech.')
+assert.equal(importedStory.emotionFeedback, 'Imported feedback.')
+assert.deepEqual(importedStory.relationships, [{ name: 'Sam', relation: 'rival', detail: 'Friendly rival.' }])
+
 // Legacy entries without required structured fields can still be imported.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
@@ -578,6 +676,13 @@ assert.equal(importedLegacy.characterType, '')
 assert.equal(importedLegacy.voice, '')
 assert.equal(importedLegacy.blockEmoji, false)
 assert.equal(importedLegacy.blockTime, false)
+assert.deepEqual(importedLegacy.birthday, { year: '', month: '', day: '' })
+assert.equal(importedLegacy.zodiac, '')
+assert.equal(importedLegacy.mbti, '')
+assert.equal(importedLegacy.background, '')
+assert.equal(importedLegacy.speechStyle, '')
+assert.equal(importedLegacy.emotionFeedback, '')
+assert.deepEqual(importedLegacy.relationships, [])
 assert.deepEqual(importedLegacy.tags, [])
 assert.equal(importedLegacy.favorite, false)
 

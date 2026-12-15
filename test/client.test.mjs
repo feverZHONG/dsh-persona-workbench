@@ -21,10 +21,18 @@ assert.equal(template.draft.userAddress, 'you')
 assert.equal(template.draft.relationship, 'friend')
 assert.equal(template.draft.characterType, 'original')
 assert.equal(template.draft.gender, 'undisclosed')
+assert.deepEqual(template.draft.birthday, { year: '1995', month: '04', day: '23' })
+assert.equal(template.draft.mbti, 'INTJ')
+assert.ok(template.draft.background.length > 0)
+assert.ok(template.draft.speechStyle.length > 0)
+assert.ok(template.draft.emotionFeedback.length > 0)
+assert.equal(template.draft.relationships.length, 1)
 assert.equal(template.draft.tagsText, 'example, friendly')
 assert.equal(template.draft.dialogues.length, 1)
 assert.ok(template.draft.prompt.length > 0)
 assert.ok(template.filledFields.includes('tagsText'))
+assert.ok(template.filledFields.includes('birthday'))
+assert.ok(template.filledFields.includes('relationships'))
 
 const selectedPreview = draftFromImportPreview({
   draft: { ...template.draft, relationship: 'other', blockEmoji: true },
@@ -42,6 +50,17 @@ assert.equal(selectedPreview.relationship, '')
 assert.equal(selectedPreview.prompt, '')
 assert.equal(selectedPreview.blockEmoji, true)
 assert.equal(selectedPreview.gender, 'undisclosed')
+
+const storyPreview = draftFromImportPreview({
+  draft: {
+    ...template.draft,
+    birthday: { year: '1995', month: '04', day: '23' },
+    relationships: [{ name: 'Alex', relation: 'friend', detail: 'Travel companion.' }],
+  },
+  included: { birthday: true, relationships: true },
+})
+assert.deepEqual(storyPreview.birthday, { year: '1995', month: '04', day: '23' })
+assert.deepEqual(storyPreview.relationships, [{ name: 'Alex', relation: 'friend', detail: 'Travel companion.' }])
 
 const aliases = parseProfileJson(JSON.stringify({
   角色名字: '莉娅',
@@ -84,6 +103,32 @@ assert.equal(nuancedAttributes.draft.gender, '男（自定义）')
 assert.equal(nuancedAttributes.draft.relationship, '朋友（最好的朋友）')
 assert.equal(nuancedAttributes.draft.characterType, '原创角色（二创）')
 
+const storyFields = parseProfileJson(JSON.stringify({
+  角色名字: '星海记录官',
+  称呼: '你',
+  生日: { year: 1995, month: 4, day: 23 },
+  星座: '白羊座',
+  MBTI: 'INTJ',
+  角色背景: '来自星海，长期旅行。',
+  说话风格: '句尾常加“喵”。',
+  情绪反馈: '开心时会哼歌；生气时会沉默。',
+  关系网络: [{ 角色名: '阿澈', 关系: '搭档', 详细内容: '一起记录星海。' }],
+}))
+assert.deepEqual(storyFields.draft.birthday, { year: '1995', month: '04', day: '23' })
+assert.equal(storyFields.draft.mbti, 'INTJ')
+assert.equal(storyFields.draft.background, '来自星海，长期旅行。')
+assert.equal(storyFields.draft.speechStyle, '句尾常加“喵”。')
+assert.equal(storyFields.draft.emotionFeedback, '开心时会哼歌；生气时会沉默。')
+assert.deepEqual(storyFields.draft.relationships, [{ name: '阿澈', relation: '搭档', detail: '一起记录星海。' }])
+assert.equal(storyFields.filledFields.includes('birthday'), true)
+assert.equal(storyFields.filledFields.includes('relationships'), true)
+assert.equal(storyFields.filledFields.includes('zodiac'), false)
+
+const stringBirthday = parseProfileJson(JSON.stringify({ 角色名字: '简写', 称呼: '你', 生日: '04-23' }))
+assert.deepEqual(stringBirthday.draft.birthday, { year: '', month: '04', day: '23' })
+const invalidBirthday = parseProfileJson(JSON.stringify({ 角色名字: '错误日期', 称呼: '你', 生日: { month: '02', day: '30' } }))
+assert.equal(invalidBirthday.filledFields.includes('birthday'), false)
+
 assert.throws(
   () => parseProfileJson(JSON.stringify({ format: 'dsh-persona-workbench', personas: [{}, {}] })),
   error => error.code === 'profile-multiple',
@@ -125,6 +170,25 @@ const markdown = parseProfileText(`# 莉娅
 ## 标签
 技术，中文、常用
 
+## 生日
+- 1995年4月23日
+
+## 星座
+- 金牛座
+
+## 角色背景
+出身星海，长期旅行。
+
+## 说话风格
+句尾常加“喵”。
+
+## 情绪反馈
+开心时会哼歌；生气时会沉默。
+
+## 关系网络
+- 莉娅 | 搭档 | 一起记录星海
+- 角色名：阿澈；关系：朋友；详情：负责导航
+
 ## 对话风格
 Q1: 你好
 A1: 你好，今天想记录什么？
@@ -136,6 +200,14 @@ assert.equal(markdown.draft.description, '来自星海的记录官。')
 assert.equal(markdown.draft.prompt, '温柔、认真，喜欢把复杂的事讲清楚。')
 assert.equal(markdown.draft.relationship, 'friend')
 assert.equal(markdown.draft.characterType, 'original')
+assert.deepEqual(markdown.draft.birthday, { year: '1995', month: '04', day: '23' })
+assert.equal(markdown.draft.background, '出身星海，长期旅行。')
+assert.equal(markdown.draft.speechStyle, '句尾常加“喵”。')
+assert.equal(markdown.draft.emotionFeedback, '开心时会哼歌；生气时会沉默。')
+assert.deepEqual(markdown.draft.relationships, [
+  { name: '莉娅', relation: '搭档', detail: '一起记录星海' },
+  { name: '阿澈', relation: '朋友', detail: '负责导航' },
+])
 assert.equal(markdown.draft.voice, 'stella')
 assert.equal(markdown.draft.blockEmoji, true)
 assert.equal(markdown.draft.blockTime, true)

@@ -14,7 +14,7 @@ const STATE_KEY = 'state'
 const MAX_BODY_BYTES = 1024 * 1024
 const MAX_IMPORT_BODY_BYTES = 10 * 1024 * 1024
 const IMPORT_FORMAT = 'dsh-persona-workbench'
-const IMPORT_VERSION = 5
+const IMPORT_VERSION = 6
 const LIMITS = {
   name: 80,
   userAddress: 80,
@@ -25,6 +25,13 @@ const LIMITS = {
   gender: 80,
   relationship: 80,
   characterType: 80,
+  mbti: 32,
+  background: 8_000,
+  speechStyle: 2_000,
+  emotionFeedback: 4_000,
+  relationshipCount: 20,
+  relationshipFieldLength: 80,
+  relationshipDetailLength: 1_000,
   greeting: 2_000,
   prompt: 16_000,
   tagCount: 10,
@@ -49,6 +56,36 @@ const CHARACTER_TYPE_TEXT = {
   historical: 'historical figure',
   'ai-tool': 'AI tool',
   other: 'other',
+}
+const ZODIAC_TEXT = {
+  aries: 'Aries',
+  taurus: 'Taurus',
+  gemini: 'Gemini',
+  cancer: 'Cancer',
+  leo: 'Leo',
+  virgo: 'Virgo',
+  libra: 'Libra',
+  scorpio: 'Scorpio',
+  sagittarius: 'Sagittarius',
+  capricorn: 'Capricorn',
+  aquarius: 'Aquarius',
+  pisces: 'Pisces',
+}
+
+function emptyBirthday() {
+  return { year: '', month: '', day: '' }
+}
+
+function emptyStory() {
+  return {
+    birthday: emptyBirthday(),
+    zodiac: '',
+    mbti: '',
+    background: '',
+    speechStyle: '',
+    emotionFeedback: '',
+    relationships: [],
+  }
 }
 
 function mappedAttribute(map, value) {
@@ -113,6 +150,7 @@ function normalizeState(raw) {
       const createdAt = typeof candidate.createdAt === 'string' ? candidate.createdAt : new Date(0).toISOString()
       const updatedAt = typeof candidate.updatedAt === 'string' ? candidate.updatedAt : createdAt
       const revision = Number.isInteger(candidate.revision) && candidate.revision >= 1 ? candidate.revision : 1
+      const birthday = readBirthday(candidate.birthday, false)
       seen.add(candidate.id)
       personas.push({
         id: candidate.id,
@@ -122,8 +160,15 @@ function normalizeState(raw) {
         deviceAddress: typeof candidate.deviceAddress === 'string' ? candidate.deviceAddress.trim() : '',
         identity: typeof candidate.identity === 'string' ? candidate.identity.trim() : '',
         description: typeof candidate.description === 'string' ? candidate.description.trim() : '',
+        birthday,
+        zodiac: zodiacForBirthday(birthday),
         relationship: readRelationship(candidate.relationship, false),
         characterType: readCharacterType(candidate.characterType, false),
+        mbti: readBoundedText(candidate.mbti, 'Persona MBTI', 'mbti-too-long', LIMITS.mbti, false),
+        background: readBoundedText(candidate.background, 'Character background', 'background-too-long', LIMITS.background, false),
+        speechStyle: readBoundedText(candidate.speechStyle, 'Speech style', 'speech-style-too-long', LIMITS.speechStyle, false),
+        emotionFeedback: readBoundedText(candidate.emotionFeedback, 'Emotional feedback', 'emotion-feedback-too-long', LIMITS.emotionFeedback, false),
+        relationships: readRelationships(candidate.relationships, false),
         voice: readVoice(candidate.voice, false),
         blockEmoji: readBooleanFlag(candidate.blockEmoji, 'Persona emoji blocking', false),
         blockTime: readBooleanFlag(candidate.blockTime, 'Persona time blocking', false),
@@ -158,11 +203,26 @@ function personaContextText(persona) {
   ]
   if (persona.identity.length > 0) parts.push(`Persona identity: ${persona.identity}`)
   if (persona.gender.length > 0) parts.push(`Gender: ${persona.gender}`)
+  if (persona.birthday.month.length > 0 && persona.birthday.day.length > 0) {
+    const birthday = persona.birthday.year.length > 0
+      ? `${persona.birthday.year}-${persona.birthday.month}-${persona.birthday.day}`
+      : `${persona.birthday.month}-${persona.birthday.day}`
+    parts.push(`Birthday: ${birthday}`)
+  }
+  if (persona.zodiac.length > 0) parts.push(`Zodiac: ${mappedAttribute(ZODIAC_TEXT, persona.zodiac)}`)
+  if (persona.mbti.length > 0) parts.push(`MBTI: ${persona.mbti}`)
   if (persona.relationship.length > 0) {
     parts.push(`Relationship with the user: ${mappedAttribute(RELATIONSHIP_TEXT, persona.relationship)}`)
   }
   if (persona.characterType.length > 0) {
     parts.push(`Character type: ${mappedAttribute(CHARACTER_TYPE_TEXT, persona.characterType)}`)
+  }
+  if (persona.relationships.length > 0) {
+    parts.push('', 'Relationship network:')
+    for (const relation of persona.relationships) {
+      const detail = relation.detail.length > 0 ? `: ${relation.detail}` : ''
+      parts.push(`- ${relation.name} (${relation.relation})${detail}`)
+    }
   }
   if (persona.userAddress.length > 0) {
     parts.push(`Address the user only as "${persona.userAddress}"; do not substitute other forms of address. When quoting the user, attribute the words to "${persona.userAddress}".`)
@@ -174,8 +234,11 @@ function personaContextText(persona) {
     parts.push(`When the device is the subject, use only "${persona.deviceAddress}"; other device terms are only modifiers.`)
   }
   if (persona.description.length > 0) parts.push(`Persona summary: ${persona.description}`)
+  if (persona.background.length > 0) parts.push('', 'Character background:', persona.background)
   if (persona.greeting.length > 0) parts.push(`Opening line: ${persona.greeting}`)
   parts.push('', 'Persona instructions:', persona.prompt)
+  if (persona.speechStyle.length > 0) parts.push('', 'Speech style:', persona.speechStyle)
+  if (persona.emotionFeedback.length > 0) parts.push('', 'Emotional feedback:', persona.emotionFeedback)
   if (persona.dialogues.length > 0) {
     parts.push('', 'Dialogue style examples (Q = user, A = persona):')
     for (const dialogue of persona.dialogues) {
@@ -382,6 +445,144 @@ function readBooleanFlag(raw, label, strict = false) {
   return raw
 }
 
+function readBoundedText(raw, label, code, limit, strict = false) {
+  if (raw === undefined || raw === null) return ''
+  if (typeof raw !== 'string') {
+    if (strict) throw new ApiError(400, 'invalid-request', `${label} must be a string.`)
+    return ''
+  }
+  const value = raw.trim()
+  if (value.length > limit) {
+    if (strict) throw new ApiError(400, code, `${label} must be at most ${limit} characters.`)
+    return ''
+  }
+  return value
+}
+
+function parseBirthdayText(text) {
+  const full = /^(\d{1,4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?$/.exec(text)
+  if (full !== null) return { year: full[1], month: full[2], day: full[3] }
+  const partial = /^(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?$/.exec(text)
+  if (partial !== null) return { year: '', month: partial[1], day: partial[2] }
+  return null
+}
+
+function birthdayDaysInMonth(month, year) {
+  if (month === 2) {
+    if (year === null) return 29
+    return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28
+  }
+  return [4, 6, 9, 11].includes(month) ? 30 : 31
+}
+
+function birthdayPart(value) {
+  if (value === undefined || value === null) return ''
+  if (typeof value === 'number') return Number.isInteger(value) ? String(value) : null
+  if (typeof value === 'string') return value.trim()
+  return null
+}
+
+function pickBirthdayPart(source, primary, fallback) {
+  return source[primary] !== undefined ? source[primary] : source[fallback]
+}
+
+function readBirthday(raw, strict = false) {
+  if (raw === undefined || raw === null || raw === '') return emptyBirthday()
+  let source = raw
+  if (typeof raw === 'string') {
+    const parsed = parseBirthdayText(raw.trim())
+    if (parsed === null) {
+      if (strict) throw new ApiError(400, 'birthday-invalid', 'Birthday must be a valid date such as YYYY-MM-DD or MM-DD.')
+      return emptyBirthday()
+    }
+    source = parsed
+  }
+  if (!isRecord(source)) {
+    if (strict) throw new ApiError(400, 'birthday-invalid', 'Birthday must be an object with year, month, and day.')
+    return emptyBirthday()
+  }
+  const yearValue = birthdayPart(pickBirthdayPart(source, 'year', '年'))
+  const monthValue = birthdayPart(pickBirthdayPart(source, 'month', '月'))
+  const dayValue = birthdayPart(pickBirthdayPart(source, 'day', '日'))
+  if (yearValue === null || monthValue === null || dayValue === null) {
+    if (strict) throw new ApiError(400, 'birthday-invalid', 'Birthday parts must be strings or numbers.')
+    return emptyBirthday()
+  }
+  if (yearValue.length === 0 && monthValue.length === 0 && dayValue.length === 0) return emptyBirthday()
+  if (monthValue.length === 0 || dayValue.length === 0) {
+    if (strict) throw new ApiError(400, 'birthday-incomplete', 'Birthday needs both month and day; year is optional.')
+    return emptyBirthday()
+  }
+  if (yearValue.length > 0 && (!/^\d{1,4}$/.test(yearValue) || Number(yearValue) < 1 || Number(yearValue) > 9999)) {
+    if (strict) throw new ApiError(400, 'birthday-invalid', 'Birthday year must be between 1 and 9999.')
+    return emptyBirthday()
+  }
+  if (!/^\d{1,2}$/.test(monthValue) || !/^\d{1,2}$/.test(dayValue)) {
+    if (strict) throw new ApiError(400, 'birthday-invalid', 'Birthday month and day must be numeric.')
+    return emptyBirthday()
+  }
+  const year = yearValue.length > 0 ? Number(yearValue) : null
+  const month = Number(monthValue)
+  const day = Number(dayValue)
+  if (month < 1 || month > 12 || day < 1 || day > birthdayDaysInMonth(month, year)) {
+    if (strict) throw new ApiError(400, 'birthday-invalid', 'Birthday must be a valid calendar date.')
+    return emptyBirthday()
+  }
+  return {
+    year: yearValue,
+    month: String(month).padStart(2, '0'),
+    day: String(day).padStart(2, '0'),
+  }
+}
+
+function zodiacForBirthday(birthday) {
+  if (!isRecord(birthday)) return ''
+  const month = Number(birthday.month)
+  const day = Number(birthday.day)
+  if (!Number.isInteger(month) || !Number.isInteger(day) || month < 1 || month > 12 || day < 1 || day > 31) return ''
+  if (month === 1) return day <= 19 ? 'capricorn' : 'aquarius'
+  if (month === 2) return day <= 18 ? 'aquarius' : 'pisces'
+  if (month === 3) return day <= 20 ? 'pisces' : 'aries'
+  if (month === 4) return day <= 19 ? 'aries' : 'taurus'
+  if (month === 5) return day <= 20 ? 'taurus' : 'gemini'
+  if (month === 6) return day <= 21 ? 'gemini' : 'cancer'
+  if (month === 7) return day <= 22 ? 'cancer' : 'leo'
+  if (month === 8) return day <= 22 ? 'leo' : 'virgo'
+  if (month === 9) return day <= 22 ? 'virgo' : 'libra'
+  if (month === 10) return day <= 23 ? 'libra' : 'scorpio'
+  if (month === 11) return day <= 22 ? 'scorpio' : 'sagittarius'
+  return day <= 21 ? 'sagittarius' : 'capricorn'
+}
+
+function readRelationships(raw, strict = false) {
+  if (raw === undefined || raw === null) return []
+  if (!Array.isArray(raw)) {
+    if (strict) throw new ApiError(400, 'relationships-invalid', 'The relationship network must be an array.')
+    return []
+  }
+  const result = []
+  for (const item of raw) {
+    if (!isRecord(item)) {
+      if (strict) throw new ApiError(400, 'relationships-invalid', 'Each relationship network entry must be an object.')
+      continue
+    }
+    const name = readBoundedText(item.name, 'Relationship character name', 'relationship-network-too-long', LIMITS.relationshipFieldLength, strict)
+    const relation = readBoundedText(item.relation, 'Relationship relation', 'relationship-network-too-long', LIMITS.relationshipFieldLength, strict)
+    const detail = readBoundedText(item.detail, 'Relationship detail', 'relationship-network-too-long', LIMITS.relationshipDetailLength, strict)
+    if (name.length === 0 && relation.length === 0 && detail.length === 0) continue
+    if (name.length === 0 || relation.length === 0) {
+      if (strict) throw new ApiError(400, 'relationship-network-incomplete', 'Each relationship needs a character name and a relation; detail is optional.')
+      continue
+    }
+    if (result.length >= LIMITS.relationshipCount) {
+      if (strict) throw new ApiError(400, 'relationships-too-many', `At most ${LIMITS.relationshipCount} relationship entries are allowed.`)
+      break
+    }
+    result.push({ name, relation, detail })
+  }
+  return result
+}
+
 function parsePersonaAttributes(body) {
   return {
     relationship: readRelationship(body.relationship, true),
@@ -405,6 +606,19 @@ function parseProfileExtras(body) {
     gender: readGender(body.gender, true),
     greeting,
     dialogues: readDialogues(body.dialogues, true),
+  }
+}
+
+function parsePersonaStory(body) {
+  const birthday = readBirthday(body.birthday, true)
+  return {
+    birthday,
+    zodiac: zodiacForBirthday(birthday),
+    mbti: readBoundedText(body.mbti, 'Persona MBTI', 'mbti-too-long', LIMITS.mbti, true),
+    background: readBoundedText(body.background, 'Character background', 'background-too-long', LIMITS.background, true),
+    speechStyle: readBoundedText(body.speechStyle, 'Speech style', 'speech-style-too-long', LIMITS.speechStyle, true),
+    emotionFeedback: readBoundedText(body.emotionFeedback, 'Emotional feedback', 'emotion-feedback-too-long', LIMITS.emotionFeedback, true),
+    relationships: readRelationships(body.relationships, true),
   }
 }
 
@@ -479,12 +693,13 @@ function parseSaveBody(body) {
   const addressDetails = parsePersonaAddressDetails(body)
   const profileExtras = parseProfileExtras(body)
   const attributes = parsePersonaAttributes(body)
+  const story = parsePersonaStory(body)
   const expectedRevision = body.expectedRevision
   if (expectedRevision !== undefined && expectedRevision !== null
     && (!Number.isInteger(expectedRevision) || expectedRevision < 1)) {
     throw new ApiError(400, 'invalid-request', 'Persona revision must be a positive integer.')
   }
-  return { id, ...fields, ...addressDetails, ...profileExtras, ...attributes, ...organization, expectedRevision: expectedRevision ?? undefined }
+  return { id, ...fields, ...addressDetails, ...profileExtras, ...attributes, ...story, ...organization, expectedRevision: expectedRevision ?? undefined }
 }
 
 function parseImportBody(body) {
@@ -511,7 +726,8 @@ function parseImportBody(body) {
         ? parseProfileExtras(candidate)
         : { avatar: '', gender: 'undisclosed', greeting: '', dialogues: [] }
       const attributes = version >= 5 ? parsePersonaAttributes(candidate) : { ...EMPTY_ATTRIBUTES }
-      return { ...fields, ...addressDetails, ...profileExtras, ...attributes, ...organization }
+      const story = version >= 6 ? parsePersonaStory(candidate) : emptyStory()
+      return { ...fields, ...addressDetails, ...profileExtras, ...attributes, ...story, ...organization }
     } catch (error) {
       if (error instanceof ApiError) {
         throw new ApiError(400, error.code, `Persona ${index + 1}: ${error.message}`)
@@ -641,6 +857,13 @@ export async function apply(ctx) {
           description: input.description,
           relationship: input.relationship,
           characterType: input.characterType,
+          birthday: input.birthday,
+          zodiac: input.zodiac,
+          mbti: input.mbti,
+          background: input.background,
+          speechStyle: input.speechStyle,
+          emotionFeedback: input.emotionFeedback,
+          relationships: input.relationships,
           voice: input.voice,
           blockEmoji: input.blockEmoji,
           blockTime: input.blockTime,
@@ -675,6 +898,13 @@ export async function apply(ctx) {
         description: input.description,
         relationship: input.relationship,
         characterType: input.characterType,
+        birthday: input.birthday,
+        zodiac: input.zodiac,
+        mbti: input.mbti,
+        background: input.background,
+        speechStyle: input.speechStyle,
+        emotionFeedback: input.emotionFeedback,
+        relationships: input.relationships,
         voice: input.voice,
         blockEmoji: input.blockEmoji,
         blockTime: input.blockTime,
@@ -721,6 +951,13 @@ export async function apply(ctx) {
           description: input.description,
           relationship: input.relationship,
           characterType: input.characterType,
+          birthday: input.birthday,
+          zodiac: input.zodiac,
+          mbti: input.mbti,
+          background: input.background,
+          speechStyle: input.speechStyle,
+          emotionFeedback: input.emotionFeedback,
+          relationships: input.relationships,
           voice: input.voice,
           blockEmoji: input.blockEmoji,
           blockTime: input.blockTime,
@@ -888,7 +1125,8 @@ export async function apply(ctx) {
     const addressDetails = parsePersonaAddressDetails(body)
     const profileExtras = parseProfileExtras(body)
     const attributes = parsePersonaAttributes(body)
-    return { text: personaContextText({ ...fields, ...addressDetails, ...profileExtras, ...attributes }) }
+    const story = parsePersonaStory(body)
+    return { text: personaContextText({ ...fields, ...addressDetails, ...profileExtras, ...attributes, ...story }) }
   })
   registerPostRoute(ROUTES.import, async (body) => {
     return await importPersonas(parseImportBody(body))
