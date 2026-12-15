@@ -25,13 +25,18 @@ assert.deepEqual(template.draft.birthday, { year: '1995', month: '04', day: '23'
 assert.equal(template.draft.mbti, 'INTJ')
 assert.ok(template.draft.background.length > 0)
 assert.ok(template.draft.speechStyle.length > 0)
-assert.ok(template.draft.emotionFeedback.length > 0)
+assert.equal(template.draft.emotionFeedback.happy.mild, 'Laughs and shares the moment.')
+assert.equal(template.draft.emotionFeedback.happy.strong, 'Becomes noticeably excited.')
+assert.equal(template.draft.emotionFeedback.happy.extreme, 'Can talk about it for hours.')
+assert.equal(template.draft.emotionFeedback.note, '')
 assert.equal(template.draft.relationships.length, 1)
+assert.equal(template.draft.relationships[0].alias, 'Al')
 assert.equal(template.draft.tagsText, 'example, friendly')
 assert.equal(template.draft.dialogues.length, 1)
 assert.ok(template.draft.prompt.length > 0)
 assert.ok(template.filledFields.includes('tagsText'))
 assert.ok(template.filledFields.includes('birthday'))
+assert.ok(template.filledFields.includes('emotionFeedback'))
 assert.ok(template.filledFields.includes('relationships'))
 
 const selectedPreview = draftFromImportPreview({
@@ -55,12 +60,19 @@ const storyPreview = draftFromImportPreview({
   draft: {
     ...template.draft,
     birthday: { year: '1995', month: '04', day: '23' },
-    relationships: [{ name: 'Alex', relation: 'friend', detail: 'Travel companion.' }],
+    emotionFeedback: {
+      ...template.draft.emotionFeedback,
+      happy: { mild: 'Hums.', strong: '', extreme: '' },
+      note: 'Preview note.',
+    },
+    relationships: [{ name: 'Alex', alias: 'Al', relation: 'friend', detail: 'Travel companion.' }],
   },
-  included: { birthday: true, relationships: true },
+  included: { birthday: true, emotionFeedback: true, relationships: true },
 })
 assert.deepEqual(storyPreview.birthday, { year: '1995', month: '04', day: '23' })
-assert.deepEqual(storyPreview.relationships, [{ name: 'Alex', relation: 'friend', detail: 'Travel companion.' }])
+assert.equal(storyPreview.emotionFeedback.happy.mild, 'Hums.')
+assert.equal(storyPreview.emotionFeedback.note, 'Preview note.')
+assert.deepEqual(storyPreview.relationships, [{ name: 'Alex', alias: 'Al', relation: 'friend', detail: 'Travel companion.' }])
 
 const aliases = parseProfileJson(JSON.stringify({
   角色名字: '莉娅',
@@ -111,18 +123,35 @@ const storyFields = parseProfileJson(JSON.stringify({
   MBTI: 'INTJ',
   角色背景: '来自星海，长期旅行。',
   说话风格: '句尾常加“喵”。',
-  情绪反馈: '开心时会哼歌；生气时会沉默。',
-  关系网络: [{ 角色名: '阿澈', 关系: '搭档', 详细内容: '一起记录星海。' }],
+  情绪反馈: {
+    开心: { 普通: '哼歌', 强烈: '笑出声', 极强: '拉着人分享' },
+    悲伤: { 极强: '沉默不语' },
+    补充说明: '通用情绪说明。',
+  },
+  关系网络: [{ 角色名: '阿澈', 别名: '小澈', 关系: '搭档', 详细内容: '一起记录星海。' }],
 }))
 assert.deepEqual(storyFields.draft.birthday, { year: '1995', month: '04', day: '23' })
 assert.equal(storyFields.draft.mbti, 'INTJ')
 assert.equal(storyFields.draft.background, '来自星海，长期旅行。')
 assert.equal(storyFields.draft.speechStyle, '句尾常加“喵”。')
-assert.equal(storyFields.draft.emotionFeedback, '开心时会哼歌；生气时会沉默。')
-assert.deepEqual(storyFields.draft.relationships, [{ name: '阿澈', relation: '搭档', detail: '一起记录星海。' }])
+assert.equal(storyFields.draft.emotionFeedback.happy.mild, '哼歌')
+assert.equal(storyFields.draft.emotionFeedback.happy.strong, '笑出声')
+assert.equal(storyFields.draft.emotionFeedback.happy.extreme, '拉着人分享')
+assert.equal(storyFields.draft.emotionFeedback.sad.extreme, '沉默不语')
+assert.equal(storyFields.draft.emotionFeedback.note, '通用情绪说明。')
+assert.deepEqual(storyFields.draft.relationships, [{ name: '阿澈', alias: '小澈', relation: '搭档', detail: '一起记录星海。' }])
 assert.equal(storyFields.filledFields.includes('birthday'), true)
+assert.equal(storyFields.filledFields.includes('emotionFeedback'), true)
 assert.equal(storyFields.filledFields.includes('relationships'), true)
 assert.equal(storyFields.filledFields.includes('zodiac'), false)
+
+const legacyEmotion = parseProfileJson(JSON.stringify({
+  角色名字: '旧版反馈',
+  称呼: '你',
+  情绪反馈: '开心时会哼歌；生气时会沉默。',
+}))
+assert.equal(legacyEmotion.draft.emotionFeedback.note, '开心时会哼歌；生气时会沉默。')
+assert.equal(legacyEmotion.draft.emotionFeedback.happy.mild, '')
 
 const stringBirthday = parseProfileJson(JSON.stringify({ 角色名字: '简写', 称呼: '你', 生日: '04-23' }))
 assert.deepEqual(stringBirthday.draft.birthday, { year: '', month: '04', day: '23' })
@@ -187,7 +216,7 @@ const markdown = parseProfileText(`# 莉娅
 
 ## 关系网络
 - 莉娅 | 搭档 | 一起记录星海
-- 角色名：阿澈；关系：朋友；详情：负责导航
+- 角色名：阿澈；别名：小澈；关系：朋友；详情：负责导航
 
 ## 对话风格
 Q1: 你好
@@ -203,10 +232,10 @@ assert.equal(markdown.draft.characterType, 'original')
 assert.deepEqual(markdown.draft.birthday, { year: '1995', month: '04', day: '23' })
 assert.equal(markdown.draft.background, '出身星海，长期旅行。')
 assert.equal(markdown.draft.speechStyle, '句尾常加“喵”。')
-assert.equal(markdown.draft.emotionFeedback, '开心时会哼歌；生气时会沉默。')
+assert.equal(markdown.draft.emotionFeedback.note, '开心时会哼歌；生气时会沉默。')
 assert.deepEqual(markdown.draft.relationships, [
-  { name: '莉娅', relation: '搭档', detail: '一起记录星海' },
-  { name: '阿澈', relation: '朋友', detail: '负责导航' },
+  { name: '莉娅', alias: '', relation: '搭档', detail: '一起记录星海' },
+  { name: '阿澈', alias: '小澈', relation: '朋友', detail: '负责导航' },
 ])
 assert.equal(markdown.draft.voice, 'stella')
 assert.equal(markdown.draft.blockEmoji, true)
@@ -220,5 +249,14 @@ assert.equal(markdown.draft.dialogues[1].answer, '我来自星海。')
 const plainText = parseProfileText('这是一段没有字段标签的角色介绍。\n第二行。')
 assert.equal(plainText.draft.prompt, '这是一段没有字段标签的角色介绍。\n第二行。')
 assert.ok(plainText.filledFields.includes('prompt'))
+
+const fourPartRelationship = parseProfileText(`# 关系测试
+
+## 关系网络
+- 甲 | 甲甲 | 朋友 | 详细说明
+`)
+assert.deepEqual(fourPartRelationship.draft.relationships, [
+  { name: '甲', alias: '甲甲', relation: '朋友', detail: '详细说明' },
+])
 
 console.log('client tests passed')

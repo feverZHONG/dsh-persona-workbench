@@ -2,7 +2,7 @@
 
 DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维护角色人设，在会话聊天输入框上方快速切换；每个会话同一时间只应用一个角色人设，且上下文压缩后仍然生效。
 
-> **v1.10.0（2026-12-15）适配 DSH 0.3.0-rc.2**：新增生日（年份可选、月日必填）、随生日自动计算并锁定的星座、MBTI、角色背景、说话风格、情绪反馈和关系网络。
+> **v1.11.0（2026-12-15）适配 DSH 0.3.0-rc.2**：在 v1.10.0 基础上补齐参考模板细节——情绪反馈改为 6 种情绪 × 3 档（共 18 格）并带补充说明，关系网络增加可选别名；旧版单段情绪反馈自动转入补充说明。
 
 ## 功能特性
 
@@ -12,13 +12,13 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维�
 - **字段说明**：输入框内的占位提示使用半透明文字；填写说明显示在输入框下方或通过半透明占位提示呈现。
 - **形象与身份**：高级设置可填形象（图片，最大 256 KB，显示在编辑器和列表）、性别（预设男/女/暂不透露，也可自定义）、角色类型（预设原创角色/二创角色/偶像明星/历史人物/AI 工具/其他，也可自定义）和身份。
 - **资料与背景**：可填对外简介、生日（年份可选；填写时月和日必填）、星座（由生日自动计算并锁定，不可手填）、MBTI（可选）和角色背景（出身、经历、世界观等）。
-- **关系与称呼**：可填角色关系（预设恋人/朋友/亲人/宠物/其他，也可自定义）、关系网络（每条包含角色名、关系和详细内容，可追加多条）以及可选的自称和设备称呼。填写自称或设备称呼后，动态上下文会生成对应规则，要求只使用指定称呼并约束转述归属、第三人称自称和设备主语用词。
-- **对话与情绪**：高级设置可填开场白、多轮 Q/A 对话风格、说话风格、情绪反馈和角色声音，以及 **屏蔽 emoji** 和 **屏蔽时间** 开关。开场白、对话风格、说话风格和情绪反馈只作为上下文注入，不会自动发送到会话；角色声音从当前 DSH TTS 配置读取可用音色。
+- **关系与称呼**：可填角色关系（预设恋人/朋友/亲人/宠物/其他，也可自定义）、关系网络（每条包含角色名、可选别名、关系和详细内容，可追加多条）以及可选的自称和设备称呼。填写自称或设备称呼后，动态上下文会生成对应规则，要求只使用指定称呼并约束转述归属、第三人称自称和设备主语用词。
+- **对话与情绪**：高级设置可填开场白、多轮 Q/A 对话风格、说话风格、角色声音，以及 **屏蔽 emoji** 和 **屏蔽时间** 开关。情绪反馈按 6 种情绪（开心/悲伤/愤怒/恐惧/嫉妒/紧张）× 3 个强度（普通/很强/极强）分格填写，并允许追加一条通用补充说明；旧版单段情绪反馈会保留到补充说明中。开场白、对话风格、说话风格和情绪反馈只作为上下文注入，不会自动发送到会话；角色声音从当前 DSH TTS 配置读取可用音色。
 - **旧数据兼容**：v1.1.0 之前保存、缺少称呼的人设仍可加载和注入；编辑保存时须补齐称呼，其他缺失字段按空值或默认值读取，不自动推断。
 - **注入预览**：在编辑表单中一键查看当前表单保存后真正会注入的动态上下文；预览与运行时使用同一生成函数，包含固定安全边界。
-- **JSON 导入/导出**：导出已保存的全部人设（不含草稿与会话选择），格式为 v6；导入兼容 v1/v2/v3/v4/v5/v6，按名字（忽略大小写）跳过已存在项，先全量校验再一次性写入，失败不会部分导入；单文件上限 10 MB。
+- **JSON 导入/导出**：导出已保存的全部人设（不含草稿与会话选择），格式为 v7；导入兼容 v1/v2/v3/v4/v5/v6/v7，按名字（忽略大小写）跳过已存在项，先全量校验再一次性写入，失败不会部分导入；单文件上限 10 MB。
 - **标签与收藏**：每个人设最多 10 个标签（每个最多 32 字符），可标记收藏；两者随 JSON 导入导出。
-- **列表搜索与筛选**：人设列表可按昵称、称呼、身份、性别、生日、星座、MBTI、标签、对外简介、角色背景、开场白、对话、说话风格、情绪反馈、详细设定、角色关系、关系网络、角色类型或角色声音搜索，并可只看收藏。
+- **列表搜索与筛选**：人设列表可按昵称、称呼、身份、性别、生日、星座、MBTI、标签、对外简介、角色背景、开场白、对话、说话风格、情绪反馈、详细设定、角色关系、关系网络（含别名）、角色类型或角色声音搜索，并可只看收藏。
 - **复制人设**：在编辑表单中点击 **复制人设**，把当前表单内容复制为带唯一昵称的新草稿，保存后生效。
 - **内置模板**：支持从技术评审、写作伙伴、知识讲解三个内置模板新建草稿；模板只预填表单，保存后才会写入人设库。
 - **资料导入与 JSON 模板**：标题栏 **导入资料** 从 JSON、Markdown 或 TXT 文件解析出字段后先进入**导入预览**，可逐字段修改或忽略后再应用到新的未保存草稿；取消预览不会改动当前表单，也不会自动保存或覆盖已有人设。**JSON 模板** 可下载单个人设模板。格式与导入规则见下文。
@@ -42,7 +42,7 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维�
 ## 使用方式
 
 1. 点击左侧栏 **角色人设**，打开工作台。
-2. 点击 **新建人设**，填写昵称、称呼（角色对用户的称呼）和详细设定；展开 **高级设置** 可按需填写形象、性别、角色类型、身份、对外简介、生日、MBTI、角色背景、角色关系、关系网络、自称、设备称呼、开场白、对话风格、说话风格、情绪反馈、角色声音、屏蔽 emoji、屏蔽时间、标签和收藏。生日填写时月和日必填，年份可选；星座会随生日自动填写且不可手动修改。性别、角色关系、角色类型可从预设建议选择，也可直接输入自定义值。
+2. 点击 **新建人设**，填写昵称、称呼（角色对用户的称呼）和详细设定；展开 **高级设置** 可按需填写形象、性别、角色类型、身份、对外简介、生日、MBTI、角色背景、角色关系、关系网络、自称、设备称呼、开场白、对话风格、说话风格、情绪反馈、角色声音、屏蔽 emoji、屏蔽时间、标签和收藏。生日填写时月和日必填，年份可选；星座会随生日自动填写且不可手动修改。关系网络可填写别名；情绪反馈按 6 种情绪 × 3 档填写，并可写补充说明。性别、角色关系、角色类型可从预设建议选择，也可直接输入自定义值。
 3. 打开任意会话，在输入框上方的 **角色人设** 下拉框中选择人设；选择其他昵称会替换当前选择，选择 **未选择** 会清除选择。
 4. 回到工作台修改同一个人设并保存后，所有正在使用它的会话会在下一步同步使用新内容，无需重新选择；工具栏中的昵称也会随之更新。
 5. 删除人设会同时清除所有会话对它的选择。
@@ -73,7 +73,7 @@ ctx.systemPrompt.context({
 ```
 
 - 上下文文本按 `session.id` 读取该会话当前选中的人设。
-- 上下文会写入昵称、性别（默认「暂不透露」）、可选生日、由生日自动计算的星座、可选 MBTI、可选身份、角色关系、角色类型、关系网络、称呼规则、对外简介、可选角色背景、可选开场白、说话风格、情绪反馈和多轮 Q/A 对话示例；开启 **屏蔽 emoji** 或 **屏蔽时间** 时追加对应约束。未填写的可选文本字段不产生对应行，形象、标签、收藏和角色声音不注入上下文。对用户的称呼会生成固定规则（只使用该称呼，转述时也归属到该称呼），填写自称或设备称呼时再追加对应规则；旧数据缺少新字段时省略对应行或使用默认空值，原有人设内容照常注入。
+- 上下文会写入昵称、性别（默认「暂不透露」）、可选生日、由生日自动计算的星座、可选 MBTI、可选身份、角色关系、角色类型、关系网络（含别名）、称呼规则、对外简介、可选角色背景、可选开场白、说话风格、情绪反馈（按情绪与强度分条，并附补充说明）和多轮 Q/A 对话示例；开启 **屏蔽 emoji** 或 **屏蔽时间** 时追加对应约束。未填写的可选文本字段不产生对应行，形象、标签、收藏和角色声音不注入上下文。对用户的称呼会生成固定规则（只使用该称呼，转述时也归属到该称呼），填写自称或设备称呼时再追加对应规则；旧数据缺少新字段时省略对应行或使用默认空值，原有人设内容照常注入。
 - DSH 把动态上下文存成可重建的 `runtime-context` 快照；上下文压缩移除该快照后，下一次模型尝试会自动重新注入当前人设。
 - `interpolate: false` 保证人设内容里的 `{{...}}` 不会被当作模板变量解析。
 - 该动态上下文仅在当前 DSH profile 启用本插件时注册。
@@ -99,21 +99,22 @@ flowchart LR
 ## 数据与存储
 
 - 存储域：`persona_workbench`（版本 1，单表 `state`）。
-- 人设记录：`id`、`name`（昵称）、`userAddress`（称呼，角色对用户的称呼）、`selfAddress`（自称）、`deviceAddress`（设备称呼）、`identity`（身份）、`description`（对外简介）、`birthday`（`{ year, month, day }`，年份可为空）、`zodiac`（由生日自动推导并保存）、`mbti`、`background`（角色背景）、`speechStyle`（说话风格）、`emotionFeedback`（情绪反馈）、`relationships`（关系网络数组，每条为 `{ name, relation, detail }`）、`relationship`（角色关系：预设 `lover`/`friend`/`family`/`pet`/`other`，或自定义字符串）、`characterType`（角色类型：预设 `original`/`fanwork`/`idol`/`historical`/`ai-tool`/`other`，或自定义字符串）、`avatar`（形象 data URL）、`gender`（性别：预设 `male`/`female`/`undisclosed`，或自定义字符串）、`greeting`（开场白）、`dialogues`（对话风格 Q/A 数组）、`voice`（角色声音，DSH TTS 音色 ID）、`blockEmoji`、`blockTime`、`tags`（标签数组）、`favorite`（收藏）、`prompt`（详细设定）、`revision`、`createdAt`、`updatedAt`。
+- 人设记录：`id`、`name`（昵称）、`userAddress`（称呼，角色对用户的称呼）、`selfAddress`（自称）、`deviceAddress`（设备称呼）、`identity`（身份）、`description`（对外简介）、`birthday`（`{ year, month, day }`，年份可为空）、`zodiac`（由生日自动推导并保存）、`mbti`、`background`（角色背景）、`speechStyle`（说话风格）、`emotionFeedback`（情绪反馈对象：`happy`/`sad`/`angry`/`fear`/`jealous`/`nervous` 各含 `mild`/`strong`/`extreme`，另有 `note`）、`relationships`（关系网络数组，每条为 `{ name, alias, relation, detail }`）、`relationship`（角色关系：预设 `lover`/`friend`/`family`/`pet`/`other`，或自定义字符串）、`characterType`（角色类型：预设 `original`/`fanwork`/`idol`/`historical`/`ai-tool`/`other`，或自定义字符串）、`avatar`（形象 data URL）、`gender`（性别：预设 `male`/`female`/`undisclosed`，或自定义字符串）、`greeting`（开场白）、`dialogues`（对话风格 Q/A 数组）、`voice`（角色声音，DSH TTS 音色 ID）、`blockEmoji`、`blockTime`、`tags`（标签数组）、`favorite`（收藏）、`prompt`（详细设定）、`revision`、`createdAt`、`updatedAt`。
 - 会话选择：`sessionId -> personaId`；一个人设可以被多个会话选择，但一个会话只有一个选择。
 - 删除人设时清除所有指向它的选择；`selections` 中的 id 会做存在性校验。
-- 限制：昵称最多 80 字符，称呼、自称、设备称呼各最多 80 字符，身份、对外简介各最多 240 字符，性别、角色关系、角色类型各最多 80 字符（支持预设外的自定义值），MBTI 最多 32 字符，角色背景最多 8000 字符，说话风格最多 2000 字符，情绪反馈最多 4000 字符，关系网络最多 20 条且每条的角色名/关系各最多 80 字符、详细内容最多 1000 字符，角色声音最多 160 字符，开场白最多 2000 字符，详细设定最多 16000 字符，标签最多 10 个且每个最多 32 字符，对话风格最多 20 轮且每条问答最多 1000 字符，形象图片最大 256 KB；生日年份可为空，填写时月日必填且需为有效日期；昵称唯一（忽略大小写）。
-- 旧数据：缺少称呼或身份的历史记录按空值读取；缺少 `selfAddress`/`deviceAddress`/`avatar`/`greeting`/`relationship`/`characterType`/`voice` 按空字符串读取，缺少 `gender` 按 `undisclosed` 读取，缺少 `birthday` 按 `{ year: '', month: '', day: '' }` 读取，缺少 `zodiac`/`mbti`/`background`/`speechStyle`/`emotionFeedback` 按空字符串读取，缺少 `relationships`/`dialogues`/`tags` 按空数组读取，缺少 `favorite`/`blockEmoji`/`blockTime` 按 false 读取；仍可注入原有人设内容，编辑保存时必须补齐称呼。
+- 限制：昵称最多 80 字符，称呼、自称、设备称呼各最多 80 字符，身份、对外简介各最多 240 字符，性别、角色关系、角色类型各最多 80 字符（支持预设外的自定义值），MBTI 最多 32 字符，角色背景最多 8000 字符，说话风格最多 2000 字符，情绪反馈每格最多 500 字符、补充说明最多 4000 字符，关系网络最多 20 条且每条的角色名/别名/关系各最多 80 字符、详细内容最多 1000 字符，角色声音最多 160 字符，开场白最多 2000 字符，详细设定最多 16000 字符，标签最多 10 个且每个最多 32 字符，对话风格最多 20 轮且每条问答最多 1000 字符，形象图片最大 256 KB；生日年份可为空，填写时月日必填且需为有效日期；昵称唯一（忽略大小写）。
+- 旧数据：缺少称呼或身份的历史记录按空值读取；缺少 `selfAddress`/`deviceAddress`/`avatar`/`greeting`/`relationship`/`characterType`/`voice` 按空字符串读取，缺少 `gender` 按 `undisclosed` 读取，缺少 `birthday` 按 `{ year: '', month: '', day: '' }` 读取，缺少 `zodiac`/`mbti`/`background`/`speechStyle` 按空字符串读取，缺少 `emotionFeedback` 按空对象读取（v1.10 的单段情绪反馈文本会自动转入 `note`），缺少 `relationships`/`dialogues`/`tags` 按空数组读取（关系条目缺少 `alias` 按空字符串读取），缺少 `favorite`/`blockEmoji`/`blockTime` 按 false 读取；仍可注入原有人设内容，编辑保存时必须补齐称呼。
 
 ### 资料导入与 JSON 模板
 
 - 标题栏 **导入资料** 接受 `.json`、`.md`、`.markdown` 和 `.txt` 文件，解析后先显示**导入预览**，逐一列出识别出的字段；可修改字段值或取消勾选来忽略字段，点击 **应用到编辑表单** 后才生成**新的未保存草稿**，取消预览不会改动当前表单。不会写入、替换或自动保存任何已保存人设；当前草稿有未保存修改时，应用前会再次确认。
 - 资料文件上限 10 MB；文件内容在浏览器内解析，不会离开本地。文本优先按 UTF-8 解码，兼容 UTF-16 BOM 和 GB18030 回退。
-- **JSON 文件**：可以是单个人设对象，也可以是只含一个人设的导出信封；支持导出字段名以及中文字段名/常见别名。`birthday` 可以是 `{ year, month, day }` 对象，也可以是 `YYYY-MM-DD`（年份可省略为 `MM-DD`）字符串；`zodiac` 由生日自动推导，手填值会被忽略。关系网络为 `{ name, relation, detail }` 数组。多人备份请使用 **导入备份**。
+- **JSON 文件**：可以是单个人设对象，也可以是只含一个人设的导出信封；支持导出字段名以及中文字段名/常见别名。`birthday` 可以是 `{ year, month, day }` 对象，也可以是 `YYYY-MM-DD`（年份可省略为 `MM-DD`）字符串；`zodiac` 由生日自动推导，手填值会被忽略。关系网络为 `{ name, alias, relation, detail }` 数组。情绪反馈可填 6 种情绪 × 3 档的对象；旧版字符串会转入补充说明。多人备份请使用 **导入备份**。
 - **Markdown / TXT 文件**：支持 `# 角色名字`、`## 角色设定` 这类标题，或 `角色名字：...`、`角色类型: ...` 这类“字段：值”行；字段名支持常见中文别名。没有可识别字段的纯文本会放入 **详细设定**。若文档开头是未识别的 Markdown 标题且没有名字字段，该标题会用作昵称。
 - **生日** 支持 `1995-04-23`、`1995年4月23日`、`04-23`、`4月23日` 等格式；年份可省略。填写时月和日必须齐全，日期必须有效。
+- **情绪反馈** 在 JSON 中可使用 `emotionFeedback` 对象：`happy`/`sad`/`angry`/`fear`/`jealous`/`nervous` 各含 `mild`/`strong`/`extreme`，另有 `note`；也兼容中文情绪键和“普通/很/十分”等档位键。Markdown / TXT 中的 `情绪反馈` 段落会整体保存到 `note`，不会自动拆格。
 - **对话风格** 段落支持 `Q:` / `A:`、`Q1:` / `A1:`、`问：` / `答：` 等格式，按 Q/A 成对读取；不完整的问答对不会进入草稿。
-- **关系网络** 段落建议每行以 `-` 开头，用 `|` 分隔角色名、关系和详细内容，例如 `- 阿澈 | 朋友 | 负责导航`；也支持 `角色名：阿澈；关系：朋友；详情：负责导航` 这种带标签的格式。缺少角色名或关系的条目不进入草稿。
+- **关系网络** 段落建议每行以 `-` 开头，可使用三种写法：`角色名 | 关系 | 详细内容`（沿用旧格式）、`角色名 | 别名 | 关系 | 详细内容`，或带标签的 `角色名：阿澈；别名：小澈；关系：朋友；详情：负责导航`。缺少角色名或关系的条目不进入草稿。
 - **屏蔽 emoji / 屏蔽时间 / 收藏** 等开关支持 `true`/`false`、`是`/`否`、`开启`/`关闭` 等值。
 - **JSON 模板** 可从标题栏按钮下载；结构示例：
 
@@ -133,9 +134,21 @@ flowchart LR
   "mbti": "INTJ",
   "background": "Describe where this persona comes from, what they experienced, and how they see the world.",
   "speechStyle": "Describe how this persona speaks, including catchphrases or verbal habits.",
-  "emotionFeedback": "Describe how this persona acts when happy, angry, or otherwise emotional.",
+  "emotionFeedback": {
+    "happy": {
+      "mild": "Laughs and shares the moment.",
+      "strong": "Becomes noticeably excited.",
+      "extreme": "Can talk about it for hours."
+    },
+    "sad": { "mild": "", "strong": "", "extreme": "" },
+    "angry": { "mild": "", "strong": "", "extreme": "" },
+    "fear": { "mild": "", "strong": "", "extreme": "" },
+    "jealous": { "mild": "", "strong": "", "extreme": "" },
+    "nervous": { "mild": "", "strong": "", "extreme": "" },
+    "note": ""
+  },
   "relationships": [
-    { "name": "Alex", "relation": "friend", "detail": "A close companion who shares the persona's adventures." }
+    { "name": "Alex", "alias": "Al", "relation": "friend", "detail": "A close companion who shares the persona's adventures." }
   ],
   "greeting": "Hello! How can I help you today?",
   "dialogues": [
@@ -153,13 +166,13 @@ flowchart LR
 - 模板中的 `avatar` 需要是 `data:image/...;base64,...` 字符串；`voice` 需要在当前 DSH TTS 提供商中存在。导入后仍可手动替换图片或选择音色。
 - `gender`、`relationship`、`characterType` 可使用预设值，也可填写任意自定义文本；预设文本与常见标签会自动映射，未识别的非空文本按自定义值保留。
 - `birthday` 的 `year` 可留空，但 `month` 和 `day` 必填且需组成有效日期；`zodiac` 不在单人人设模板中手填，由生日自动计算。备份导出会包含推导后的 `zodiac` 字段。
-- `background`、`speechStyle`、`emotionFeedback` 为可选文本；`relationships` 每个条目需有 `name` 和 `relation`，`detail` 可选。
+- `background`、`speechStyle` 为可选文本。`emotionFeedback` 的 18 个情绪格与 `note` 均可留空；`note` 也用于保存旧版单段情绪反馈或 Markdown/TXT 自由文本。`relationships` 每个条目需有 `name` 和 `relation`，`alias` 与 `detail` 可选。
 
 ### JSON 格式
 
-- 导出结构：`{ "format": "dsh-persona-workbench", "version": 6, "exportedAt": "...", "personas": [{ "name", "userAddress", "selfAddress", "deviceAddress", "identity", "description", "birthday", "zodiac", "mbti", "background", "speechStyle", "emotionFeedback", "relationships", "relationship", "characterType", "avatar", "gender", "greeting", "dialogues", "voice", "blockEmoji", "blockTime", "tags", "favorite", "prompt" }] }`；不包含 id、revision、时间戳、会话选择或未保存草稿。
-- 导入接受上述 `format` 和 `version: 1`、`2`、`3`、`4`、`5` 或 `6`；按名字（忽略大小写）跳过已存在项，其余生成新 id、`revision: 1` 和当前时间戳。
-- 版本兼容：v1 只读取核心字段；v2 增加 `tags`/`favorite`；v3 增加 `selfAddress`/`deviceAddress`；v4 增加 `avatar`/`gender`/`greeting`/`dialogues`；v5 增加 `relationship`/`characterType`/`voice`/`blockEmoji`/`blockTime`；v6 增加 `birthday`/`zodiac`/`mbti`/`background`/`speechStyle`/`emotionFeedback`/`relationships`。`zodiac` 由 `birthday` 自动推导，导入时会忽略手填值。缺失字段按空字符串、空数组、false 或 `undisclosed` 处理。为了兼容旧备份，缺少 `userAddress` 或 `identity` 的条目按空值导入；每个条目通过字段长度校验。
+- 导出结构：`{ "format": "dsh-persona-workbench", "version": 7, "exportedAt": "...", "personas": [{ "name", "userAddress", "selfAddress", "deviceAddress", "identity", "description", "birthday", "zodiac", "mbti", "background", "speechStyle", "emotionFeedback", "relationships", "relationship", "characterType", "avatar", "gender", "greeting", "dialogues", "voice", "blockEmoji", "blockTime", "tags", "favorite", "prompt" }] }`；不包含 id、revision、时间戳、会话选择或未保存草稿。
+- 导入接受上述 `format` 和 `version: 1`、`2`、`3`、`4`、`5`、`6` 或 `7`；按名字（忽略大小写）跳过已存在项，其余生成新 id、`revision: 1` 和当前时间戳。
+- 版本兼容：v1 只读取核心字段；v2 增加 `tags`/`favorite`；v3 增加 `selfAddress`/`deviceAddress`；v4 增加 `avatar`/`gender`/`greeting`/`dialogues`；v5 增加 `relationship`/`characterType`/`voice`/`blockEmoji`/`blockTime`；v6 增加 `birthday`/`zodiac`/`mbti`/`background`/`speechStyle`/`emotionFeedback`/`relationships`（其中情绪反馈是单段文本）；v7 把 `emotionFeedback` 改为 6×3 结构并给关系条目增加 `alias`，同时兼容读取 v6 的单段文本并转入 `note`。`zodiac` 由 `birthday` 自动推导，导入时会忽略手填值。缺失字段按空字符串、空对象、空数组、false 或 `undisclosed` 处理。为了兼容旧备份，缺少 `userAddress` 或 `identity` 的条目按空值导入；每个条目通过字段长度校验。
 - 导入先校验整个文件再一次性写入；任一条目校验失败则不会导入任何内容。单文件及请求上限为 10 MB。
 
 ## 架构
@@ -212,7 +225,7 @@ node test/host.test.mjs
 node test/client.test.mjs
 ```
 
-Host 逻辑测试覆盖 CRUD、三项必填字段（昵称/称呼/详细设定）、可选身份、形象/性别/开场白/对话风格/关系/类型/声音/屏蔽开关校验与注入、生日与星座、MBTI/角色背景/说话风格/情绪反馈/关系网络的校验与注入、可选自称/设备称呼与称呼规则、标签与收藏校验、每会话单选、人设更新后上下文读取最新文本、旧数据兼容、注入预览、JSON 导入（v1-v6）去重与原子校验、TTS 配置读取、删除清理、并发写、版本冲突、重启持久化、权限校验；Client 测试覆盖 JSON 模板、JSON/Markdown/TXT 解析、导入预览字段选择、资料草稿生成以及新字段解析。
+Host 逻辑测试覆盖 CRUD、三项必填字段（昵称/称呼/详细设定）、可选身份、形象/性别/开场白/对话风格/关系/类型/声音/屏蔽开关校验与注入、生日与星座、MBTI/角色背景/说话风格/三层情绪反馈/关系网络（含别名）的校验与注入、v6 单段情绪反馈迁移、可选自称/设备称呼与称呼规则、标签与收藏校验、每会话单选、人设更新后上下文读取最新文本、旧数据兼容、注入预览、JSON 导入（v1-v7）去重与原子校验、TTS 配置读取、删除清理、并发写、版本冲突、重启持久化、权限校验；Client 测试覆盖 JSON 模板、JSON/Markdown/TXT 解析、导入预览字段选择、资料草稿生成以及新字段解析。
 
 本工作区使用 `dsh-plugin-delivery` skill 的 CLI 做校验、版本提交与推送：
 
@@ -241,9 +254,10 @@ dsh-persona-workbench/
    └─ client.test.mjs       # 资料解析与模板回归测试
 ```
 
-## 相关仓库
+## 相关仓库与参考
 
 - [liya-persona-authoring](https://github.com/feverZHONG/liya-persona-authoring) —— 给 AI agent 写身份文件的方法论与角色设定模板
+- [角色设定模板 v1.2](https://www.bilibili.com/read/cv47543229/) —— 三层情绪反馈与人物关系字段格式参考
 
 ## 许可
 
@@ -256,4 +270,4 @@ dsh-persona-workbench/
 
 ---
 
-*DSH 角色人设工作台 · v1.10.0 · [feverZHONG](https://github.com/feverZHONG)*
+*DSH 角色人设工作台 · v1.11.0 · [feverZHONG](https://github.com/feverZHONG)*

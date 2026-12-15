@@ -8,9 +8,9 @@ window.__ModuleLoader__.load({
     const NS = 'persona-workbench'
     const PANEL_ID = 'persona-workbench'
     const BASE = 'persona-workbench'
-    const LIMITS = { name: 80, userAddress: 80, selfAddress: 80, deviceAddress: 80, identity: 240, description: 240, gender: 80, relationship: 80, characterType: 80, mbti: 32, background: 8000, speechStyle: 2000, emotionFeedback: 4000, relationshipCount: 20, relationshipFieldLength: 80, relationshipDetailLength: 1000, voice: 160, greeting: 2000, dialogueCount: 20, dialogueLength: 1000, prompt: 16000, tagCount: 10, tagLength: 32 }
+    const LIMITS = { name: 80, userAddress: 80, selfAddress: 80, deviceAddress: 80, identity: 240, description: 240, gender: 80, relationship: 80, characterType: 80, mbti: 32, background: 8000, speechStyle: 2000, emotionCellLength: 500, emotionNoteLength: 4000, relationshipCount: 20, relationshipFieldLength: 80, relationshipDetailLength: 1000, voice: 160, greeting: 2000, dialogueCount: 20, dialogueLength: 1000, prompt: 16000, tagCount: 10, tagLength: 32 }
     const EXPORT_FORMAT = 'dsh-persona-workbench'
-    const EXPORT_VERSION = 6
+    const EXPORT_VERSION = 7
     const IMPORT_MAX_BYTES = 10 * 1024 * 1024
     const AVATAR_MAX_BYTES = 256 * 1024
     const AVATAR_DATA_MAX = 400000
@@ -48,6 +48,19 @@ window.__ModuleLoader__.load({
       ['aquarius', 'workbench.zodiacAquarius'],
       ['pisces', 'workbench.zodiacPisces'],
     ]
+    const EMOTION_OPTIONS = [
+      ['happy', 'workbench.emotionHappy'],
+      ['sad', 'workbench.emotionSad'],
+      ['angry', 'workbench.emotionAngry'],
+      ['fear', 'workbench.emotionFear'],
+      ['jealous', 'workbench.emotionJealous'],
+      ['nervous', 'workbench.emotionNervous'],
+    ]
+    const EMOTION_TIER_OPTIONS = [
+      ['mild', 'workbench.emotionTierMild'],
+      ['strong', 'workbench.emotionTierStrong'],
+      ['extreme', 'workbench.emotionTierExtreme'],
+    ]
     function optionDisplayText(value, options, t) {
       if (typeof value !== 'string' || value.length === 0) return ''
       const option = options.find(([token]) => token === value)
@@ -62,7 +75,7 @@ window.__ModuleLoader__.load({
       }
       return text
     }
-    const EMPTY_DRAFT = { name: '', userAddress: '', selfAddress: '', deviceAddress: '', identity: '', description: '', relationship: '', characterType: '', birthday: { year: '', month: '', day: '' }, mbti: '', background: '', speechStyle: '', emotionFeedback: '', relationships: [], avatar: '', gender: 'undisclosed', greeting: '', dialogues: [], voice: '', blockEmoji: false, blockTime: false, tagsText: '', favorite: false, prompt: '' }
+    const EMPTY_DRAFT = { name: '', userAddress: '', selfAddress: '', deviceAddress: '', identity: '', description: '', relationship: '', characterType: '', birthday: { year: '', month: '', day: '' }, mbti: '', background: '', speechStyle: '', emotionFeedback: emptyEmotionFeedback(), relationships: [], avatar: '', gender: 'undisclosed', greeting: '', dialogues: [], voice: '', blockEmoji: false, blockTime: false, tagsText: '', favorite: false, prompt: '' }
     function birthdayDaysInMonth(month, year) {
       if (month === 2) {
         if (year === null) return 29
@@ -150,6 +163,7 @@ window.__ModuleLoader__.load({
         if (item === null || typeof item !== 'object' || Array.isArray(item)) continue
         result.push({
           name: typeof item.name === 'string' ? item.name : '',
+          alias: typeof item.alias === 'string' ? item.alias : '',
           relation: typeof item.relation === 'string' ? item.relation : '',
           detail: typeof item.detail === 'string' ? item.detail : '',
         })
@@ -164,6 +178,7 @@ window.__ModuleLoader__.load({
       if (a.length !== b.length) return false
       for (let index = 0; index < a.length; index += 1) {
         if (a[index].name !== b[index].name
+          || a[index].alias !== b[index].alias
           || a[index].relation !== b[index].relation
           || a[index].detail !== b[index].detail) return false
       }
@@ -173,11 +188,95 @@ window.__ModuleLoader__.load({
       if (!Array.isArray(relationships)) return false
       return relationships.some(item => {
         const name = typeof item.name === 'string' ? item.name.trim() : ''
+        const alias = typeof item.alias === 'string' ? item.alias.trim() : ''
         const relation = typeof item.relation === 'string' ? item.relation.trim() : ''
         const detail = typeof item.detail === 'string' ? item.detail.trim() : ''
-        return (name.length > 0 || relation.length > 0 || detail.length > 0)
+        return (name.length > 0 || alias.length > 0 || relation.length > 0 || detail.length > 0)
           && (name.length === 0 || relation.length === 0)
       })
+    }
+    function emptyEmotionFeedback() {
+      return {
+        happy: { mild: '', strong: '', extreme: '' },
+        sad: { mild: '', strong: '', extreme: '' },
+        angry: { mild: '', strong: '', extreme: '' },
+        fear: { mild: '', strong: '', extreme: '' },
+        jealous: { mild: '', strong: '', extreme: '' },
+        nervous: { mild: '', strong: '', extreme: '' },
+        note: '',
+      }
+    }
+    function normalizeEmotionFeedback(raw) {
+      const result = emptyEmotionFeedback()
+      if (raw === undefined || raw === null) return result
+      if (typeof raw === 'string') {
+        result.note = raw.trim()
+        return result
+      }
+      if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return result
+      for (const [key, value] of Object.entries(raw)) {
+        const normalizedKey = normalizeProfileKey(key)
+        if (EMOTION_NOTE_ALIASES.has(normalizedKey)) {
+          if (typeof value === 'string') result.note = value.trim()
+          continue
+        }
+        const emotion = EMOTION_KEY_MAP.get(normalizedKey)
+        if (emotion === undefined) continue
+        if (typeof value === 'string') {
+          result[emotion].mild = value.trim()
+          continue
+        }
+        if (value === null || typeof value !== 'object' || Array.isArray(value)) continue
+        for (const [tierKey, tierValue] of Object.entries(value)) {
+          const tier = EMOTION_TIER_MAP.get(normalizeProfileKey(tierKey))
+          if (tier !== undefined && typeof tierValue === 'string') {
+            result[emotion][tier] = tierValue.trim()
+          }
+        }
+      }
+      return result
+    }
+    function emotionFeedbackFilled(value) {
+      if (typeof value === 'string') return value.trim().length > 0
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+      if (typeof value.note === 'string' && value.note.trim().length > 0) return true
+      for (const [emotion] of EMOTION_OPTIONS) {
+        const tiers = value[emotion]
+        if (tiers === null || typeof tiers !== 'object' || Array.isArray(tiers)) continue
+        for (const [tier] of EMOTION_TIER_OPTIONS) {
+          if (typeof tiers[tier] === 'string' && tiers[tier].trim().length > 0) return true
+        }
+      }
+      return false
+    }
+    function sameEmotionFeedback(a, b) {
+      if (a === b) return true
+      if (typeof a === 'string' || typeof b === 'string') return false
+      if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false
+      if ((typeof a.note === 'string' ? a.note : '') !== (typeof b.note === 'string' ? b.note : '')) return false
+      for (const [emotion] of EMOTION_OPTIONS) {
+        const aTiers = a[emotion] !== null && typeof a[emotion] === 'object' ? a[emotion] : {}
+        const bTiers = b[emotion] !== null && typeof b[emotion] === 'object' ? b[emotion] : {}
+        for (const [tier] of EMOTION_TIER_OPTIONS) {
+          if ((typeof aTiers[tier] === 'string' ? aTiers[tier] : '')
+            !== (typeof bTiers[tier] === 'string' ? bTiers[tier] : '')) return false
+        }
+      }
+      return true
+    }
+    function emotionFeedbackValues(value) {
+      if (typeof value === 'string') return value.trim().length > 0 ? [value] : []
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) return []
+      const values = []
+      if (typeof value.note === 'string' && value.note.length > 0) values.push(value.note)
+      for (const [emotion] of EMOTION_OPTIONS) {
+        const tiers = value[emotion]
+        if (tiers === null || typeof tiers !== 'object' || Array.isArray(tiers)) continue
+        for (const [tier] of EMOTION_TIER_OPTIONS) {
+          if (typeof tiers[tier] === 'string' && tiers[tier].length > 0) values.push(tiers[tier])
+        }
+      }
+      return values
     }
     function parseTagsText(text) {
       const tags = []
@@ -239,7 +338,7 @@ window.__ModuleLoader__.load({
         mbti: typeof persona.mbti === 'string' ? persona.mbti : '',
         background: typeof persona.background === 'string' ? persona.background : '',
         speechStyle: typeof persona.speechStyle === 'string' ? persona.speechStyle : '',
-        emotionFeedback: typeof persona.emotionFeedback === 'string' ? persona.emotionFeedback : '',
+        emotionFeedback: normalizeEmotionFeedback(persona.emotionFeedback),
         relationships: relationshipsFromPersona(persona.relationships),
         avatar: typeof persona.avatar === 'string' ? persona.avatar : '',
         gender: typeof persona.gender === 'string' && persona.gender.length > 0 ? persona.gender : 'undisclosed',
@@ -266,7 +365,7 @@ window.__ModuleLoader__.load({
         && a.mbti === b.mbti
         && a.background === b.background
         && a.speechStyle === b.speechStyle
-        && a.emotionFeedback === b.emotionFeedback
+        && sameEmotionFeedback(a.emotionFeedback, b.emotionFeedback)
         && sameRelationships(a.relationships, b.relationships)
         && a.avatar === b.avatar
         && a.gender === b.gender
@@ -295,9 +394,17 @@ window.__ModuleLoader__.load({
       mbti: 'INTJ',
       background: 'Describe where this persona comes from, what they experienced, and how they see the world.',
       speechStyle: 'Describe how this persona speaks, including catchphrases or verbal habits.',
-      emotionFeedback: 'Describe how this persona acts when happy, angry, or otherwise emotional.',
+      emotionFeedback: {
+        happy: { mild: 'Laughs and shares the moment.', strong: 'Becomes noticeably excited.', extreme: 'Can talk about it for hours.' },
+        sad: { mild: '', strong: '', extreme: '' },
+        angry: { mild: '', strong: '', extreme: '' },
+        fear: { mild: '', strong: '', extreme: '' },
+        jealous: { mild: '', strong: '', extreme: '' },
+        nervous: { mild: '', strong: '', extreme: '' },
+        note: '',
+      },
       relationships: [
-        { name: 'Alex', relation: 'friend', detail: 'A close companion who shares the persona\'s adventures.' },
+        { name: 'Alex', alias: 'Al', relation: 'friend', detail: 'A close companion who shares the persona\'s adventures.' },
       ],
       greeting: 'Hello! How can I help you today?',
       dialogues: [
@@ -393,6 +500,20 @@ window.__ModuleLoader__.load({
     const BOOLEAN_VALUE_MAP = makeNormalizedMap({
       true: ['true', '1', 'yes', 'y', 'on', '是', '开启', '启用', '屏蔽', '需要', '对', '√'],
       false: ['false', '0', 'no', 'n', 'off', '否', '关闭', '禁用', '不需要', '不用', '不打勾', '×', 'x'],
+    })
+    const EMOTION_NOTE_ALIASES = new Set(['note', 'notes', '备注', '补充说明', '补充', '说明'].map(alias => normalizeProfileKey(alias)))
+    const EMOTION_KEY_MAP = makeNormalizedMap({
+      happy: ['happy', 'joy', '开心', '高兴', '快乐'],
+      sad: ['sad', 'sadness', '悲伤', '难过', '伤心'],
+      angry: ['angry', 'anger', '愤怒', '生气'],
+      fear: ['fear', 'fearful', '恐惧', '害怕'],
+      jealous: ['jealous', 'jealousy', '嫉妒', '吃醋'],
+      nervous: ['nervous', 'nervousness', '紧张', '焦虑'],
+    })
+    const EMOTION_TIER_MAP = makeNormalizedMap({
+      mild: ['mild', 'low', 'base', 'normal', '普通', '轻度', '常态'],
+      strong: ['strong', 'high', 'very', '强烈', '很强', '很'],
+      extreme: ['extreme', 'max', 'intense', '极端', '极强', '十分'],
     })
 
     function normalizeProfileBoolean(value) {
@@ -494,21 +615,23 @@ window.__ModuleLoader__.load({
 
     function normalizeProfileRelationships(value) {
       const rows = []
-      const pushRow = (nameRaw, relationRaw, detailRaw) => {
+      const pushRow = (nameRaw, aliasRaw, relationRaw, detailRaw) => {
         const name = typeof nameRaw === 'string' ? nameRaw.trim() : ''
+        const alias = typeof aliasRaw === 'string' ? aliasRaw.trim() : ''
         const relation = typeof relationRaw === 'string' ? relationRaw.trim() : ''
         const detail = typeof detailRaw === 'string' ? detailRaw.trim() : ''
         if (name.length === 0 || relation.length === 0) return
         if (rows.length >= LIMITS.relationshipCount) return
-        rows.push({ name, relation, detail })
+        rows.push({ name, alias, relation, detail })
       }
       if (Array.isArray(value)) {
         for (const item of value) {
           if (item === null || typeof item !== 'object' || Array.isArray(item)) continue
           const name = item.name ?? item.characterName ?? item.character ?? item['角色名'] ?? item['角色']
+          const alias = item.alias ?? item.nickname ?? item.nickName ?? item['别名'] ?? item['外号'] ?? item['昵称']
           const relation = item.relation ?? item.relationship ?? item.type ?? item['关系']
           const detail = item.detail ?? item.details ?? item.description ?? item.content ?? item['详细内容'] ?? item['详情']
-          pushRow(name, relation, detail)
+          pushRow(name, alias, relation, detail)
         }
         return rows
       }
@@ -521,23 +644,30 @@ window.__ModuleLoader__.load({
           segments = line.split(/[；;]/).map(segment => segment.trim()).filter(Boolean)
         }
         if (segments.length < 2) continue
-        const labeled = { name: '', relation: '', detail: '' }
+        const labeled = { name: '', alias: '', relation: '', detail: '' }
         const positional = []
+        let hasLabeledSegment = false
         for (const segment of segments) {
           const match = /^([^:：]{1,20})[:：]\s*(.*)$/.exec(segment)
           if (match !== null) {
             const key = normalizeProfileKey(match[1])
             const text = match[2].trim()
-            if (['角色名', '角色', '姓名', '名字', 'name', 'character'].includes(key)) labeled.name = text
-            else if (['关系', 'relation', 'relationship'].includes(key)) labeled.relation = text
-            else if (['详情', '详细内容', '内容', 'detail', 'details', 'description'].includes(key)) labeled.detail = text
+            if (['角色名', '角色', '姓名', '名字', 'name', 'character'].includes(key)) { labeled.name = text; hasLabeledSegment = true }
+            else if (['别名', '外号', '昵称', 'alias', 'aliases', 'nickname'].includes(key)) { labeled.alias = text; hasLabeledSegment = true }
+            else if (['关系', 'relation', 'relationship'].includes(key)) { labeled.relation = text; hasLabeledSegment = true }
+            else if (['详情', '详细内容', '内容', 'detail', 'details', 'description'].includes(key)) { labeled.detail = text; hasLabeledSegment = true }
             else positional.push(segment)
           } else positional.push(segment)
+        }
+        if (!hasLabeledSegment && positional.length >= 4) {
+          labeled.name = positional.shift()
+          labeled.alias = positional.shift()
+          labeled.relation = positional.shift()
         }
         if (labeled.name.length === 0 && positional.length > 0) labeled.name = positional.shift()
         if (labeled.relation.length === 0 && positional.length > 0) labeled.relation = positional.shift()
         if (labeled.detail.length === 0 && positional.length > 0) labeled.detail = positional.join(' | ')
-        pushRow(labeled.name, labeled.relation, labeled.detail)
+        pushRow(labeled.name, labeled.alias, labeled.relation, labeled.detail)
       }
       return rows
     }
@@ -569,7 +699,7 @@ window.__ModuleLoader__.load({
       }
       const partial = {}
       const filled = new Set()
-      const stringFields = ['name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description', 'mbti', 'background', 'speechStyle', 'emotionFeedback', 'voice', 'prompt', 'greeting']
+      const stringFields = ['name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description', 'mbti', 'background', 'speechStyle', 'voice', 'prompt', 'greeting']
       for (const field of stringFields) {
         if (!(field in fields)) continue
         const raw = fields[field]
@@ -610,6 +740,13 @@ window.__ModuleLoader__.load({
         if (birthday !== null && (birthday.year.length > 0 || birthday.month.length > 0 || birthday.day.length > 0)) {
           partial.birthday = birthday
           filled.add('birthday')
+        }
+      }
+      if ('emotionFeedback' in fields) {
+        const emotionFeedback = normalizeEmotionFeedback(fields.emotionFeedback)
+        if (emotionFeedbackFilled(emotionFeedback)) {
+          partial.emotionFeedback = emotionFeedback
+          filled.add('emotionFeedback')
         }
       }
       for (const field of ['blockEmoji', 'blockTime', 'favorite']) {
@@ -655,6 +792,7 @@ window.__ModuleLoader__.load({
           ...partial,
           birthday: partial.birthday ? { ...partial.birthday } : { year: '', month: '', day: '' },
           dialogues: Array.isArray(partial.dialogues) ? partial.dialogues.map(item => ({ ...item })) : [],
+          emotionFeedback: normalizeEmotionFeedback(partial.emotionFeedback),
           relationships: Array.isArray(partial.relationships) ? partial.relationships.map(item => ({ ...item })) : [],
         },
         filledFields: [...filled],
@@ -829,7 +967,7 @@ window.__ModuleLoader__.load({
       { field: 'greeting', label: 'workbench.greetingLabel', kind: 'textarea', maxLength: LIMITS.greeting },
       { field: 'dialogues', label: 'workbench.dialoguesLabel', kind: 'dialogues' },
       { field: 'speechStyle', label: 'workbench.speechStyleLabel', kind: 'textarea', maxLength: LIMITS.speechStyle },
-      { field: 'emotionFeedback', label: 'workbench.emotionFeedbackLabel', kind: 'textarea', maxLength: LIMITS.emotionFeedback },
+      { field: 'emotionFeedback', label: 'workbench.emotionFeedbackLabel', kind: 'emotion' },
       { field: 'voice', label: 'workbench.voiceLabel', kind: 'text', maxLength: LIMITS.voice },
       { field: 'blockEmoji', label: 'workbench.blockEmojiLabel', kind: 'boolean' },
       { field: 'blockTime', label: 'workbench.blockTimeLabel', kind: 'boolean' },
@@ -838,7 +976,13 @@ window.__ModuleLoader__.load({
     ]
 
     function draftFromImportPreview(preview) {
-      const draft = { ...EMPTY_DRAFT, birthday: { ...EMPTY_DRAFT.birthday }, dialogues: [], relationships: [] }
+      const draft = {
+        ...EMPTY_DRAFT,
+        birthday: { ...EMPTY_DRAFT.birthday },
+        emotionFeedback: emptyEmotionFeedback(),
+        dialogues: [],
+        relationships: [],
+      }
       if (preview === null || typeof preview !== 'object' || preview.included === null || typeof preview.included !== 'object') {
         return draft
       }
@@ -860,11 +1004,13 @@ window.__ModuleLoader__.load({
             day: birthday !== null && typeof birthday === 'object' && typeof birthday.day === 'string' ? birthday.day : '',
           }
         } else if (field === 'relationships') {
-          draft.relationships = preview.draft !== null
-            && typeof preview.draft === 'object'
-            && Array.isArray(preview.draft.relationships)
-            ? preview.draft.relationships.map(item => ({ ...item }))
+          draft.relationships = preview.draft !== null && typeof preview.draft === 'object'
+            ? relationshipsFromPersona(preview.draft.relationships)
             : []
+        } else if (field === 'emotionFeedback') {
+          draft.emotionFeedback = preview.draft !== null && typeof preview.draft === 'object'
+            ? normalizeEmotionFeedback(preview.draft.emotionFeedback)
+            : emptyEmotionFeedback()
         } else if (field === 'blockEmoji' || field === 'blockTime' || field === 'favorite') {
           draft[field] = true
         } else if (Object.prototype.hasOwnProperty.call(EMPTY_DRAFT, field)) {
@@ -1033,13 +1179,26 @@ window.__ModuleLoader__.load({
       'workbench.speechStyleLabel': '说话风格',
       'workbench.speechStylePlaceholder': '例如：句尾常加“喵”，或频繁使用成语。',
       'workbench.emotionFeedbackLabel': '情绪反馈',
-      'workbench.emotionFeedbackPlaceholder': '例如：开心时会……；生气时会……',
+      'workbench.emotionFeedbackHint': '可选。按 6 种情绪 × 3 档填写口头禅、动作或反应；如开心-分享、悲伤-别管我、愤怒-你完了、恐惧-救命、嫉妒-找死、紧张-怎么一直盯着我看。',
+      'workbench.emotionHappy': '开心',
+      'workbench.emotionSad': '悲伤',
+      'workbench.emotionAngry': '愤怒',
+      'workbench.emotionFear': '恐惧',
+      'workbench.emotionJealous': '嫉妒',
+      'workbench.emotionNervous': '紧张',
+      'workbench.emotionTierMild': '普通',
+      'workbench.emotionTierStrong': '很强',
+      'workbench.emotionTierExtreme': '极强',
+      'workbench.emotionFeedbackNoteLabel': '补充说明',
+      'workbench.emotionFeedbackNotePlaceholder': '可选。可填写通用情绪说明，或旧版情绪反馈文本。',
       'workbench.relationshipNetworkLabel': '关系网络',
-      'workbench.relationshipNetworkHint': '可选。每个条目填写对应的角色名、关系与详细内容。',
+      'workbench.relationshipNetworkHint': '可选。每个条目填写对应的角色名、别名、关系与详细内容。',
       'workbench.relationshipNetworkName': '角色名',
+      'workbench.relationshipNetworkAlias': '别名',
       'workbench.relationshipNetworkRelation': '关系',
       'workbench.relationshipNetworkDetail': '详细内容',
       'workbench.relationshipNetworkNamePlaceholder': '角色名',
+      'workbench.relationshipNetworkAliasPlaceholder': '别名，例如：小阿',
       'workbench.relationshipNetworkRelationPlaceholder': '关系，例如：朋友',
       'workbench.relationshipNetworkDetailPlaceholder': '关系的详细内容',
       'workbench.addRelationship': '追加关系',
@@ -1310,13 +1469,26 @@ window.__ModuleLoader__.load({
       'workbench.speechStyleLabel': 'Speech style',
       'workbench.speechStylePlaceholder': 'e.g. ends sentences with “meow”, or frequently uses idioms.',
       'workbench.emotionFeedbackLabel': 'Emotional feedback',
-      'workbench.emotionFeedbackPlaceholder': 'e.g. what they do or say when happy; how they act when angry.',
+      'workbench.emotionFeedbackHint': 'Optional. Fill each of 6 emotions at 3 intensity levels with a catchphrase, action, or reaction; for example: happy—share, sad—leave me alone, angry—you are done for, fearful—help, jealous—you are asking for it, nervous—why are you staring at me.',
+      'workbench.emotionHappy': 'Happy',
+      'workbench.emotionSad': 'Sad',
+      'workbench.emotionAngry': 'Angry',
+      'workbench.emotionFear': 'Fearful',
+      'workbench.emotionJealous': 'Jealous',
+      'workbench.emotionNervous': 'Nervous',
+      'workbench.emotionTierMild': 'Mild',
+      'workbench.emotionTierStrong': 'Strong',
+      'workbench.emotionTierExtreme': 'Extreme',
+      'workbench.emotionFeedbackNoteLabel': 'Additional notes',
+      'workbench.emotionFeedbackNotePlaceholder': 'Optional. General emotional notes or legacy emotion feedback text.',
       'workbench.relationshipNetworkLabel': 'Relationship network',
-      'workbench.relationshipNetworkHint': 'Optional. Add each character name, relation, and details.',
+      'workbench.relationshipNetworkHint': 'Optional. Add each character name, alias, relation, and details.',
       'workbench.relationshipNetworkName': 'Character',
+      'workbench.relationshipNetworkAlias': 'Alias',
       'workbench.relationshipNetworkRelation': 'Relation',
       'workbench.relationshipNetworkDetail': 'Details',
       'workbench.relationshipNetworkNamePlaceholder': 'Character name',
+      'workbench.relationshipNetworkAliasPlaceholder': 'Alias, e.g. Al',
       'workbench.relationshipNetworkRelationPlaceholder': 'Relation, e.g. friend',
       'workbench.relationshipNetworkDetailPlaceholder': 'Relationship details',
       'workbench.addRelationship': 'Add relationship',
@@ -1817,6 +1989,11 @@ window.__ModuleLoader__.load({
 .pw-relationshipColumn label { display:block; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; font-weight:500; }
 .pw-relationshipColumnDetail { flex:2 1 260px; }
 .pw-relationshipRemove { flex:none; }
+.pw-emotionEditor { display:flex; flex-direction:column; gap:10px; }
+.pw-emotionGrid { display:grid; grid-template-columns:minmax(64px, auto) repeat(3, minmax(0, 1fr)); gap:6px 8px; align-items:center; }
+.pw-emotionHeader, .pw-emotionRowLabel { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; font-weight:500; }
+.pw-emotionNote { display:flex; flex-direction:column; gap:4px; }
+.pw-emotionNote label { display:block; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; font-weight:500; }
 .pw-importPreviewFile { display:block; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; overflow-wrap:anywhere; }
 .pw-importPreview .pw-editorHeader { flex-wrap:wrap; }
 .pw-importPreviewCount { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
@@ -1935,6 +2112,57 @@ window.__ModuleLoader__.load({
         h('div', { className: 'pw-toolbarInner', role: 'group', 'aria-label': t('toolbar.label') }, children))
     }
 
+    function EmotionFeedbackEditor(props) {
+      const { value, onChange, disabled, t, idPrefix } = props
+      const feedback = value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? value
+        : emptyEmotionFeedback()
+      const updateCell = (emotion, tier, next) => {
+        const current = feedback[emotion] !== null && typeof feedback[emotion] === 'object' && !Array.isArray(feedback[emotion])
+          ? feedback[emotion]
+          : {}
+        onChange({ ...feedback, [emotion]: { ...current, [tier]: next } })
+      }
+      const cells = []
+      cells.push(h('div', { key: 'corner', className: 'pw-emotionCorner', 'aria-hidden': true }))
+      for (const [tier, tierLabelKey] of EMOTION_TIER_OPTIONS) {
+        cells.push(h('div', { key: `header-${tier}`, className: 'pw-emotionHeader' }, t(tierLabelKey)))
+      }
+      for (const [emotion, emotionLabelKey] of EMOTION_OPTIONS) {
+        const label = t(emotionLabelKey)
+        const tiers = feedback[emotion] !== null && typeof feedback[emotion] === 'object' && !Array.isArray(feedback[emotion])
+          ? feedback[emotion]
+          : {}
+        cells.push(h('div', { key: `label-${emotion}`, className: 'pw-emotionRowLabel' }, label))
+        for (const [tier, tierLabelKey] of EMOTION_TIER_OPTIONS) {
+          cells.push(h('input', {
+            key: `cell-${emotion}-${tier}`,
+            id: `${idPrefix}-${emotion}-${tier}`,
+            className: 'pw-input',
+            type: 'text',
+            disabled,
+            value: typeof tiers[tier] === 'string' ? tiers[tier] : '',
+            maxLength: LIMITS.emotionCellLength,
+            'aria-label': `${label} · ${t(tierLabelKey)}`,
+            onChange: (event) => updateCell(emotion, tier, event.target.value),
+          }))
+        }
+      }
+      return h('div', { className: 'pw-emotionEditor' },
+        h('div', { className: 'pw-emotionGrid' }, cells),
+        h('div', { className: 'pw-emotionNote' },
+          h('label', { htmlFor: `${idPrefix}-note` }, t('workbench.emotionFeedbackNoteLabel')),
+          h('textarea', {
+            id: `${idPrefix}-note`,
+            className: 'pw-textarea pw-textareaShort',
+            disabled,
+            value: typeof feedback.note === 'string' ? feedback.note : '',
+            maxLength: LIMITS.emotionNoteLength,
+            placeholder: t('workbench.emotionFeedbackNotePlaceholder'),
+            onChange: (event) => onChange({ ...feedback, note: event.target.value }),
+          })))
+    }
+
     function BirthdayEditor(props) {
       const { value, onChange, disabled, t, idPrefix } = props
       const birthday = value !== null && typeof value === 'object' ? value : { year: '', month: '', day: '' }
@@ -2012,12 +2240,13 @@ window.__ModuleLoader__.load({
       }
       const addRow = () => {
         if (rows.length >= LIMITS.relationshipCount) return
-        onChange([...rows, { name: '', relation: '', detail: '' }])
+        onChange([...rows, { name: '', alias: '', relation: '', detail: '' }])
       }
       return h('div', { className: 'pw-relationshipEditor' },
         h('div', { className: 'pw-relationshipList' },
           rows.map((row, index) => {
             const name = typeof row.name === 'string' ? row.name : ''
+            const alias = typeof row.alias === 'string' ? row.alias : ''
             const relation = typeof row.relation === 'string' ? row.relation : ''
             const detail = typeof row.detail === 'string' ? row.detail : ''
             return h('div', { key: index, className: 'pw-relationshipRow' },
@@ -2032,6 +2261,18 @@ window.__ModuleLoader__.load({
                   maxLength: LIMITS.relationshipFieldLength,
                   placeholder: t('workbench.relationshipNetworkNamePlaceholder'),
                   onChange: (event) => updateRow(index, 'name', event.target.value),
+                })),
+              h('div', { className: 'pw-relationshipColumn' },
+                h('label', { htmlFor: `${idPrefix}-alias-${index}` }, t('workbench.relationshipNetworkAlias')),
+                h('input', {
+                  id: `${idPrefix}-alias-${index}`,
+                  className: 'pw-input',
+                  type: 'text',
+                  disabled,
+                  value: alias,
+                  maxLength: LIMITS.relationshipFieldLength,
+                  placeholder: t('workbench.relationshipNetworkAliasPlaceholder'),
+                  onChange: (event) => updateRow(index, 'alias', event.target.value),
                 })),
               h('div', { className: 'pw-relationshipColumn' },
                 h('label', { htmlFor: `${idPrefix}-relation-${index}` }, t('workbench.relationshipNetworkRelation')),
@@ -2176,6 +2417,14 @@ window.__ModuleLoader__.load({
           disabled,
           t,
           idPrefix: 'pw-import-relationship',
+        })
+      } else if (definition.kind === 'emotion') {
+        control = h(EmotionFeedbackEditor, {
+          value: draft.emotionFeedback,
+          onChange: (value) => onChange('emotionFeedback', value),
+          disabled,
+          t,
+          idPrefix: 'pw-import-emotion',
         })
       } else if (definition.kind === 'dialogues') {
         const dialogues = Array.isArray(draft.dialogues) ? draft.dialogues : []
@@ -2346,8 +2595,8 @@ window.__ModuleLoader__.load({
             persona.mbti,
             persona.background,
             persona.speechStyle,
-            persona.emotionFeedback,
-            ...relationships.flatMap(item => [item.name, item.relation, item.detail]),
+            ...emotionFeedbackValues(persona.emotionFeedback),
+            ...relationships.flatMap(item => [item.name, item.alias, item.relation, item.detail]),
             persona.voice,
             persona.greeting,
             ...dialogues.flatMap(item => [item.question, item.answer]),
@@ -2584,7 +2833,7 @@ window.__ModuleLoader__.load({
             mbti: draft.mbti.trim(),
             background: draft.background.trim(),
             speechStyle: draft.speechStyle.trim(),
-            emotionFeedback: draft.emotionFeedback.trim(),
+            emotionFeedback: draft.emotionFeedback,
             relationships: draft.relationships,
             voice: draft.voice,
             blockEmoji: draft.blockEmoji,
@@ -2669,7 +2918,7 @@ window.__ModuleLoader__.load({
             mbti: draft.mbti.trim(),
             background: draft.background.trim(),
             speechStyle: draft.speechStyle.trim(),
-            emotionFeedback: draft.emotionFeedback.trim(),
+            emotionFeedback: draft.emotionFeedback,
             relationships: draft.relationships,
             blockEmoji: draft.blockEmoji,
             blockTime: draft.blockTime,
@@ -2798,6 +3047,7 @@ window.__ModuleLoader__.load({
                 ? { ...result.draft.birthday }
                 : { year: '', month: '', day: '' },
               dialogues: Array.isArray(result.draft.dialogues) ? result.draft.dialogues.map(item => ({ ...item })) : [],
+              emotionFeedback: normalizeEmotionFeedback(result.draft.emotionFeedback),
               relationships: Array.isArray(result.draft.relationships) ? result.draft.relationships.map(item => ({ ...item })) : [],
             },
             included,
@@ -2981,6 +3231,7 @@ window.__ModuleLoader__.load({
           ...draft,
           name,
           birthday: { ...draft.birthday },
+          emotionFeedback: normalizeEmotionFeedback(draft.emotionFeedback),
           dialogues: draft.dialogues.map(item => ({ ...item })),
           relationships: draft.relationships.map(item => ({ ...item })),
         })
@@ -3705,20 +3956,18 @@ window.__ModuleLoader__.load({
             })))
 
           dialogueFields.push(h('div', { key: 'emotionFeedback', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-emotion-feedback' },
-              h('span', null, t('workbench.emotionFeedbackLabel')),
-              h('span', { className: 'pw-counter' }, `${draft.emotionFeedback.length}/${LIMITS.emotionFeedback}`)),
-            h('textarea', {
-              id: 'pw-emotion-feedback',
-              className: 'pw-textarea pw-textareaShort',
-              disabled: locked,
+            h('label', null,
+              h('span', null, t('workbench.emotionFeedbackLabel'))),
+            h('p', { className: 'pw-hint' }, t('workbench.emotionFeedbackHint')),
+            h(EmotionFeedbackEditor, {
               value: draft.emotionFeedback,
-              maxLength: LIMITS.emotionFeedback,
-              placeholder: t('workbench.emotionFeedbackPlaceholder'),
-              onChange: (event) => {
+              onChange: (value) => {
                 clearFieldMessages()
-                setDraft(current => ({ ...current, emotionFeedback: event.target.value }))
+                setDraft(current => ({ ...current, emotionFeedback: value }))
               },
+              disabled: locked,
+              t,
+              idPrefix: 'pw-emotion',
             })))
 
           const voiceOptions = [...voiceCatalog.voices]
@@ -3849,8 +4098,8 @@ window.__ModuleLoader__.load({
             draft.mbti.trim().length > 0,
             draft.background.trim().length > 0,
             draft.speechStyle.trim().length > 0,
-            draft.emotionFeedback.trim().length > 0,
-            draft.relationships.some(item => item.name.trim().length > 0 || item.relation.trim().length > 0 || item.detail.trim().length > 0),
+            emotionFeedbackFilled(draft.emotionFeedback),
+            draft.relationships.some(item => item.name.trim().length > 0 || item.alias.trim().length > 0 || item.relation.trim().length > 0 || item.detail.trim().length > 0),
             draft.selfAddress.trim().length > 0,
             draft.deviceAddress.trim().length > 0,
             parseTagsText(draft.tagsText).length > 0,

@@ -1,6 +1,6 @@
 {
   "name": "@local/persona-workbench",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "private": true,
   "type": "module",
   "description": "Role persona workbench for DSH with a grouped persona editor, JSON/Markdown/TXT import preview, JSON template, TTS voice picker, injected-context preview, backups, search, and per-session quick switching.",

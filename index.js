@@ -14,7 +14,7 @@ const STATE_KEY = 'state'
 const MAX_BODY_BYTES = 1024 * 1024
 const MAX_IMPORT_BODY_BYTES = 10 * 1024 * 1024
 const IMPORT_FORMAT = 'dsh-persona-workbench'
-const IMPORT_VERSION = 6
+const IMPORT_VERSION = 7
 const LIMITS = {
   name: 80,
   userAddress: 80,
@@ -28,7 +28,8 @@ const LIMITS = {
   mbti: 32,
   background: 8_000,
   speechStyle: 2_000,
-  emotionFeedback: 4_000,
+  emotionCellLength: 500,
+  emotionNoteLength: 4_000,
   relationshipCount: 20,
   relationshipFieldLength: 80,
   relationshipDetailLength: 1_000,
@@ -71,9 +72,37 @@ const ZODIAC_TEXT = {
   aquarius: 'Aquarius',
   pisces: 'Pisces',
 }
+const EMOTION_KEYS = ['happy', 'sad', 'angry', 'fear', 'jealous', 'nervous']
+const EMOTION_TIERS = ['mild', 'strong', 'extreme']
+const EMOTION_BASE_TEXT = {
+  happy: 'happy',
+  sad: 'sad',
+  angry: 'angry',
+  fear: 'fearful',
+  jealous: 'jealous',
+  nervous: 'nervous',
+}
+const EMOTION_TIER_PREFIX = { mild: '', strong: 'very ', extreme: 'extremely ' }
 
 function emptyBirthday() {
   return { year: '', month: '', day: '' }
+}
+
+function emptyEmotionFeedback() {
+  return {
+    happy: { mild: '', strong: '', extreme: '' },
+    sad: { mild: '', strong: '', extreme: '' },
+    angry: { mild: '', strong: '', extreme: '' },
+    fear: { mild: '', strong: '', extreme: '' },
+    jealous: { mild: '', strong: '', extreme: '' },
+    nervous: { mild: '', strong: '', extreme: '' },
+    note: '',
+  }
+}
+
+function emotionTierLabel(emotion, tier) {
+  const label = `${EMOTION_TIER_PREFIX[tier]}${EMOTION_BASE_TEXT[emotion]}`
+  return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
 function emptyStory() {
@@ -83,7 +112,7 @@ function emptyStory() {
     mbti: '',
     background: '',
     speechStyle: '',
-    emotionFeedback: '',
+    emotionFeedback: emptyEmotionFeedback(),
     relationships: [],
   }
 }
@@ -167,7 +196,7 @@ function normalizeState(raw) {
         mbti: readBoundedText(candidate.mbti, 'Persona MBTI', 'mbti-too-long', LIMITS.mbti, false),
         background: readBoundedText(candidate.background, 'Character background', 'background-too-long', LIMITS.background, false),
         speechStyle: readBoundedText(candidate.speechStyle, 'Speech style', 'speech-style-too-long', LIMITS.speechStyle, false),
-        emotionFeedback: readBoundedText(candidate.emotionFeedback, 'Emotional feedback', 'emotion-feedback-too-long', LIMITS.emotionFeedback, false),
+        emotionFeedback: readEmotionFeedback(candidate.emotionFeedback, false),
         relationships: readRelationships(candidate.relationships, false),
         voice: readVoice(candidate.voice, false),
         blockEmoji: readBooleanFlag(candidate.blockEmoji, 'Persona emoji blocking', false),
@@ -220,8 +249,9 @@ function personaContextText(persona) {
   if (persona.relationships.length > 0) {
     parts.push('', 'Relationship network:')
     for (const relation of persona.relationships) {
+      const alias = relation.alias.length > 0 ? ` [alias: ${relation.alias}]` : ''
       const detail = relation.detail.length > 0 ? `: ${relation.detail}` : ''
-      parts.push(`- ${relation.name} (${relation.relation})${detail}`)
+      parts.push(`- ${relation.name}${alias} (${relation.relation})${detail}`)
     }
   }
   if (persona.userAddress.length > 0) {
@@ -238,7 +268,27 @@ function personaContextText(persona) {
   if (persona.greeting.length > 0) parts.push(`Opening line: ${persona.greeting}`)
   parts.push('', 'Persona instructions:', persona.prompt)
   if (persona.speechStyle.length > 0) parts.push('', 'Speech style:', persona.speechStyle)
-  if (persona.emotionFeedback.length > 0) parts.push('', 'Emotional feedback:', persona.emotionFeedback)
+  const emotionFeedback = persona.emotionFeedback
+  let hasEmotionCell = false
+  for (const emotion of EMOTION_KEYS) {
+    for (const tier of EMOTION_TIERS) {
+      if (emotionFeedback[emotion][tier].length > 0) {
+        hasEmotionCell = true
+        break
+      }
+    }
+    if (hasEmotionCell) break
+  }
+  if (hasEmotionCell) {
+    parts.push('', 'Emotional feedback:')
+    for (const emotion of EMOTION_KEYS) {
+      for (const tier of EMOTION_TIERS) {
+        const value = emotionFeedback[emotion][tier]
+        if (value.length > 0) parts.push(`- ${emotionTierLabel(emotion, tier)}: ${value}`)
+      }
+    }
+  }
+  if (emotionFeedback.note.length > 0) parts.push('', 'Emotional feedback notes:', emotionFeedback.note)
   if (persona.dialogues.length > 0) {
     parts.push('', 'Dialogue style examples (Q = user, A = persona):')
     for (const dialogue of persona.dialogues) {
@@ -554,6 +604,39 @@ function zodiacForBirthday(birthday) {
   return day <= 21 ? 'sagittarius' : 'capricorn'
 }
 
+function readEmotionFeedback(raw, strict = false) {
+  const result = emptyEmotionFeedback()
+  if (raw === undefined || raw === null) return result
+  if (typeof raw === 'string') {
+    // v1.10 stored one free-text value; keep it as the general note when upgrading.
+    result.note = readBoundedText(raw, 'Emotional feedback note', 'emotion-feedback-too-long', LIMITS.emotionNoteLength, strict)
+    return result
+  }
+  if (!isRecord(raw)) {
+    if (strict) throw new ApiError(400, 'invalid-request', 'Emotional feedback must be an object or a string.')
+    return result
+  }
+  for (const emotion of EMOTION_KEYS) {
+    if (!Object.prototype.hasOwnProperty.call(raw, emotion) || raw[emotion] === undefined || raw[emotion] === null) continue
+    const source = raw[emotion]
+    if (!isRecord(source)) {
+      if (strict) throw new ApiError(400, 'invalid-request', `Emotional feedback (${emotion}) must be an object.`)
+      continue
+    }
+    for (const tier of EMOTION_TIERS) {
+      result[emotion][tier] = readBoundedText(
+        source[tier],
+        `Emotional feedback (${emotion}, ${tier})`,
+        'emotion-feedback-too-long',
+        LIMITS.emotionCellLength,
+        strict,
+      )
+    }
+  }
+  result.note = readBoundedText(raw.note, 'Emotional feedback note', 'emotion-feedback-too-long', LIMITS.emotionNoteLength, strict)
+  return result
+}
+
 function readRelationships(raw, strict = false) {
   if (raw === undefined || raw === null) return []
   if (!Array.isArray(raw)) {
@@ -567,9 +650,10 @@ function readRelationships(raw, strict = false) {
       continue
     }
     const name = readBoundedText(item.name, 'Relationship character name', 'relationship-network-too-long', LIMITS.relationshipFieldLength, strict)
+    const alias = readBoundedText(item.alias, 'Relationship alias', 'relationship-network-too-long', LIMITS.relationshipFieldLength, strict)
     const relation = readBoundedText(item.relation, 'Relationship relation', 'relationship-network-too-long', LIMITS.relationshipFieldLength, strict)
     const detail = readBoundedText(item.detail, 'Relationship detail', 'relationship-network-too-long', LIMITS.relationshipDetailLength, strict)
-    if (name.length === 0 && relation.length === 0 && detail.length === 0) continue
+    if (name.length === 0 && alias.length === 0 && relation.length === 0 && detail.length === 0) continue
     if (name.length === 0 || relation.length === 0) {
       if (strict) throw new ApiError(400, 'relationship-network-incomplete', 'Each relationship needs a character name and a relation; detail is optional.')
       continue
@@ -578,7 +662,7 @@ function readRelationships(raw, strict = false) {
       if (strict) throw new ApiError(400, 'relationships-too-many', `At most ${LIMITS.relationshipCount} relationship entries are allowed.`)
       break
     }
-    result.push({ name, relation, detail })
+    result.push({ name, alias, relation, detail })
   }
   return result
 }
@@ -617,7 +701,7 @@ function parsePersonaStory(body) {
     mbti: readBoundedText(body.mbti, 'Persona MBTI', 'mbti-too-long', LIMITS.mbti, true),
     background: readBoundedText(body.background, 'Character background', 'background-too-long', LIMITS.background, true),
     speechStyle: readBoundedText(body.speechStyle, 'Speech style', 'speech-style-too-long', LIMITS.speechStyle, true),
-    emotionFeedback: readBoundedText(body.emotionFeedback, 'Emotional feedback', 'emotion-feedback-too-long', LIMITS.emotionFeedback, true),
+    emotionFeedback: readEmotionFeedback(body.emotionFeedback, true),
     relationships: readRelationships(body.relationships, true),
   }
 }

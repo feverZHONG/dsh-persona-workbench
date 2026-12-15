@@ -434,7 +434,15 @@ assert.equal(importedOne.zodiac, '')
 assert.equal(importedOne.mbti, '')
 assert.equal(importedOne.background, '')
 assert.equal(importedOne.speechStyle, '')
-assert.equal(importedOne.emotionFeedback, '')
+assert.deepEqual(importedOne.emotionFeedback, {
+  happy: { mild: '', strong: '', extreme: '' },
+  sad: { mild: '', strong: '', extreme: '' },
+  angry: { mild: '', strong: '', extreme: '' },
+  fear: { mild: '', strong: '', extreme: '' },
+  jealous: { mild: '', strong: '', extreme: '' },
+  nervous: { mild: '', strong: '', extreme: '' },
+  note: '',
+})
 assert.deepEqual(importedOne.relationships, [])
 assert.deepEqual(importedOne.tags, ['Imported', 'friend'])
 assert.equal(importedOne.favorite, true)
@@ -460,7 +468,7 @@ assert.equal(result.body.personas.some(p => p.name === 'Should Not Land'), false
 // Wrong envelope version is refused.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
-  version: 7,
+  version: 8,
   personas: [{ name: 'Wrong', userAddress: 'you', identity: 'x', prompt: 'x' }],
 })
 assert.equal(result.status, 400)
@@ -564,9 +572,22 @@ assert.equal(textFor('s10').includes('Character type: AI tool'), true)
 assert.equal(textFor('s10').includes('Do not use emoji or emoticons in any response.'), true)
 assert.equal(textFor('s10').includes('Time awareness is disabled for this persona.'), true)
 
-// Version 6 adds birthday/zodiac, MBTI, background, speech style, emotional feedback, and relationship network.
+// v6 introduced the story fields; v7 structures emotional feedback and adds relationship aliases.
 const storyRuntime = await createRuntime(undefined)
 const storySave = storyRuntime.routes.get(SAVE)
+const storyEmotionFeedback = {
+  happy: {
+    mild: 'Shares the moment.',
+    strong: 'Beams and laughs.',
+    extreme: 'Talks about it for hours.',
+  },
+  sad: { mild: '', strong: '', extreme: 'Goes completely silent.' },
+  angry: { mild: '', strong: '', extreme: '' },
+  fear: { mild: '', strong: '', extreme: '' },
+  jealous: { mild: '', strong: '', extreme: '' },
+  nervous: { mild: '', strong: '', extreme: '' },
+  note: 'Never leaves a blank response.',
+}
 result = await request(storySave, 'POST', {
   name: 'Story',
   userAddress: 'you',
@@ -575,8 +596,8 @@ result = await request(storySave, 'POST', {
   mbti: 'INTJ',
   background: 'Raised in the north.',
   speechStyle: 'Ends sentences with meow.',
-  emotionFeedback: 'Happy: hums. Angry: goes quiet.',
-  relationships: [{ name: 'Alex', relation: 'friend', detail: 'Travel companion.' }],
+  emotionFeedback: storyEmotionFeedback,
+  relationships: [{ name: 'Alex', alias: 'Al', relation: 'friend', detail: 'Travel companion.' }],
 })
 assert.equal(result.status, 200)
 const storyPersona = result.body.personas[0]
@@ -585,8 +606,8 @@ assert.equal(storyPersona.zodiac, 'taurus')
 assert.equal(storyPersona.mbti, 'INTJ')
 assert.equal(storyPersona.background, 'Raised in the north.')
 assert.equal(storyPersona.speechStyle, 'Ends sentences with meow.')
-assert.equal(storyPersona.emotionFeedback, 'Happy: hums. Angry: goes quiet.')
-assert.deepEqual(storyPersona.relationships, [{ name: 'Alex', relation: 'friend', detail: 'Travel companion.' }])
+assert.deepEqual(storyPersona.emotionFeedback, storyEmotionFeedback)
+assert.deepEqual(storyPersona.relationships, [{ name: 'Alex', alias: 'Al', relation: 'friend', detail: 'Travel companion.' }])
 result = await request(storyRuntime.routes.get(SELECT), 'POST', { sessionId: 's12', personaId: storyPersona.id })
 assert.equal(result.status, 200)
 const storyText = storyRuntime.contexts[0].text({ session: { id: 's12' } })
@@ -595,8 +616,9 @@ assert.equal(storyText.includes('Zodiac: Taurus'), true)
 assert.equal(storyText.includes('MBTI: INTJ'), true)
 assert.equal(storyText.includes('Character background:\nRaised in the north.'), true)
 assert.equal(storyText.includes('Speech style:\nEnds sentences with meow.'), true)
-assert.equal(storyText.includes('Emotional feedback:\nHappy: hums. Angry: goes quiet.'), true)
-assert.equal(storyText.includes('Relationship network:\n- Alex (friend): Travel companion.'), true)
+assert.equal(storyText.includes('Emotional feedback:\n- Happy: Shares the moment.\n- Very happy: Beams and laughs.\n- Extremely happy: Talks about it for hours.\n- Extremely sad: Goes completely silent.'), true)
+assert.equal(storyText.includes('Emotional feedback notes:\nNever leaves a blank response.'), true)
+assert.equal(storyText.includes('Relationship network:\n- Alex [alias: Al] (friend): Travel companion.'), true)
 result = await request(storyRuntime.routes.get(PREVIEW), 'POST', {
   name: 'Story',
   userAddress: 'you',
@@ -605,8 +627,8 @@ result = await request(storyRuntime.routes.get(PREVIEW), 'POST', {
   mbti: 'INTJ',
   background: 'Raised in the north.',
   speechStyle: 'Ends sentences with meow.',
-  emotionFeedback: 'Happy: hums. Angry: goes quiet.',
-  relationships: [{ name: 'Alex', relation: 'friend', detail: 'Travel companion.' }],
+  emotionFeedback: storyEmotionFeedback,
+  relationships: [{ name: 'Alex', alias: 'Al', relation: 'friend', detail: 'Travel companion.' }],
 })
 assert.equal(result.status, 200)
 assert.equal(result.body.text, storyText)
@@ -618,10 +640,12 @@ const storyInvalidCases = [
   [{ background: 'x'.repeat(8_001) }, 'background-too-long'],
   [{ speechStyle: 'x'.repeat(2_001) }, 'speech-style-too-long'],
   [{ emotionFeedback: 'x'.repeat(4_001) }, 'emotion-feedback-too-long'],
+  [{ emotionFeedback: { happy: { mild: 'x'.repeat(501) } } }, 'emotion-feedback-too-long'],
   [{ relationships: 'nope' }, 'relationships-invalid'],
   [{ relationships: [{ name: 'Alex' }] }, 'relationship-network-incomplete'],
   [{ relationships: Array.from({ length: 21 }, (_, index) => ({ name: `N${index}`, relation: 'friend' })) }, 'relationships-too-many'],
   [{ relationships: [{ name: 'Alex', relation: 'friend', detail: 'x'.repeat(1_001) }] }, 'relationship-network-too-long'],
+  [{ relationships: [{ name: 'Alex', alias: 'x'.repeat(81), relation: 'friend' }] }, 'relationship-network-too-long'],
 ]
 for (const [extra, code] of storyInvalidCases) {
   result = await request(storySave, 'POST', { name: 'Invalid story', userAddress: 'you', prompt: 'x', ...extra })
@@ -652,8 +676,40 @@ assert.equal(importedStory.zodiac, 'pisces')
 assert.equal(importedStory.mbti, 'ENFP')
 assert.equal(importedStory.background, 'Imported background.')
 assert.equal(importedStory.speechStyle, 'Imported speech.')
-assert.equal(importedStory.emotionFeedback, 'Imported feedback.')
-assert.deepEqual(importedStory.relationships, [{ name: 'Sam', relation: 'rival', detail: 'Friendly rival.' }])
+assert.deepEqual(importedStory.emotionFeedback, {
+  happy: { mild: '', strong: '', extreme: '' },
+  sad: { mild: '', strong: '', extreme: '' },
+  angry: { mild: '', strong: '', extreme: '' },
+  fear: { mild: '', strong: '', extreme: '' },
+  jealous: { mild: '', strong: '', extreme: '' },
+  nervous: { mild: '', strong: '', extreme: '' },
+  note: 'Imported feedback.',
+})
+assert.deepEqual(importedStory.relationships, [{ name: 'Sam', alias: '', relation: 'rival', detail: 'Friendly rival.' }])
+
+result = await request(storyRuntime.routes.get(IMPORT), 'POST', {
+  format: 'dsh-persona-workbench',
+  version: 7,
+  personas: [{
+    name: 'Imported v7 Story',
+    userAddress: 'you',
+    prompt: 'Imported v7 story.',
+    emotionFeedback: { happy: { mild: 'Hums.' }, note: 'A structured note.' },
+    relationships: [{ name: 'Sam', alias: 'Sammy', relation: 'rival', detail: 'Friendly rival.' }],
+  }],
+})
+assert.equal(result.status, 200)
+const importedV7Story = result.body.personas.find(p => p.name === 'Imported v7 Story')
+assert.deepEqual(importedV7Story.emotionFeedback, {
+  happy: { mild: 'Hums.', strong: '', extreme: '' },
+  sad: { mild: '', strong: '', extreme: '' },
+  angry: { mild: '', strong: '', extreme: '' },
+  fear: { mild: '', strong: '', extreme: '' },
+  jealous: { mild: '', strong: '', extreme: '' },
+  nervous: { mild: '', strong: '', extreme: '' },
+  note: 'A structured note.',
+})
+assert.deepEqual(importedV7Story.relationships, [{ name: 'Sam', alias: 'Sammy', relation: 'rival', detail: 'Friendly rival.' }])
 
 // Legacy entries without required structured fields can still be imported.
 result = await request(importRoute, 'POST', {
@@ -681,7 +737,15 @@ assert.equal(importedLegacy.zodiac, '')
 assert.equal(importedLegacy.mbti, '')
 assert.equal(importedLegacy.background, '')
 assert.equal(importedLegacy.speechStyle, '')
-assert.equal(importedLegacy.emotionFeedback, '')
+assert.deepEqual(importedLegacy.emotionFeedback, {
+  happy: { mild: '', strong: '', extreme: '' },
+  sad: { mild: '', strong: '', extreme: '' },
+  angry: { mild: '', strong: '', extreme: '' },
+  fear: { mild: '', strong: '', extreme: '' },
+  jealous: { mild: '', strong: '', extreme: '' },
+  nervous: { mild: '', strong: '', extreme: '' },
+  note: '',
+})
 assert.deepEqual(importedLegacy.relationships, [])
 assert.deepEqual(importedLegacy.tags, [])
 assert.equal(importedLegacy.favorite, false)
@@ -751,6 +815,25 @@ assert.equal(noIdentity.identity, '')
 result = await request(optionalIdentity.routes.get(SELECT), 'POST', { sessionId: 's5', personaId: noIdentity.id })
 assert.equal(result.status, 200)
 assert.equal(optionalIdentity.contexts[0].text({ session: { id: 's5' } }).includes('Persona identity:'), false)
+
+// v1.10 stored emotion feedback as one string; it migrates into the new note field.
+const emotionLegacyRuntime = await createRuntime({
+  personas: [{
+    id: 'emotion-legacy',
+    name: 'Emotion Legacy',
+    userAddress: 'you',
+    prompt: 'Legacy emotion prompt.',
+    emotionFeedback: 'Old free text.',
+    relationships: [{ name: 'Sam', relation: 'friend', detail: 'Old friend.' }],
+  }],
+  selections: {},
+})
+const emotionLegacyState = await request(emotionLegacyRuntime.routes.get(STATE), 'GET')
+assert.equal(emotionLegacyState.status, 200)
+const emotionLegacyPersona = emotionLegacyState.body.personas[0]
+assert.equal(emotionLegacyPersona.emotionFeedback.note, 'Old free text.')
+assert.equal(emotionLegacyPersona.emotionFeedback.happy.mild, '')
+assert.deepEqual(emotionLegacyPersona.relationships, [{ name: 'Sam', alias: '', relation: 'friend', detail: 'Old friend.' }])
 
 // The TTS route exposes the configured speech provider and its voices.
 const speechRuntime = await createRuntime(undefined, {
