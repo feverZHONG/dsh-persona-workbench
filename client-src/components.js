@@ -170,11 +170,10 @@
           : {}
         cells.push(h('div', { key: `label-${emotion}`, className: 'pw-emotionRowLabel' }, label))
         for (const [tier, tierLabelKey] of EMOTION_TIER_OPTIONS) {
-          cells.push(h('input', {
+          cells.push(h(AutoTextarea, {
             key: `cell-${emotion}-${tier}`,
             id: `${idPrefix}-${emotion}-${tier}`,
-            className: 'pw-input',
-            type: 'text',
+            className: 'pw-textarea',
             disabled,
             value: typeof tiers[tier] === 'string' ? tiers[tier] : '',
             maxLength: LIMITS.emotionCellLength,
