@@ -65,6 +65,8 @@ assert.ok(template.filledFields.includes('relationships'))
 assert.equal(clientSource.includes('function AutoTextarea'), true)
 assert.equal(clientSource.includes('min-height:40px'), true)
 assert.equal(clientSource.includes('datalist'), false)
+assert.equal(clientSource.includes('IMPORT_MAX_BYTES'), false)
+assert.equal(clientSource.includes('MAX_IMPORT_BYTES'), true)
 
 const aiPayload = buildAiImportPayload('  角色资料  ', key => key)
 const aiShape = JSON.parse(aiPayload.schema)

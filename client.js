@@ -4102,7 +4102,7 @@ const AVATAR_DATA_MAX = 400_000
         if (!file || busy !== null) return
         setActionError(null)
         setNotice(null)
-        if (file.size > IMPORT_MAX_BYTES) {
+        if (file.size > MAX_IMPORT_BYTES) {
           setActionError(errorWithCode('payload-too-large'))
           return
         }
@@ -4145,7 +4145,7 @@ const AVATAR_DATA_MAX = 400_000
           setActionError(errorWithCode('profile-unsupported'))
           return
         }
-        if (file.size > IMPORT_MAX_BYTES) {
+        if (file.size > MAX_IMPORT_BYTES) {
           setActionError(errorWithCode('profile-too-large'))
           return
         }
@@ -4404,14 +4404,14 @@ const AVATAR_DATA_MAX = 400_000
               return
             }
             totalBytes += file.size
-            if (file.size > IMPORT_MAX_BYTES) {
+            if (file.size > MAX_IMPORT_BYTES) {
               setAiFilesFeedback({
                 tone: 'error',
                 message: t('workbench.aiImportFileRejected', { file: file.name, reason: t('error.profileTooLarge') }),
               })
               return
             }
-            if (totalBytes > IMPORT_MAX_BYTES) {
+            if (totalBytes > MAX_IMPORT_BYTES) {
               setAiFilesFeedback({ tone: 'error', message: t('workbench.aiImportFilesTooLarge') })
               return
             }
