@@ -19,6 +19,7 @@ const SECTIONS = [
   'store.js',
   'styles.js',
   'components.js',
+  'editor-fields.js',
   'page.js',
   'apply.js',
 ]

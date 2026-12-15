@@ -20,12 +20,23 @@ const LIMITS = {
   deviceAddress: 80,
   identity: 240,
   description: 240,
+  species: 80,
+  title: 120,
+  aliases: 300,
+  appearance: 1_600,
   gender: 80,
   relationship: 80,
   characterType: 80,
   mbti: 32,
+  personalitySurface: 1_600,
+  personalityCore: 1_600,
+  abilities: 1_600,
+  weaknesses: 1_600,
+  likes: 1_600,
+  dislikes: 1_600,
   background: 8_000,
   speechStyle: 2_000,
+  catchphrases: 800,
   emotionCellLength: 500,
   emotionNoteLength: 4_000,
   relationshipCount: 20,
@@ -38,11 +49,10 @@ const LIMITS = {
   dialogueCount: 20,
   dialogueLength: 1_000,
   avatar: 400_000,
-  voice: 160,
 }
 
 const EXPORT_FORMAT = 'dsh-persona-workbench'
-const EXPORT_VERSION = 7
+const EXPORT_VERSION = 8
 const IMPORT_FORMAT = EXPORT_FORMAT
 const IMPORT_VERSION = EXPORT_VERSION
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024
@@ -113,7 +123,42 @@ const AVATAR_DATA_MAX = 400_000
       }
       return text
     }
-    const EMPTY_DRAFT = { name: '', userAddress: '', selfAddress: '', deviceAddress: '', identity: '', description: '', relationship: '', characterType: '', birthday: { year: '', month: '', day: '' }, mbti: '', background: '', speechStyle: '', emotionFeedback: emptyEmotionFeedback(), relationships: [], avatar: '', gender: 'undisclosed', greeting: '', dialogues: [], voice: '', blockEmoji: false, blockTime: false, tagsText: '', favorite: false, prompt: '' }
+    const EMPTY_DRAFT = {
+      name: '',
+      userAddress: '',
+      selfAddress: '',
+      deviceAddress: '',
+      identity: '',
+      description: '',
+      species: '',
+      title: '',
+      aliases: '',
+      appearance: '',
+      relationship: '',
+      characterType: '',
+      birthday: { year: '', month: '', day: '' },
+      mbti: '',
+      personalitySurface: '',
+      personalityCore: '',
+      abilities: '',
+      weaknesses: '',
+      likes: '',
+      dislikes: '',
+      background: '',
+      speechStyle: '',
+      catchphrases: '',
+      emotionFeedback: emptyEmotionFeedback(),
+      relationships: [],
+      avatar: '',
+      gender: 'undisclosed',
+      greeting: '',
+      dialogues: [],
+      blockEmoji: false,
+      blockTime: false,
+      tagsText: '',
+      favorite: false,
+      prompt: '',
+    }
     function birthdayDaysInMonth(month, year) {
       if (month === 2) {
         if (year === null) return 29
@@ -396,19 +441,29 @@ const AVATAR_DATA_MAX = 400_000
         deviceAddress: typeof persona.deviceAddress === 'string' ? persona.deviceAddress : '',
         identity: typeof persona.identity === 'string' ? persona.identity : '',
         description: typeof persona.description === 'string' ? persona.description : '',
+        species: typeof persona.species === 'string' ? persona.species : '',
+        title: typeof persona.title === 'string' ? persona.title : '',
+        aliases: typeof persona.aliases === 'string' ? persona.aliases : '',
+        appearance: typeof persona.appearance === 'string' ? persona.appearance : '',
         relationship: typeof persona.relationship === 'string' ? persona.relationship : '',
         characterType: typeof persona.characterType === 'string' ? persona.characterType : '',
         birthday: normalizeBirthdayValue(persona.birthday) || { year: '', month: '', day: '' },
         mbti: typeof persona.mbti === 'string' ? persona.mbti : '',
+        personalitySurface: typeof persona.personalitySurface === 'string' ? persona.personalitySurface : '',
+        personalityCore: typeof persona.personalityCore === 'string' ? persona.personalityCore : '',
+        abilities: typeof persona.abilities === 'string' ? persona.abilities : '',
+        weaknesses: typeof persona.weaknesses === 'string' ? persona.weaknesses : '',
+        likes: typeof persona.likes === 'string' ? persona.likes : '',
+        dislikes: typeof persona.dislikes === 'string' ? persona.dislikes : '',
         background: typeof persona.background === 'string' ? persona.background : '',
         speechStyle: typeof persona.speechStyle === 'string' ? persona.speechStyle : '',
+        catchphrases: typeof persona.catchphrases === 'string' ? persona.catchphrases : '',
         emotionFeedback: normalizeEmotionFeedback(persona.emotionFeedback),
         relationships: relationshipsFromPersona(persona.relationships),
         avatar: typeof persona.avatar === 'string' ? persona.avatar : '',
         gender: typeof persona.gender === 'string' && persona.gender.length > 0 ? persona.gender : 'undisclosed',
         greeting: typeof persona.greeting === 'string' ? persona.greeting : '',
         dialogues: dialoguesFromPersona(persona.dialogues),
-        voice: typeof persona.voice === 'string' ? persona.voice : '',
         blockEmoji: persona.blockEmoji === true,
         blockTime: persona.blockTime === true,
         tagsText: tagsToText(persona.tags),
@@ -423,19 +478,29 @@ const AVATAR_DATA_MAX = 400_000
         && a.deviceAddress === b.deviceAddress
         && a.identity === b.identity
         && a.description === b.description
+        && a.species === b.species
+        && a.title === b.title
+        && a.aliases === b.aliases
+        && a.appearance === b.appearance
         && a.relationship === b.relationship
         && a.characterType === b.characterType
         && sameBirthday(a.birthday, b.birthday)
         && a.mbti === b.mbti
+        && a.personalitySurface === b.personalitySurface
+        && a.personalityCore === b.personalityCore
+        && a.abilities === b.abilities
+        && a.weaknesses === b.weaknesses
+        && a.likes === b.likes
+        && a.dislikes === b.dislikes
         && a.background === b.background
         && a.speechStyle === b.speechStyle
+        && a.catchphrases === b.catchphrases
         && sameEmotionFeedback(a.emotionFeedback, b.emotionFeedback)
         && sameRelationships(a.relationships, b.relationships)
         && a.avatar === b.avatar
         && a.gender === b.gender
         && a.greeting === b.greeting
         && sameDialogues(a.dialogues, b.dialogues)
-        && a.voice === b.voice
         && a.blockEmoji === b.blockEmoji
         && a.blockTime === b.blockTime
         && a.tagsText === b.tagsText
@@ -454,14 +519,25 @@ const AVATAR_DATA_MAX = 400_000
       deviceAddress: 'terminal',
       identity: 'friendly companion',
       description: 'A short introduction to this persona.',
+      species: 'human',
+      title: 'Keeper of Stories',
+      aliases: 'Lia, Little Star',
+      appearance: 'Tall, with ink-blue hair and a star-shaped mark on the left shoulder.',
       avatar: '',
       gender: 'undisclosed',
       relationship: 'friend',
       characterType: 'original',
       birthday: { year: '1995', month: '04', day: '23' },
       mbti: 'INTJ',
+      personalitySurface: 'Warm, playful, and easy to talk to.',
+      personalityCore: 'Protective, disciplined, and quietly stubborn about keeping promises.',
+      abilities: 'Can recall any story she has heard and find hidden patterns in them.',
+      weaknesses: 'Bad at asking for help; freezes when praised in public.',
+      likes: 'Old books, rain, and long walks at dusk.',
+      dislikes: 'Loud arguments and being rushed.',
       background: 'Describe where this persona comes from, what they experienced, and how they see the world.',
       speechStyle: 'Describe how this persona speaks, including catchphrases or verbal habits.',
+      catchphrases: 'Let the story finish first.',
       emotionFeedback: {
         happy: { mild: 'Laughs and shares the moment.', strong: 'Becomes noticeably excited.', extreme: 'Can talk about it for hours.' },
         sad: { mild: '', strong: '', extreme: '' },
@@ -478,7 +554,6 @@ const AVATAR_DATA_MAX = 400_000
       dialogues: [
         { question: 'How are you?', answer: 'I am here and ready to help.' },
       ],
-      voice: '',
       blockEmoji: false,
       blockTime: false,
       tags: ['example', 'friendly'],
@@ -519,15 +594,25 @@ const AVATAR_DATA_MAX = 400_000
       avatar: ['avatar', 'image', '角色头像', '头像', '形象'],
       gender: ['gender', 'sex', '角色性别', '性别'],
       description: ['description', 'summary', 'intro', 'introduction', 'about', 'Public summary', '角色简介', '简介', '角色介绍', '介绍', '对外简介'],
+      species: ['species', 'race', '种族', '物种'],
+      title: ['title', '称号', '头衔', '称谓'],
+      aliases: ['aliases', 'alias', 'otherNames', '别名', '别称', '小名', '外号', '曾用名', '其他名字'],
+      appearance: ['appearance', '外貌', '外观', '外观特征', '外形', '长相', '体貌'],
       prompt: ['prompt', 'settings', 'details', 'Persona details', '角色设定', '设定', '详细设定', '人设', '人设内容', '角色描述'],
       relationship: ['relationship', 'relation', '角色关系', '关系', '与用户关系', '和用户的关系'],
-      voice: ['voice', 'voiceId', 'Character voice', '角色声音', '声音', '音色', '语音'],
       characterType: ['characterType', 'character_type', 'type', 'category', '角色类型', '类型', '角色分类'],
       birthday: ['birthday', 'birthDate', '出生日期', '生日', '出生年月日'],
       zodiac: ['zodiac', '星座', '星象'],
       mbti: ['mbti', 'MBTI', '人格类型'],
+      personalitySurface: ['personalitySurface', 'surfacePersonality', '表面性格', '外在性格', '性格表面'],
+      personalityCore: ['personalityCore', 'corePersonality', 'personality', '核心性格', '内在性格', '本质性格', '性格', '个性'],
+      abilities: ['abilities', 'ability', 'capabilities', '能力', '特殊能力', '技能', '特长', '天赋'],
+      weaknesses: ['weaknesses', 'weakness', '不擅长的事', '不擅长', '弱点', '短板', '缺陷'],
+      likes: ['likes', 'like', '喜欢的东西', '喜欢的事物', '喜欢', '喜好', '爱好'],
+      dislikes: ['dislikes', 'dislike', '讨厌的东西', '讨厌的事物', '讨厌', '厌恶', '不喜欢的东西'],
       background: ['background', 'Character background', '角色背景', '背景', '背景故事', '人物背景', '角色经历', '经历'],
-      speechStyle: ['speechStyle', 'speakingStyle', '说话风格', '语言风格', '口癖', '语气风格'],
+      speechStyle: ['speechStyle', 'speakingStyle', '说话风格', '语言风格', '语气风格'],
+      catchphrases: ['catchphrases', 'catchphrase', '口头禅', '口癖', '常用语'],
       emotionFeedback: ['emotionFeedback', 'emotionalFeedback', '情绪反馈', '情绪表现', '情感反馈'],
       relationships: ['relationships', 'relationshipNetwork', '人物关系', '关系网络', '关系网', '人际关系'],
       blockEmoji: ['blockEmoji', 'block_emoji', 'noEmoji', '屏蔽emoji', '屏蔽表情', '禁用emoji', '禁止emoji', '屏蔽表情符号'],
@@ -774,7 +859,12 @@ const AVATAR_DATA_MAX = 400_000
       }
       const partial = {}
       const filled = new Set()
-      const stringFields = ['name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description', 'mbti', 'background', 'speechStyle', 'voice', 'prompt', 'greeting']
+      const stringFields = [
+        'name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description',
+        'species', 'title', 'aliases', 'appearance',
+        'mbti', 'personalitySurface', 'personalityCore', 'abilities', 'weaknesses', 'likes', 'dislikes',
+        'background', 'speechStyle', 'catchphrases', 'prompt', 'greeting',
+      ]
       for (const field of stringFields) {
         if (!(field in fields)) continue
         const raw = fields[field]
@@ -904,7 +994,7 @@ const AVATAR_DATA_MAX = 400_000
       let firstFieldSeen = false
       let currentField = null
       let currentLines = []
-      const singleLineFields = new Set(['name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description', 'gender', 'relationship', 'characterType', 'voice', 'blockEmoji', 'blockTime', 'favorite'])
+      const singleLineFields = new Set(['name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description', 'species', 'title', 'aliases', 'gender', 'relationship', 'characterType', 'blockEmoji', 'blockTime', 'favorite'])
       const flush = () => {
         if (currentField === null) return
         if (!Object.prototype.hasOwnProperty.call(fields, currentField)) fields[currentField] = []
@@ -1033,6 +1123,10 @@ const AVATAR_DATA_MAX = 400_000
       { field: 'name', label: 'workbench.nameLabel', kind: 'text', required: true, maxLength: LIMITS.name },
       { field: 'userAddress', label: 'workbench.userAddressLabel', kind: 'text', required: true, maxLength: LIMITS.userAddress },
       { field: 'prompt', label: 'workbench.promptLabel', kind: 'textarea', required: true, maxLength: LIMITS.prompt, tall: true },
+      { field: 'species', label: 'workbench.speciesLabel', kind: 'text', maxLength: LIMITS.species },
+      { field: 'title', label: 'workbench.titleLabel', kind: 'text', maxLength: LIMITS.title },
+      { field: 'aliases', label: 'workbench.aliasesLabel', kind: 'text', maxLength: LIMITS.aliases },
+      { field: 'appearance', label: 'workbench.appearanceLabel', kind: 'textarea', maxLength: LIMITS.appearance },
       { field: 'avatar', label: 'workbench.avatarLabel', kind: 'avatar' },
       {
         field: 'gender',
@@ -1054,6 +1148,12 @@ const AVATAR_DATA_MAX = 400_000
       { field: 'mbti', label: 'workbench.mbtiLabel', kind: 'text', maxLength: LIMITS.mbti },
       { field: 'identity', label: 'workbench.identityLabel', kind: 'text', maxLength: LIMITS.identity },
       { field: 'description', label: 'workbench.descriptionLabel', kind: 'text', maxLength: LIMITS.description },
+      { field: 'personalitySurface', label: 'workbench.personalitySurfaceLabel', kind: 'textarea', maxLength: LIMITS.personalitySurface },
+      { field: 'personalityCore', label: 'workbench.personalityCoreLabel', kind: 'textarea', maxLength: LIMITS.personalityCore },
+      { field: 'abilities', label: 'workbench.abilitiesLabel', kind: 'textarea', maxLength: LIMITS.abilities },
+      { field: 'weaknesses', label: 'workbench.weaknessesLabel', kind: 'textarea', maxLength: LIMITS.weaknesses },
+      { field: 'likes', label: 'workbench.likesLabel', kind: 'textarea', maxLength: LIMITS.likes },
+      { field: 'dislikes', label: 'workbench.dislikesLabel', kind: 'textarea', maxLength: LIMITS.dislikes },
       { field: 'background', label: 'workbench.backgroundLabel', kind: 'textarea', maxLength: LIMITS.background, tall: true },
       {
         field: 'relationship',
@@ -1069,8 +1169,8 @@ const AVATAR_DATA_MAX = 400_000
       { field: 'greeting', label: 'workbench.greetingLabel', kind: 'textarea', maxLength: LIMITS.greeting },
       { field: 'dialogues', label: 'workbench.dialoguesLabel', kind: 'dialogues' },
       { field: 'speechStyle', label: 'workbench.speechStyleLabel', kind: 'textarea', maxLength: LIMITS.speechStyle },
+      { field: 'catchphrases', label: 'workbench.catchphrasesLabel', kind: 'textarea', maxLength: LIMITS.catchphrases },
       { field: 'emotionFeedback', label: 'workbench.emotionFeedbackLabel', kind: 'emotion' },
-      { field: 'voice', label: 'workbench.voiceLabel', kind: 'text', maxLength: LIMITS.voice },
       { field: 'blockEmoji', label: 'workbench.blockEmojiLabel', kind: 'boolean' },
       { field: 'blockTime', label: 'workbench.blockTimeLabel', kind: 'boolean' },
       { field: 'tagsText', label: 'workbench.tagsLabel', kind: 'text' },
@@ -1311,6 +1411,7 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.sectionAdvanced': '高级设置',
       'workbench.advancedFilled': '已填 {count} 项',
       'workbench.sectionProfile': '形象与身份',
+      'workbench.sectionCharacter': '性格与能力',
       'workbench.sectionDetails': '资料与背景',
       'workbench.sectionRelations': '关系与称呼',
       'workbench.sectionDialogue': '对话与情绪',
@@ -1345,6 +1446,39 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.identityHint': '可选。用一句话说明角色是谁。',
       'workbench.descriptionLabel': '对外简介',
       'workbench.descriptionPlaceholder': '简单描述角色的背景、身份、人设以及与用户的关系。',
+      'workbench.speciesLabel': '种族',
+      'workbench.speciesPlaceholder': '例如：人类、机械生命、星海灵族',
+      'workbench.speciesHint': '可选。角色的种族、物种或存在类型。',
+      'workbench.titleLabel': '称号',
+      'workbench.titlePlaceholder': '例如：星海记录官',
+      'workbench.titleHint': '可选。角色获得的称号、头衔或固定称谓。',
+      'workbench.aliasesLabel': '别名 / 别称',
+      'workbench.aliasesPlaceholder': '例如：小莉、阿娅',
+      'workbench.aliasesHint': '可选。主昵称之外的其他称呼，可包含小名、外号、曾用名；用逗号分隔。',
+      'workbench.appearanceLabel': '外观特征',
+      'workbench.appearancePlaceholder': '例如：银发、蓝眼、左肩有星形印记，常穿深色风衣。',
+      'workbench.appearanceHint': '可选。可用于描写的外貌、衣着、体态等视觉特征。',
+      'workbench.personalitySurfaceLabel': '表面性格',
+      'workbench.personalitySurfacePlaceholder': '例如：温和、爱笑、容易亲近。',
+      'workbench.personalitySurfaceHint': '可选。角色在大多数场合表现出的性格、社交方式与给人的第一印象。',
+      'workbench.personalityCoreLabel': '核心性格',
+      'workbench.personalityCorePlaceholder': '例如：敏感、固执，把承诺看得比什么都重。',
+      'workbench.personalityCoreHint': '可选。角色内在的动机、价值观、底线和真实性格；与表面性格不同时请分别填写。',
+      'workbench.abilitiesLabel': '能力',
+      'workbench.abilitiesPlaceholder': '例如：过目不忘、能听见风的低语；特殊能力可注明限制或代价。',
+      'workbench.abilitiesHint': '可选。技能、特长以及特殊能力；建议同时写明限制或代价。',
+      'workbench.weaknessesLabel': '不擅长的事',
+      'workbench.weaknessesPlaceholder': '例如：不擅长求助，被当众夸奖时会僵住。',
+      'workbench.weaknessesHint': '可选。不擅长、害怕、回避或做不到的事，以及明显弱点。',
+      'workbench.likesLabel': '喜欢的东西',
+      'workbench.likesPlaceholder': '例如：旧书、雨天、黄昏时散步。',
+      'workbench.likesHint': '可选。喜欢的人、事物、活动或体验；与“讨厌的东西”分开填写。',
+      'workbench.dislikesLabel': '讨厌的东西',
+      'workbench.dislikesPlaceholder': '例如：争吵、被催促、苦味。',
+      'workbench.dislikesHint': '可选。讨厌、厌恶或回避的人、事物、活动。',
+      'workbench.catchphrasesLabel': '口头禅',
+      'workbench.catchphrasesPlaceholder': '例如：“先把故事听完。”',
+      'workbench.catchphrasesHint': '可选。角色反复说的短句或口癖；可与说话风格分别填写。',
       'workbench.avatarLabel': '形象',
       'workbench.avatarHint': '可选。以图片作为角色形象，最大 256 KB。',
       'workbench.avatarChoose': '选择图片',
@@ -1438,12 +1572,6 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.dialogueAnswerPlaceholder': '角色的回复',
       'workbench.addDialogue': '追加一轮',
       'workbench.removeDialogue': '删除本轮',
-      'workbench.voiceLabel': '角色声音',
-      'workbench.voiceUnset': '未设置',
-      'workbench.voiceHint': '可选。从 DSH 的 TTS 配置中选择音色。',
-      'workbench.voiceUnavailable': '当前 DSH 没有可用的 TTS 音色；启用语音合成配置后可选择。',
-      'workbench.voiceProvider': '当前 TTS：{provider}',
-      'workbench.voiceLoadError': '无法读取 DSH 的 TTS 配置。',
       'workbench.blockEmojiLabel': '屏蔽 emoji',
       'workbench.blockEmojiHint': '开启后，角色回复中不得使用 emoji 或表情符号。',
       'workbench.blockTimeLabel': '屏蔽时间',
@@ -1573,6 +1701,17 @@ const AVATAR_DATA_MAX = 400_000
       'error.deviceAddressTooLong': '设备称呼过长。',
       'error.identityTooLong': '身份过长。',
       'error.descriptionTooLong': '说明过长。',
+      'error.speciesTooLong': '种族内容过长。',
+      'error.titleTooLong': '称号内容过长。',
+      'error.aliasesTooLong': '别名内容过长。',
+      'error.appearanceTooLong': '外观特征内容过长。',
+      'error.personalitySurfaceTooLong': '表面性格内容过长。',
+      'error.personalityCoreTooLong': '核心性格内容过长。',
+      'error.abilitiesTooLong': '能力内容过长。',
+      'error.weaknessesTooLong': '不擅长的事内容过长。',
+      'error.likesTooLong': '喜欢的东西内容过长。',
+      'error.dislikesTooLong': '讨厌的东西内容过长。',
+      'error.catchphrasesTooLong': '口头禅内容过长。',
       'error.promptTooLong': '人设内容过长。',
       'error.tagsTooMany': '标签最多 10 个。',
       'error.tagTooLong': '单个标签最多 32 字符。',
@@ -1612,7 +1751,6 @@ const AVATAR_DATA_MAX = 400_000
       'error.aiTimedOut': 'AI 响应超时，请精简资料或稍后重试。',
       'error.aiTruncated': 'AI 输出被截断，请精简资料或更换默认模型后重试。',
       'error.aiFilesUnreadable': '无法读取所选文件。',
-      'error.voiceTooLong': '角色声音名称过长。',
       'error.payloadTooLarge': '请求内容过大。',
       'error.nameTaken': '已存在同名的人设。',
       'error.conflict': '该人设已在其他标签页更新，请放弃当前修改后重新编辑。',
@@ -1637,6 +1775,7 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.sectionAdvanced': 'Advanced settings',
       'workbench.advancedFilled': '{count} set',
       'workbench.sectionProfile': 'Image & identity',
+      'workbench.sectionCharacter': 'Personality & abilities',
       'workbench.sectionDetails': 'Details & background',
       'workbench.sectionRelations': 'Relationships & addressing',
       'workbench.sectionDialogue': 'Dialogue & emotions',
@@ -1671,6 +1810,39 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.identityHint': 'Optional. One line describing who the persona is.',
       'workbench.descriptionLabel': 'Public summary',
       'workbench.descriptionPlaceholder': 'Briefly describe the background, identity, persona, and relationship with the user.',
+      'workbench.speciesLabel': 'Species',
+      'workbench.speciesPlaceholder': 'e.g. human, machine life, star-sea spirit',
+      'workbench.speciesHint': 'Optional. The persona’s species, race, or kind of being.',
+      'workbench.titleLabel': 'Title',
+      'workbench.titlePlaceholder': 'e.g. Keeper of Stories',
+      'workbench.titleHint': 'Optional. An honorific, title, or fixed epithet.',
+      'workbench.aliasesLabel': 'Aliases / other names',
+      'workbench.aliasesPlaceholder': 'e.g. Little Lia, Aya',
+      'workbench.aliasesHint': 'Optional. Other names besides the primary nickname, including diminutives, nicknames, or former names; separate with commas.',
+      'workbench.appearanceLabel': 'Appearance',
+      'workbench.appearancePlaceholder': 'e.g. silver hair, blue eyes, a star-shaped mark on the left shoulder, dark coat.',
+      'workbench.appearanceHint': 'Optional. Visual traits such as looks, clothing, and build.',
+      'workbench.personalitySurfaceLabel': 'Surface personality',
+      'workbench.personalitySurfacePlaceholder': 'e.g. warm, smiling, easy to approach.',
+      'workbench.personalitySurfaceHint': 'Optional. Outward behavior, social style, and first impression.',
+      'workbench.personalityCoreLabel': 'Core personality',
+      'workbench.personalityCorePlaceholder': 'e.g. sensitive and stubborn; values promises above all.',
+      'workbench.personalityCoreHint': 'Optional. Inner motives, values, limits, and true character; fill separately when it differs from the surface personality.',
+      'workbench.abilitiesLabel': 'Abilities',
+      'workbench.abilitiesPlaceholder': 'e.g. perfect recall, can hear the wind; note limits or costs for special abilities.',
+      'workbench.abilitiesHint': 'Optional. Skills, talents, and special abilities; state limits or costs when relevant.',
+      'workbench.weaknessesLabel': 'Weaknesses',
+      'workbench.weaknessesPlaceholder': 'e.g. bad at asking for help; freezes when praised in public.',
+      'workbench.weaknessesHint': 'Optional. Things the persona cannot do, avoids, fears, or is bad at.',
+      'workbench.likesLabel': 'Likes',
+      'workbench.likesPlaceholder': 'e.g. old books, rain, walks at dusk.',
+      'workbench.likesHint': 'Optional. People, things, activities, or experiences the persona likes; keep separate from dislikes.',
+      'workbench.dislikesLabel': 'Dislikes',
+      'workbench.dislikesPlaceholder': 'e.g. arguments, being rushed, bitter tastes.',
+      'workbench.dislikesHint': 'Optional. People, things, activities, or experiences the persona hates or avoids.',
+      'workbench.catchphrasesLabel': 'Catchphrases',
+      'workbench.catchphrasesPlaceholder': 'e.g. “Let the story finish first.”',
+      'workbench.catchphrasesHint': 'Optional. Recurring phrases or verbal tics; may be filled separately from speech style.',
       'workbench.avatarLabel': 'Image',
       'workbench.avatarHint': 'Optional. Use an image as the persona avatar, up to 256 KB.',
       'workbench.avatarChoose': 'Choose image',
@@ -1764,12 +1936,6 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.dialogueAnswerPlaceholder': 'How the persona replies',
       'workbench.addDialogue': 'Add round',
       'workbench.removeDialogue': 'Remove round',
-      'workbench.voiceLabel': 'Character voice',
-      'workbench.voiceUnset': 'Not set',
-      'workbench.voiceHint': 'Optional. Choose a voice from the DSH TTS configuration.',
-      'workbench.voiceUnavailable': 'No DSH TTS voice is available. Enable speech synthesis and a voice can be chosen here.',
-      'workbench.voiceProvider': 'Current TTS: {provider}',
-      'workbench.voiceLoadError': 'Could not read the DSH TTS configuration.',
       'workbench.blockEmojiLabel': 'Block emoji',
       'workbench.blockEmojiHint': 'When enabled, the persona must not use emoji or emoticons in its replies.',
       'workbench.blockTimeLabel': 'Block time',
@@ -1899,6 +2065,17 @@ const AVATAR_DATA_MAX = 400_000
       'error.deviceAddressTooLong': 'The device term is too long.',
       'error.identityTooLong': 'The identity is too long.',
       'error.descriptionTooLong': 'The description is too long.',
+      'error.speciesTooLong': 'The species is too long.',
+      'error.titleTooLong': 'The title is too long.',
+      'error.aliasesTooLong': 'The aliases are too long.',
+      'error.appearanceTooLong': 'The appearance description is too long.',
+      'error.personalitySurfaceTooLong': 'The surface personality is too long.',
+      'error.personalityCoreTooLong': 'The core personality is too long.',
+      'error.abilitiesTooLong': 'The abilities description is too long.',
+      'error.weaknessesTooLong': 'The weaknesses description is too long.',
+      'error.likesTooLong': 'The likes list is too long.',
+      'error.dislikesTooLong': 'The dislikes list is too long.',
+      'error.catchphrasesTooLong': 'The catchphrases are too long.',
       'error.promptTooLong': 'The persona instructions are too long.',
       'error.tagsTooMany': 'Use at most 10 tags.',
       'error.tagTooLong': 'Each tag must be at most 32 characters.',
@@ -1938,7 +2115,6 @@ const AVATAR_DATA_MAX = 400_000
       'error.aiTimedOut': 'The AI request timed out. Shorten the material or try again later.',
       'error.aiTruncated': 'The AI output was truncated. Shorten the material or choose a different default model, then try again.',
       'error.aiFilesUnreadable': 'Could not read the selected files.',
-      'error.voiceTooLong': 'The character voice name is too long.',
       'error.payloadTooLarge': 'The request is too large.',
       'error.nameTaken': 'A persona with this name already exists.',
       'error.conflict': 'This persona was updated elsewhere. Discard your changes and reopen it.',
@@ -1961,6 +2137,17 @@ const AVATAR_DATA_MAX = 400_000
       'device-address-too-long': 'error.deviceAddressTooLong',
       'identity-too-long': 'error.identityTooLong',
       'description-too-long': 'error.descriptionTooLong',
+      'species-too-long': 'error.speciesTooLong',
+      'title-too-long': 'error.titleTooLong',
+      'aliases-too-long': 'error.aliasesTooLong',
+      'appearance-too-long': 'error.appearanceTooLong',
+      'personality-surface-too-long': 'error.personalitySurfaceTooLong',
+      'personality-core-too-long': 'error.personalityCoreTooLong',
+      'abilities-too-long': 'error.abilitiesTooLong',
+      'weaknesses-too-long': 'error.weaknessesTooLong',
+      'likes-too-long': 'error.likesTooLong',
+      'dislikes-too-long': 'error.dislikesTooLong',
+      'catchphrases-too-long': 'error.catchphrasesTooLong',
       'prompt-too-long': 'error.promptTooLong',
       'tags-too-many': 'error.tagsTooMany',
       'tag-too-long': 'error.tagTooLong',
@@ -1999,7 +2186,6 @@ const AVATAR_DATA_MAX = 400_000
       'ai-cancelled': 'error.aiCancelled',
       'ai-timeout': 'error.aiTimedOut',
       'ai-truncated': 'error.aiTruncated',
-      'voice-too-long': 'error.voiceTooLong',
       'name-taken': 'error.nameTaken',
       conflict: 'error.conflict',
       'persona-not-found': 'error.personaNotFound',
@@ -2812,6 +2998,726 @@ const AVATAR_DATA_MAX = 400_000
         control)
     }
 
+    function buildEditorTextField(options) {
+      const {
+        key, id, field, labelKey, placeholderKey, hintKey, limit,
+        multiline = false, short = false, required = false,
+        draft, locked, t, clearFieldMessages, setDraft,
+      } = options
+      return h('div', { key, className: 'pw-field' },
+        h('label', { htmlFor: id },
+          h('span', null,
+            t(labelKey),
+            required
+              ? h('span', { className: 'pw-required', title: t('workbench.required'), 'aria-hidden': true }, '*')
+              : null),
+          h('span', { className: 'pw-counter' }, `${draft[field].length}/${limit}`)),
+        h(multiline ? 'textarea' : 'input', {
+          id,
+          className: multiline ? (short ? 'pw-textarea pw-textareaShort' : 'pw-textarea') : 'pw-input',
+          ...(required ? { 'aria-required': true } : {}),
+          disabled: locked,
+          value: draft[field],
+          maxLength: limit,
+          placeholder: t(placeholderKey),
+          onChange: (event) => {
+            clearFieldMessages()
+            setDraft(current => ({ ...current, [field]: event.target.value }))
+          },
+        }),
+        hintKey === undefined ? null : h('p', { className: 'pw-hint' }, t(hintKey)))
+    }
+
+    function buildEditorFields({
+      draft, setDraft, locked, t, clearFieldMessages, avatarInputRef, handleAvatarFile,
+    }) {
+      const coreFields = []
+      const profileFields = []
+      const characterFields = []
+      const detailFields = []
+      const relationsFields = []
+      const dialogueFields = []
+      const guardFields = []
+      const metaFields = []
+
+      coreFields.push(buildEditorTextField({
+        key: 'name',
+        id: 'pw-name',
+        field: 'name',
+        labelKey: 'workbench.nameLabel',
+        placeholderKey: 'workbench.namePlaceholder',
+        limit: LIMITS.name,
+        required: true,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      coreFields.push(buildEditorTextField({
+        key: 'userAddress',
+        id: 'pw-user-address',
+        field: 'userAddress',
+        labelKey: 'workbench.userAddressLabel',
+        placeholderKey: 'workbench.userAddressPlaceholder',
+        hintKey: 'workbench.userAddressHint',
+        limit: LIMITS.userAddress,
+        required: true,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      profileFields.push(h('div', { key: 'avatar', className: 'pw-field' },
+        h('label', { htmlFor: 'pw-avatar-file' },
+          h('span', null, t('workbench.avatarLabel'))),
+        h('div', { className: 'pw-avatarRow' },
+          draft.avatar.length > 0
+            ? h('img', { className: 'pw-avatarImage', src: draft.avatar, alt: t('workbench.avatarLabel') })
+            : h('div', { className: 'pw-avatarPlaceholder', 'aria-hidden': true }, h(PersonaGlyph, { size: 36 })),
+          h('div', { className: 'pw-actions' },
+            h('button', {
+              type: 'button',
+              className: 'pw-btn',
+              disabled: locked,
+              onClick: () => { if (avatarInputRef.current !== null) avatarInputRef.current.click() },
+            }, draft.avatar.length > 0 ? t('workbench.avatarReplace') : t('workbench.avatarChoose')),
+            draft.avatar.length > 0
+              ? h('button', {
+                type: 'button',
+                className: 'pw-btn pw-btnDanger',
+                disabled: locked,
+                onClick: () => {
+                  clearFieldMessages()
+                  setDraft(current => ({ ...current, avatar: '' }))
+                },
+              }, t('workbench.avatarRemove'))
+              : null)),
+        h('input', {
+          ref: avatarInputRef,
+          id: 'pw-avatar-file',
+          type: 'file',
+          accept: 'image/png,image/jpeg,image/webp,image/gif',
+          style: { display: 'none' },
+          disabled: locked,
+          onChange: (event) => { void handleAvatarFile(event) },
+        }),
+        h('p', { className: 'pw-hint' }, t('workbench.avatarHint'))))
+
+      profileFields.push(h('div', { key: 'gender', className: 'pw-field' },
+        h('label', { htmlFor: 'pw-gender' },
+          h('span', null, t('workbench.genderLabel'))),
+        h(OptionCombo, {
+          id: 'pw-gender',
+          value: draft.gender,
+          options: GENDER_OPTIONS,
+          placeholder: t('workbench.genderPlaceholder'),
+          maxLength: LIMITS.gender,
+          disabled: locked,
+          t,
+          onChange: (value) => {
+            clearFieldMessages()
+            setDraft(current => ({ ...current, gender: value }))
+          },
+        }),
+        h('p', { className: 'pw-hint' }, t('workbench.genderHint'))))
+
+      profileFields.push(buildEditorTextField({
+        key: 'species',
+        id: 'pw-species',
+        field: 'species',
+        labelKey: 'workbench.speciesLabel',
+        placeholderKey: 'workbench.speciesPlaceholder',
+        hintKey: 'workbench.speciesHint',
+        limit: LIMITS.species,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      profileFields.push(buildEditorTextField({
+        key: 'title',
+        id: 'pw-title',
+        field: 'title',
+        labelKey: 'workbench.titleLabel',
+        placeholderKey: 'workbench.titlePlaceholder',
+        hintKey: 'workbench.titleHint',
+        limit: LIMITS.title,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      profileFields.push(h('div', { key: 'characterType', className: 'pw-field' },
+        h('label', { htmlFor: 'pw-character-type' },
+          h('span', null, t('workbench.characterTypeLabel'))),
+        h(OptionCombo, {
+          id: 'pw-character-type',
+          value: draft.characterType,
+          options: CHARACTER_TYPE_OPTIONS,
+          placeholder: t('workbench.characterTypePlaceholder'),
+          maxLength: LIMITS.characterType,
+          disabled: locked,
+          t,
+          onChange: (value) => {
+            clearFieldMessages()
+            setDraft(current => ({ ...current, characterType: value }))
+          },
+        }),
+        h('p', { className: 'pw-hint' }, t('workbench.characterTypeHint'))))
+
+      profileFields.push(buildEditorTextField({
+        key: 'identity',
+        id: 'pw-identity',
+        field: 'identity',
+        labelKey: 'workbench.identityLabel',
+        placeholderKey: 'workbench.identityPlaceholder',
+        hintKey: 'workbench.identityHint',
+        limit: LIMITS.identity,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      profileFields.push(buildEditorTextField({
+        key: 'aliases',
+        id: 'pw-aliases',
+        field: 'aliases',
+        labelKey: 'workbench.aliasesLabel',
+        placeholderKey: 'workbench.aliasesPlaceholder',
+        hintKey: 'workbench.aliasesHint',
+        limit: LIMITS.aliases,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      profileFields.push(buildEditorTextField({
+        key: 'appearance',
+        id: 'pw-appearance',
+        field: 'appearance',
+        labelKey: 'workbench.appearanceLabel',
+        placeholderKey: 'workbench.appearancePlaceholder',
+        hintKey: 'workbench.appearanceHint',
+        limit: LIMITS.appearance,
+        multiline: true,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      detailFields.push(buildEditorTextField({
+        key: 'description',
+        id: 'pw-description',
+        field: 'description',
+        labelKey: 'workbench.descriptionLabel',
+        placeholderKey: 'workbench.descriptionPlaceholder',
+        limit: LIMITS.description,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      const birthdayIssue = birthdayError(draft.birthday)
+      const zodiac = birthdayIssue === null ? zodiacForBirthday(draft.birthday) : ''
+
+      detailFields.push(h('div', { key: 'birthday', className: 'pw-field' },
+        h('label', { htmlFor: 'pw-birthday-year' },
+          h('span', null, t('workbench.birthdayLabel'))),
+        h(BirthdayEditor, {
+          value: draft.birthday,
+          onChange: (value) => {
+            clearFieldMessages()
+            setDraft(current => ({ ...current, birthday: value }))
+          },
+          disabled: locked,
+          t,
+          idPrefix: 'pw-birthday',
+        }),
+        h('p', { className: 'pw-hint' }, t('workbench.birthdayHint'))))
+
+      detailFields.push(h('div', { key: 'zodiac', className: 'pw-field' },
+        h('label', { htmlFor: 'pw-zodiac' },
+          h('span', null, t('workbench.zodiacLabel'))),
+        h('input', {
+          id: 'pw-zodiac',
+          className: 'pw-input pw-inputReadOnly',
+          readOnly: true,
+          disabled: locked,
+          value: zodiac.length > 0 ? optionDisplayText(zodiac, ZODIAC_OPTIONS, t) : '',
+          placeholder: t('workbench.zodiacPlaceholder'),
+          'aria-readonly': true,
+        }),
+        h('p', { className: 'pw-hint' }, t('workbench.zodiacHint'))))
+
+      detailFields.push(buildEditorTextField({
+        key: 'background',
+        id: 'pw-background',
+        field: 'background',
+        labelKey: 'workbench.backgroundLabel',
+        placeholderKey: 'workbench.backgroundPlaceholder',
+        limit: LIMITS.background,
+        multiline: true,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      characterFields.push(buildEditorTextField({
+        key: 'mbti',
+        id: 'pw-mbti',
+        field: 'mbti',
+        labelKey: 'workbench.mbtiLabel',
+        placeholderKey: 'workbench.mbtiPlaceholder',
+        limit: LIMITS.mbti,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      characterFields.push(buildEditorTextField({
+        key: 'personalitySurface',
+        id: 'pw-personality-surface',
+        field: 'personalitySurface',
+        labelKey: 'workbench.personalitySurfaceLabel',
+        placeholderKey: 'workbench.personalitySurfacePlaceholder',
+        hintKey: 'workbench.personalitySurfaceHint',
+        limit: LIMITS.personalitySurface,
+        multiline: true,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      characterFields.push(buildEditorTextField({
+        key: 'personalityCore',
+        id: 'pw-personality-core',
+        field: 'personalityCore',
+        labelKey: 'workbench.personalityCoreLabel',
+        placeholderKey: 'workbench.personalityCorePlaceholder',
+        hintKey: 'workbench.personalityCoreHint',
+        limit: LIMITS.personalityCore,
+        multiline: true,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      characterFields.push(buildEditorTextField({
+        key: 'abilities',
+        id: 'pw-abilities',
+        field: 'abilities',
+        labelKey: 'workbench.abilitiesLabel',
+        placeholderKey: 'workbench.abilitiesPlaceholder',
+        hintKey: 'workbench.abilitiesHint',
+        limit: LIMITS.abilities,
+        multiline: true,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      characterFields.push(buildEditorTextField({
+        key: 'weaknesses',
+        id: 'pw-weaknesses',
+        field: 'weaknesses',
+        labelKey: 'workbench.weaknessesLabel',
+        placeholderKey: 'workbench.weaknessesPlaceholder',
+        hintKey: 'workbench.weaknessesHint',
+        limit: LIMITS.weaknesses,
+        multiline: true,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      characterFields.push(buildEditorTextField({
+        key: 'likes',
+        id: 'pw-likes',
+        field: 'likes',
+        labelKey: 'workbench.likesLabel',
+        placeholderKey: 'workbench.likesPlaceholder',
+        hintKey: 'workbench.likesHint',
+        limit: LIMITS.likes,
+        multiline: true,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      characterFields.push(buildEditorTextField({
+        key: 'dislikes',
+        id: 'pw-dislikes',
+        field: 'dislikes',
+        labelKey: 'workbench.dislikesLabel',
+        placeholderKey: 'workbench.dislikesPlaceholder',
+        hintKey: 'workbench.dislikesHint',
+        limit: LIMITS.dislikes,
+        multiline: true,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      relationsFields.push(h('div', { key: 'relationship', className: 'pw-field' },
+        h('label', { htmlFor: 'pw-relationship' },
+          h('span', null, t('workbench.relationshipLabel'))),
+        h(OptionCombo, {
+          id: 'pw-relationship',
+          value: draft.relationship,
+          options: RELATIONSHIP_OPTIONS,
+          placeholder: t('workbench.relationshipPlaceholder'),
+          maxLength: LIMITS.relationship,
+          disabled: locked,
+          t,
+          onChange: (value) => {
+            clearFieldMessages()
+            setDraft(current => ({ ...current, relationship: value }))
+          },
+        }),
+        h('p', { className: 'pw-hint' }, t('workbench.relationshipHint'))))
+
+      relationsFields.push(h('div', { key: 'relationships', className: 'pw-field' },
+        h('label', null,
+          h('span', null, t('workbench.relationshipNetworkLabel')),
+          h('span', { className: 'pw-counter' }, `${draft.relationships.length}/${LIMITS.relationshipCount}`)),
+        h('p', { className: 'pw-hint' }, t('workbench.relationshipNetworkHint')),
+        h(RelationshipEditor, {
+          value: draft.relationships,
+          onChange: (value) => {
+            clearFieldMessages()
+            setDraft(current => ({ ...current, relationships: value }))
+          },
+          disabled: locked,
+          t,
+          idPrefix: 'pw-relationship',
+        })))
+
+      relationsFields.push(buildEditorTextField({
+        key: 'selfAddress',
+        id: 'pw-self-address',
+        field: 'selfAddress',
+        labelKey: 'workbench.selfAddressLabel',
+        placeholderKey: 'workbench.selfAddressPlaceholder',
+        hintKey: 'workbench.selfAddressHint',
+        limit: LIMITS.selfAddress,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      relationsFields.push(buildEditorTextField({
+        key: 'deviceAddress',
+        id: 'pw-device-address',
+        field: 'deviceAddress',
+        labelKey: 'workbench.deviceAddressLabel',
+        placeholderKey: 'workbench.deviceAddressPlaceholder',
+        hintKey: 'workbench.deviceAddressHint',
+        limit: LIMITS.deviceAddress,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      dialogueFields.push(buildEditorTextField({
+        key: 'greeting',
+        id: 'pw-greeting',
+        field: 'greeting',
+        labelKey: 'workbench.greetingLabel',
+        placeholderKey: 'workbench.greetingPlaceholder',
+        hintKey: 'workbench.greetingHint',
+        limit: LIMITS.greeting,
+        multiline: true,
+        short: true,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      const dialogueRows = draft.dialogues.map((dialogue, index) => h('div', { key: index, className: 'pw-dialogueRow' },
+        h('div', { className: 'pw-dialogueColumn' },
+          h('label', { htmlFor: `pw-dialogue-q-${index}` }, `Q${index + 1}`),
+          h('textarea', {
+            id: `pw-dialogue-q-${index}`,
+            className: 'pw-textarea pw-textareaShort',
+            disabled: locked,
+            value: dialogue.question,
+            maxLength: LIMITS.dialogueLength,
+            placeholder: t('workbench.dialogueQuestionPlaceholder'),
+            onChange: (event) => {
+              clearFieldMessages()
+              setDraft(current => ({
+                ...current,
+                dialogues: current.dialogues.map((item, itemIndex) => itemIndex === index
+                  ? { ...item, question: event.target.value }
+                  : item),
+              }))
+            },
+          })),
+        h('div', { className: 'pw-dialogueColumn' },
+          h('label', { htmlFor: `pw-dialogue-a-${index}` }, `A${index + 1}`),
+          h('textarea', {
+            id: `pw-dialogue-a-${index}`,
+            className: 'pw-textarea pw-textareaShort',
+            disabled: locked,
+            value: dialogue.answer,
+            maxLength: LIMITS.dialogueLength,
+            placeholder: t('workbench.dialogueAnswerPlaceholder'),
+            onChange: (event) => {
+              clearFieldMessages()
+              setDraft(current => ({
+                ...current,
+                dialogues: current.dialogues.map((item, itemIndex) => itemIndex === index
+                  ? { ...item, answer: event.target.value }
+                  : item),
+              }))
+            },
+          })),
+        h('button', {
+          type: 'button',
+          className: 'pw-btn pw-btnDanger pw-dialogueRemove',
+          disabled: locked,
+          onClick: () => {
+            clearFieldMessages()
+            setDraft(current => ({
+              ...current,
+              dialogues: current.dialogues.filter((_, itemIndex) => itemIndex !== index),
+            }))
+          },
+        }, t('workbench.removeDialogue'))))
+
+      dialogueFields.push(h('div', { key: 'dialogues', className: 'pw-field' },
+        h('label', null,
+          h('span', null, t('workbench.dialoguesLabel')),
+          h('span', { className: 'pw-counter' }, `${draft.dialogues.length}/${LIMITS.dialogueCount}`)),
+        h('p', { className: 'pw-hint' }, t('workbench.dialoguesHint')),
+        h('div', { className: 'pw-dialogueList' }, dialogueRows),
+        h('div', { className: 'pw-actions' },
+          h('button', {
+            type: 'button',
+            className: 'pw-btn',
+            disabled: locked || draft.dialogues.length >= LIMITS.dialogueCount,
+            onClick: () => {
+              clearFieldMessages()
+              setDraft(current => ({
+                ...current,
+                dialogues: [...current.dialogues, { question: '', answer: '' }],
+              }))
+            },
+          }, t('workbench.addDialogue')))))
+
+      dialogueFields.push(buildEditorTextField({
+        key: 'speechStyle',
+        id: 'pw-speech-style',
+        field: 'speechStyle',
+        labelKey: 'workbench.speechStyleLabel',
+        placeholderKey: 'workbench.speechStylePlaceholder',
+        limit: LIMITS.speechStyle,
+        multiline: true,
+        short: true,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      dialogueFields.push(buildEditorTextField({
+        key: 'catchphrases',
+        id: 'pw-catchphrases',
+        field: 'catchphrases',
+        labelKey: 'workbench.catchphrasesLabel',
+        placeholderKey: 'workbench.catchphrasesPlaceholder',
+        hintKey: 'workbench.catchphrasesHint',
+        limit: LIMITS.catchphrases,
+        multiline: true,
+        short: true,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      dialogueFields.push(h('div', { key: 'emotionFeedback', className: 'pw-field' },
+        h('label', null,
+          h('span', null, t('workbench.emotionFeedbackLabel'))),
+        h('p', { className: 'pw-hint' }, t('workbench.emotionFeedbackHint')),
+        h(EmotionFeedbackEditor, {
+          value: draft.emotionFeedback,
+          onChange: (value) => {
+            clearFieldMessages()
+            setDraft(current => ({ ...current, emotionFeedback: value }))
+          },
+          disabled: locked,
+          t,
+          idPrefix: 'pw-emotion',
+        })))
+
+      guardFields.push(h('div', { key: 'blockEmoji', className: 'pw-field' },
+        h('label', { className: 'pw-check', htmlFor: 'pw-block-emoji' },
+          h('input', {
+            id: 'pw-block-emoji',
+            type: 'checkbox',
+            disabled: locked,
+            checked: draft.blockEmoji,
+            onChange: (event) => {
+              clearFieldMessages()
+              setDraft(current => ({ ...current, blockEmoji: event.target.checked }))
+            },
+          }),
+          h('span', null, t('workbench.blockEmojiLabel'))),
+        h('p', { className: 'pw-hint' }, t('workbench.blockEmojiHint'))))
+
+      guardFields.push(h('div', { key: 'blockTime', className: 'pw-field' },
+        h('label', { className: 'pw-check', htmlFor: 'pw-block-time' },
+          h('input', {
+            id: 'pw-block-time',
+            type: 'checkbox',
+            disabled: locked,
+            checked: draft.blockTime,
+            onChange: (event) => {
+              clearFieldMessages()
+              setDraft(current => ({ ...current, blockTime: event.target.checked }))
+            },
+          }),
+          h('span', null, t('workbench.blockTimeLabel'))),
+        h('p', { className: 'pw-hint' }, t('workbench.blockTimeHint'))))
+
+      metaFields.push(h('div', { key: 'tags', className: 'pw-field' },
+        h('label', { htmlFor: 'pw-tags' },
+          h('span', null, t('workbench.tagsLabel')),
+          h('span', { className: 'pw-counter' }, `${parseTagsText(draft.tagsText).length}/${LIMITS.tagCount}`)),
+        h('input', {
+          id: 'pw-tags',
+          className: 'pw-input',
+          disabled: locked,
+          value: draft.tagsText,
+          placeholder: t('workbench.tagsPlaceholder'),
+          onChange: (event) => {
+            clearFieldMessages()
+            setDraft(current => ({ ...current, tagsText: event.target.value }))
+          },
+        }),
+        h('p', { className: 'pw-hint' }, t('workbench.tagsHint', { count: LIMITS.tagCount, length: LIMITS.tagLength }))))
+
+      metaFields.push(h('div', { key: 'favorite', className: 'pw-field' },
+        h('label', { className: 'pw-check', htmlFor: 'pw-favorite' },
+          h('input', {
+            id: 'pw-favorite',
+            type: 'checkbox',
+            disabled: locked,
+            checked: draft.favorite,
+            onChange: (event) => {
+              clearFieldMessages()
+              setDraft(current => ({ ...current, favorite: event.target.checked }))
+            },
+          }),
+          h('span', null, t('workbench.favoriteLabel'))),
+        h('p', { className: 'pw-hint' }, t('workbench.favoriteHint'))))
+
+      coreFields.push(buildEditorTextField({
+        key: 'prompt',
+        id: 'pw-prompt',
+        field: 'prompt',
+        labelKey: 'workbench.promptLabel',
+        placeholderKey: 'workbench.promptPlaceholder',
+        hintKey: 'workbench.promptHint',
+        limit: LIMITS.prompt,
+        multiline: true,
+        required: true,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      const optionalFilledCount = [
+        draft.avatar.length > 0,
+        draft.gender.length > 0 && draft.gender !== 'undisclosed',
+        draft.identity.trim().length > 0,
+        draft.description.trim().length > 0,
+        draft.species.trim().length > 0,
+        draft.title.trim().length > 0,
+        draft.aliases.trim().length > 0,
+        draft.appearance.trim().length > 0,
+        draft.relationship.length > 0,
+        draft.characterType.length > 0,
+        draft.birthday.year.trim().length > 0 || draft.birthday.month.length > 0 || draft.birthday.day.length > 0,
+        zodiac.length > 0,
+        draft.mbti.trim().length > 0,
+        draft.personalitySurface.trim().length > 0,
+        draft.personalityCore.trim().length > 0,
+        draft.abilities.trim().length > 0,
+        draft.weaknesses.trim().length > 0,
+        draft.likes.trim().length > 0,
+        draft.dislikes.trim().length > 0,
+        draft.background.trim().length > 0,
+        draft.speechStyle.trim().length > 0,
+        draft.catchphrases.trim().length > 0,
+        emotionFeedbackFilled(draft.emotionFeedback),
+        draft.relationships.some(item => item.name.trim().length > 0 || item.alias.trim().length > 0 || item.relation.trim().length > 0 || item.detail.trim().length > 0),
+        draft.selfAddress.trim().length > 0,
+        draft.deviceAddress.trim().length > 0,
+        parseTagsText(draft.tagsText).length > 0,
+        draft.favorite,
+        draft.greeting.trim().length > 0,
+        draft.dialogues.some(item => item.question.trim().length > 0 || item.answer.trim().length > 0),
+        draft.blockEmoji,
+        draft.blockTime,
+      ].filter(Boolean).length
+
+      return {
+        coreFields,
+        profileFields,
+        characterFields,
+        detailFields,
+        relationsFields,
+        dialogueFields,
+        guardFields,
+        metaFields,
+        optionalFilledCount,
+      }
+    }
+
     function PersonaWorkbenchPage(props) {
       const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, t } = props
       const state = usePersonaWorkbench(snapshot => snapshot)
@@ -2828,7 +3734,6 @@ const AVATAR_DATA_MAX = 400_000
       const [previewText, setPreviewText] = useState(null)
       const [query, setQuery] = useState('')
       const [favoritesOnly, setFavoritesOnly] = useState(false)
-      const [voiceCatalog, setVoiceCatalog] = useState({ status: 'loading', providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' })
       const [importPreview, setImportPreview] = useState(null)
       const [previewReplaceConfirm, setPreviewReplaceConfirm] = useState(false)
       const [aiImport, setAiImport] = useState(null)
@@ -2907,32 +3812,6 @@ const AVATAR_DATA_MAX = 400_000
         setPreviewText(null)
       }, [selectedId, creating, draft])
 
-      useEffect(() => {
-        let cancelled = false
-        const loadVoices = async () => {
-          try {
-            const response = await fetch(`${BASE}/tts`, { headers: { accept: 'application/json' } })
-            const payload = await readJson(response)
-            if (!response.ok || payload === null || typeof payload !== 'object') throw new Error('TTS catalog unavailable')
-            if (cancelled) return
-            setVoiceCatalog({
-              status: 'ready',
-              providerId: typeof payload.providerId === 'string' ? payload.providerId : '',
-              providerName: typeof payload.providerName === 'string' ? payload.providerName : '',
-              voices: Array.isArray(payload.voices) ? payload.voices.filter(voice => typeof voice === 'string') : [],
-              selectedVoice: typeof payload.selectedVoice === 'string' ? payload.selectedVoice : '',
-              availability: typeof payload.availability === 'string' ? payload.availability : 'unavailable',
-            })
-          } catch {
-            if (!cancelled) {
-              setVoiceCatalog({ status: 'error', providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' })
-            }
-          }
-        }
-        void loadVoices()
-        return () => { cancelled = true }
-      }, [])
-
       const usage = useMemo(() => {
         const counts = new Map()
         for (const personaId of Object.values(selections)) {
@@ -2964,6 +3843,10 @@ const AVATAR_DATA_MAX = 400_000
             persona.gender,
             optionDisplayText(persona.gender, GENDER_OPTIONS, t),
             persona.description,
+            persona.species,
+            persona.title,
+            persona.aliases,
+            persona.appearance,
             persona.relationship,
             optionDisplayText(persona.relationship, RELATIONSHIP_OPTIONS, t),
             persona.characterType,
@@ -2972,11 +3855,17 @@ const AVATAR_DATA_MAX = 400_000
             persona.zodiac,
             optionDisplayText(persona.zodiac, ZODIAC_OPTIONS, t),
             persona.mbti,
+            persona.personalitySurface,
+            persona.personalityCore,
+            persona.abilities,
+            persona.weaknesses,
+            persona.likes,
+            persona.dislikes,
             persona.background,
             persona.speechStyle,
+            persona.catchphrases,
             ...emotionFeedbackValues(persona.emotionFeedback),
             ...relationships.flatMap(item => [item.name, item.alias, item.relation, item.detail]),
-            persona.voice,
             persona.greeting,
             ...dialogues.flatMap(item => [item.question, item.answer]),
             persona.prompt,
@@ -3217,15 +4106,25 @@ const AVATAR_DATA_MAX = 400_000
             deviceAddress,
             identity,
             description: draft.description.trim(),
+            species: draft.species.trim(),
+            title: draft.title.trim(),
+            aliases: draft.aliases.trim(),
+            appearance: draft.appearance.trim(),
             relationship: draft.relationship,
             characterType: draft.characterType,
             birthday: draft.birthday,
             mbti: draft.mbti.trim(),
+            personalitySurface: draft.personalitySurface.trim(),
+            personalityCore: draft.personalityCore.trim(),
+            abilities: draft.abilities.trim(),
+            weaknesses: draft.weaknesses.trim(),
+            likes: draft.likes.trim(),
+            dislikes: draft.dislikes.trim(),
             background: draft.background.trim(),
             speechStyle: draft.speechStyle.trim(),
+            catchphrases: draft.catchphrases.trim(),
             emotionFeedback: draft.emotionFeedback,
             relationships: draft.relationships,
-            voice: draft.voice,
             blockEmoji: draft.blockEmoji,
             blockTime: draft.blockTime,
             avatar: draft.avatar,
@@ -3310,12 +4209,23 @@ const AVATAR_DATA_MAX = 400_000
             deviceAddress,
             identity,
             description: draft.description.trim(),
+            species: draft.species.trim(),
+            title: draft.title.trim(),
+            aliases: draft.aliases.trim(),
+            appearance: draft.appearance.trim(),
             relationship: draft.relationship,
             characterType: draft.characterType,
             birthday: draft.birthday,
             mbti: draft.mbti.trim(),
+            personalitySurface: draft.personalitySurface.trim(),
+            personalityCore: draft.personalityCore.trim(),
+            abilities: draft.abilities.trim(),
+            weaknesses: draft.weaknesses.trim(),
+            likes: draft.likes.trim(),
+            dislikes: draft.dislikes.trim(),
             background: draft.background.trim(),
             speechStyle: draft.speechStyle.trim(),
+            catchphrases: draft.catchphrases.trim(),
             emotionFeedback: draft.emotionFeedback,
             relationships: draft.relationships,
             blockEmoji: draft.blockEmoji,
@@ -3774,16 +4684,26 @@ const AVATAR_DATA_MAX = 400_000
             deviceAddress: persona.deviceAddress,
             identity: persona.identity,
             description: persona.description,
+            species: persona.species,
+            title: persona.title,
+            aliases: persona.aliases,
+            appearance: persona.appearance,
             relationship: persona.relationship,
             characterType: persona.characterType,
             birthday: persona.birthday,
             zodiac: persona.zodiac,
             mbti: persona.mbti,
+            personalitySurface: persona.personalitySurface,
+            personalityCore: persona.personalityCore,
+            abilities: persona.abilities,
+            weaknesses: persona.weaknesses,
+            likes: persona.likes,
+            dislikes: persona.dislikes,
             background: persona.background,
             speechStyle: persona.speechStyle,
+            catchphrases: persona.catchphrases,
             emotionFeedback: persona.emotionFeedback,
             relationships: Array.isArray(persona.relationships) ? persona.relationships : [],
-            voice: persona.voice,
             blockEmoji: persona.blockEmoji === true,
             blockTime: persona.blockTime === true,
             avatar: persona.avatar,
@@ -4239,13 +5159,6 @@ const AVATAR_DATA_MAX = 400_000
           const canSave = !locked && dirty && requiredFieldsReady
           const canPreview = !locked && requiredFieldsReady
           const editorChildren = []
-          const coreFields = []
-          const profileFields = []
-          const detailFields = []
-          const relationsFields = []
-          const dialogueFields = []
-          const guardFields = []
-          const metaFields = []
           const clearFieldMessages = () => {
             setNotice(null)
             setActionError(null)
@@ -4270,564 +5183,19 @@ const AVATAR_DATA_MAX = 400_000
             editorChildren.push(h('div', { key: 'notice', className: 'pw-notice', role: 'status' }, notice))
           }
 
-          coreFields.push(h('div', { key: 'name', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-name' },
-              h('span', null,
-                t('workbench.nameLabel'),
-                h('span', { className: 'pw-required', title: t('workbench.required'), 'aria-hidden': true }, '*')),
-              h('span', { className: 'pw-counter' }, `${draft.name.length}/${LIMITS.name}`)),
-            h('input', {
-              id: 'pw-name',
-              className: 'pw-input',
-              'aria-required': true,
-              disabled: locked,
-              value: draft.name,
-              maxLength: LIMITS.name,
-              placeholder: t('workbench.namePlaceholder'),
-              onChange: (event) => {
-                setNotice(null)
-                setActionError(null)
-                setLeaveTarget(null)
-                setDraft(current => ({ ...current, name: event.target.value }))
-              },
-            })))
+          const {
+            coreFields, profileFields, characterFields, detailFields, relationsFields,
+            dialogueFields, guardFields, metaFields, optionalFilledCount,
+          } = buildEditorFields({
+            draft,
+            setDraft,
+            locked,
+            t,
+            clearFieldMessages,
+            avatarInputRef,
+            handleAvatarFile,
+          })
 
-          coreFields.push(h('div', { key: 'userAddress', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-user-address' },
-              h('span', null,
-                t('workbench.userAddressLabel'),
-                h('span', { className: 'pw-required', title: t('workbench.required'), 'aria-hidden': true }, '*')),
-              h('span', { className: 'pw-counter' }, `${draft.userAddress.length}/${LIMITS.userAddress}`)),
-            h('input', {
-              id: 'pw-user-address',
-              className: 'pw-input',
-              'aria-required': true,
-              disabled: locked,
-              value: draft.userAddress,
-              maxLength: LIMITS.userAddress,
-              placeholder: t('workbench.userAddressPlaceholder'),
-              onChange: (event) => {
-                setNotice(null)
-                setActionError(null)
-                setLeaveTarget(null)
-                setDraft(current => ({ ...current, userAddress: event.target.value }))
-              },
-            }),
-            h('p', { className: 'pw-hint' }, t('workbench.userAddressHint'))))
-
-          relationsFields.push(h('div', { key: 'selfAddress', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-self-address' },
-              h('span', null, t('workbench.selfAddressLabel')),
-              h('span', { className: 'pw-counter' }, `${draft.selfAddress.length}/${LIMITS.selfAddress}`)),
-            h('input', {
-              id: 'pw-self-address',
-              className: 'pw-input',
-              disabled: locked,
-              value: draft.selfAddress,
-              maxLength: LIMITS.selfAddress,
-              placeholder: t('workbench.selfAddressPlaceholder'),
-              onChange: (event) => {
-                setNotice(null)
-                setActionError(null)
-                setLeaveTarget(null)
-                setDraft(current => ({ ...current, selfAddress: event.target.value }))
-              },
-            }),
-            h('p', { className: 'pw-hint' }, t('workbench.selfAddressHint'))))
-
-          relationsFields.push(h('div', { key: 'deviceAddress', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-device-address' },
-              h('span', null, t('workbench.deviceAddressLabel')),
-              h('span', { className: 'pw-counter' }, `${draft.deviceAddress.length}/${LIMITS.deviceAddress}`)),
-            h('input', {
-              id: 'pw-device-address',
-              className: 'pw-input',
-              disabled: locked,
-              value: draft.deviceAddress,
-              maxLength: LIMITS.deviceAddress,
-              placeholder: t('workbench.deviceAddressPlaceholder'),
-              onChange: (event) => {
-                setNotice(null)
-                setActionError(null)
-                setLeaveTarget(null)
-                setDraft(current => ({ ...current, deviceAddress: event.target.value }))
-              },
-            }),
-            h('p', { className: 'pw-hint' }, t('workbench.deviceAddressHint'))))
-
-          profileFields.push(h('div', { key: 'avatar', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-avatar-file' },
-              h('span', null, t('workbench.avatarLabel'))),
-            h('div', { className: 'pw-avatarRow' },
-              draft.avatar.length > 0
-                ? h('img', { className: 'pw-avatarImage', src: draft.avatar, alt: t('workbench.avatarLabel') })
-                : h('div', { className: 'pw-avatarPlaceholder', 'aria-hidden': true }, h(PersonaGlyph, { size: 36 })),
-              h('div', { className: 'pw-actions' },
-                h('button', {
-                  type: 'button',
-                  className: 'pw-btn',
-                  disabled: locked,
-                  onClick: () => { if (avatarInputRef.current !== null) avatarInputRef.current.click() },
-                }, draft.avatar.length > 0 ? t('workbench.avatarReplace') : t('workbench.avatarChoose')),
-                draft.avatar.length > 0
-                  ? h('button', {
-                    type: 'button',
-                    className: 'pw-btn pw-btnDanger',
-                    disabled: locked,
-                    onClick: () => {
-                      clearFieldMessages()
-                      setDraft(current => ({ ...current, avatar: '' }))
-                    },
-                  }, t('workbench.avatarRemove'))
-                  : null)),
-            h('input', {
-              ref: avatarInputRef,
-              id: 'pw-avatar-file',
-              type: 'file',
-              accept: 'image/png,image/jpeg,image/webp,image/gif',
-              style: { display: 'none' },
-              disabled: locked,
-              onChange: (event) => { void handleAvatarFile(event) },
-            }),
-            h('p', { className: 'pw-hint' }, t('workbench.avatarHint'))))
-
-          profileFields.push(h('div', { key: 'gender', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-gender' },
-              h('span', null, t('workbench.genderLabel'))),
-            h(OptionCombo, {
-              id: 'pw-gender',
-              value: draft.gender,
-              options: GENDER_OPTIONS,
-              placeholder: t('workbench.genderPlaceholder'),
-              maxLength: LIMITS.gender,
-              disabled: locked,
-              t,
-              onChange: (value) => {
-                clearFieldMessages()
-                setDraft(current => ({ ...current, gender: value }))
-              },
-            }),
-            h('p', { className: 'pw-hint' }, t('workbench.genderHint'))))
-
-          relationsFields.unshift(h('div', { key: 'relationship', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-relationship' },
-              h('span', null, t('workbench.relationshipLabel'))),
-            h(OptionCombo, {
-              id: 'pw-relationship',
-              value: draft.relationship,
-              options: RELATIONSHIP_OPTIONS,
-              placeholder: t('workbench.relationshipPlaceholder'),
-              maxLength: LIMITS.relationship,
-              disabled: locked,
-              t,
-              onChange: (value) => {
-                clearFieldMessages()
-                setDraft(current => ({ ...current, relationship: value }))
-              },
-            }),
-            h('p', { className: 'pw-hint' }, t('workbench.relationshipHint'))))
-
-          relationsFields.splice(1, 0, h('div', { key: 'relationships', className: 'pw-field' },
-            h('label', null,
-              h('span', null, t('workbench.relationshipNetworkLabel')),
-              h('span', { className: 'pw-counter' }, `${draft.relationships.length}/${LIMITS.relationshipCount}`)),
-            h('p', { className: 'pw-hint' }, t('workbench.relationshipNetworkHint')),
-            h(RelationshipEditor, {
-              value: draft.relationships,
-              onChange: (value) => {
-                clearFieldMessages()
-                setDraft(current => ({ ...current, relationships: value }))
-              },
-              disabled: locked,
-              t,
-              idPrefix: 'pw-relationship',
-            })))
-
-          profileFields.push(h('div', { key: 'characterType', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-character-type' },
-              h('span', null, t('workbench.characterTypeLabel'))),
-            h(OptionCombo, {
-              id: 'pw-character-type',
-              value: draft.characterType,
-              options: CHARACTER_TYPE_OPTIONS,
-              placeholder: t('workbench.characterTypePlaceholder'),
-              maxLength: LIMITS.characterType,
-              disabled: locked,
-              t,
-              onChange: (value) => {
-                clearFieldMessages()
-                setDraft(current => ({ ...current, characterType: value }))
-              },
-            }),
-            h('p', { className: 'pw-hint' }, t('workbench.characterTypeHint'))))
-
-          profileFields.push(h('div', { key: 'identity', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-identity' },
-              h('span', null, t('workbench.identityLabel')),
-              h('span', { className: 'pw-counter' }, `${draft.identity.length}/${LIMITS.identity}`)),
-            h('input', {
-              id: 'pw-identity',
-              className: 'pw-input',
-              disabled: locked,
-              value: draft.identity,
-              maxLength: LIMITS.identity,
-              placeholder: t('workbench.identityPlaceholder'),
-              onChange: (event) => {
-                setNotice(null)
-                setActionError(null)
-                setLeaveTarget(null)
-                setDraft(current => ({ ...current, identity: event.target.value }))
-              },
-            }),
-            h('p', { className: 'pw-hint' }, t('workbench.identityHint'))))
-
-          detailFields.push(h('div', { key: 'description', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-description' },
-              h('span', null, t('workbench.descriptionLabel')),
-              h('span', { className: 'pw-counter' }, `${draft.description.length}/${LIMITS.description}`)),
-            h('input', {
-              id: 'pw-description',
-              className: 'pw-input',
-              disabled: locked,
-              value: draft.description,
-              maxLength: LIMITS.description,
-              placeholder: t('workbench.descriptionPlaceholder'),
-              onChange: (event) => {
-                setNotice(null)
-                setActionError(null)
-                setLeaveTarget(null)
-                setDraft(current => ({ ...current, description: event.target.value }))
-              },
-            })))
-
-          const birthdayIssue = birthdayError(draft.birthday)
-          const zodiac = birthdayIssue === null ? zodiacForBirthday(draft.birthday) : ''
-
-          detailFields.push(h('div', { key: 'birthday', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-birthday-year' },
-              h('span', null, t('workbench.birthdayLabel'))),
-            h(BirthdayEditor, {
-              value: draft.birthday,
-              onChange: (value) => {
-                clearFieldMessages()
-                setDraft(current => ({ ...current, birthday: value }))
-              },
-              disabled: locked,
-              t,
-              idPrefix: 'pw-birthday',
-            }),
-            h('p', { className: 'pw-hint' }, t('workbench.birthdayHint'))))
-
-          detailFields.push(h('div', { key: 'zodiac', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-zodiac' },
-              h('span', null, t('workbench.zodiacLabel'))),
-            h('input', {
-              id: 'pw-zodiac',
-              className: 'pw-input pw-inputReadOnly',
-              readOnly: true,
-              disabled: locked,
-              value: zodiac.length > 0 ? optionDisplayText(zodiac, ZODIAC_OPTIONS, t) : '',
-              placeholder: t('workbench.zodiacPlaceholder'),
-              'aria-readonly': true,
-            }),
-            h('p', { className: 'pw-hint' }, t('workbench.zodiacHint'))))
-
-          detailFields.push(h('div', { key: 'mbti', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-mbti' },
-              h('span', null, t('workbench.mbtiLabel')),
-              h('span', { className: 'pw-counter' }, `${draft.mbti.length}/${LIMITS.mbti}`)),
-            h('input', {
-              id: 'pw-mbti',
-              className: 'pw-input',
-              disabled: locked,
-              value: draft.mbti,
-              maxLength: LIMITS.mbti,
-              placeholder: t('workbench.mbtiPlaceholder'),
-              onChange: (event) => {
-                clearFieldMessages()
-                setDraft(current => ({ ...current, mbti: event.target.value }))
-              },
-            })))
-
-          detailFields.push(h('div', { key: 'background', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-background' },
-              h('span', null, t('workbench.backgroundLabel')),
-              h('span', { className: 'pw-counter' }, `${draft.background.length}/${LIMITS.background}`)),
-            h('textarea', {
-              id: 'pw-background',
-              className: 'pw-textarea',
-              disabled: locked,
-              value: draft.background,
-              maxLength: LIMITS.background,
-              placeholder: t('workbench.backgroundPlaceholder'),
-              onChange: (event) => {
-                clearFieldMessages()
-                setDraft(current => ({ ...current, background: event.target.value }))
-              },
-            })))
-
-          dialogueFields.push(h('div', { key: 'greeting', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-greeting' },
-              h('span', null, t('workbench.greetingLabel')),
-              h('span', { className: 'pw-counter' }, `${draft.greeting.length}/${LIMITS.greeting}`)),
-            h('textarea', {
-              id: 'pw-greeting',
-              className: 'pw-textarea pw-textareaShort',
-              disabled: locked,
-              value: draft.greeting,
-              maxLength: LIMITS.greeting,
-              placeholder: t('workbench.greetingPlaceholder'),
-              onChange: (event) => {
-                clearFieldMessages()
-                setDraft(current => ({ ...current, greeting: event.target.value }))
-              },
-            }),
-            h('p', { className: 'pw-hint' }, t('workbench.greetingHint'))))
-
-          const dialogueRows = draft.dialogues.map((dialogue, index) => h('div', { key: index, className: 'pw-dialogueRow' },
-            h('div', { className: 'pw-dialogueColumn' },
-              h('label', { htmlFor: `pw-dialogue-q-${index}` }, `Q${index + 1}`),
-              h('textarea', {
-                id: `pw-dialogue-q-${index}`,
-                className: 'pw-textarea pw-textareaShort',
-                disabled: locked,
-                value: dialogue.question,
-                maxLength: LIMITS.dialogueLength,
-                placeholder: t('workbench.dialogueQuestionPlaceholder'),
-                onChange: (event) => {
-                  clearFieldMessages()
-                  setDraft(current => ({
-                    ...current,
-                    dialogues: current.dialogues.map((item, itemIndex) => itemIndex === index
-                      ? { ...item, question: event.target.value }
-                      : item),
-                  }))
-                },
-              })),
-            h('div', { className: 'pw-dialogueColumn' },
-              h('label', { htmlFor: `pw-dialogue-a-${index}` }, `A${index + 1}`),
-              h('textarea', {
-                id: `pw-dialogue-a-${index}`,
-                className: 'pw-textarea pw-textareaShort',
-                disabled: locked,
-                value: dialogue.answer,
-                maxLength: LIMITS.dialogueLength,
-                placeholder: t('workbench.dialogueAnswerPlaceholder'),
-                onChange: (event) => {
-                  clearFieldMessages()
-                  setDraft(current => ({
-                    ...current,
-                    dialogues: current.dialogues.map((item, itemIndex) => itemIndex === index
-                      ? { ...item, answer: event.target.value }
-                      : item),
-                  }))
-                },
-              })),
-            h('button', {
-              type: 'button',
-              className: 'pw-btn pw-btnDanger pw-dialogueRemove',
-              disabled: locked,
-              onClick: () => {
-                clearFieldMessages()
-                setDraft(current => ({
-                  ...current,
-                  dialogues: current.dialogues.filter((_, itemIndex) => itemIndex !== index),
-                }))
-              },
-            }, t('workbench.removeDialogue'))))
-
-          dialogueFields.push(h('div', { key: 'dialogues', className: 'pw-field' },
-            h('label', null,
-              h('span', null, t('workbench.dialoguesLabel')),
-              h('span', { className: 'pw-counter' }, `${draft.dialogues.length}/${LIMITS.dialogueCount}`)),
-            h('p', { className: 'pw-hint' }, t('workbench.dialoguesHint')),
-            h('div', { className: 'pw-dialogueList' }, dialogueRows),
-            h('div', { className: 'pw-actions' },
-              h('button', {
-                type: 'button',
-                className: 'pw-btn',
-                disabled: locked || draft.dialogues.length >= LIMITS.dialogueCount,
-                onClick: () => {
-                  clearFieldMessages()
-                  setDraft(current => ({
-                    ...current,
-                    dialogues: [...current.dialogues, { question: '', answer: '' }],
-                  }))
-                },
-              }, t('workbench.addDialogue')))))
-
-          dialogueFields.push(h('div', { key: 'speechStyle', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-speech-style' },
-              h('span', null, t('workbench.speechStyleLabel')),
-              h('span', { className: 'pw-counter' }, `${draft.speechStyle.length}/${LIMITS.speechStyle}`)),
-            h('textarea', {
-              id: 'pw-speech-style',
-              className: 'pw-textarea pw-textareaShort',
-              disabled: locked,
-              value: draft.speechStyle,
-              maxLength: LIMITS.speechStyle,
-              placeholder: t('workbench.speechStylePlaceholder'),
-              onChange: (event) => {
-                clearFieldMessages()
-                setDraft(current => ({ ...current, speechStyle: event.target.value }))
-              },
-            })))
-
-          dialogueFields.push(h('div', { key: 'emotionFeedback', className: 'pw-field' },
-            h('label', null,
-              h('span', null, t('workbench.emotionFeedbackLabel'))),
-            h('p', { className: 'pw-hint' }, t('workbench.emotionFeedbackHint')),
-            h(EmotionFeedbackEditor, {
-              value: draft.emotionFeedback,
-              onChange: (value) => {
-                clearFieldMessages()
-                setDraft(current => ({ ...current, emotionFeedback: value }))
-              },
-              disabled: locked,
-              t,
-              idPrefix: 'pw-emotion',
-            })))
-
-          const voiceOptions = [...voiceCatalog.voices]
-          if (draft.voice.length > 0 && !voiceOptions.includes(draft.voice)) voiceOptions.push(draft.voice)
-          const voiceHint = voiceCatalog.status === 'error'
-            ? t('workbench.voiceLoadError')
-            : voiceCatalog.status === 'ready' && voiceOptions.length === 0
-              ? t('workbench.voiceUnavailable')
-              : t('workbench.voiceHint')
-          dialogueFields.push(h('div', { key: 'voice', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-voice' },
-              h('span', null, t('workbench.voiceLabel'))),
-            h('select', {
-              id: 'pw-voice',
-              className: 'pw-input',
-              disabled: locked || voiceOptions.length === 0,
-              value: draft.voice,
-              onChange: (event) => {
-                clearFieldMessages()
-                setDraft(current => ({ ...current, voice: event.target.value }))
-              },
-            },
-            h('option', { value: '' }, t('workbench.voiceUnset')),
-            voiceOptions.map(voice => h('option', { key: voice, value: voice }, voice))),
-            h('p', { className: 'pw-hint' }, voiceHint),
-            voiceCatalog.status === 'ready' && voiceCatalog.providerName.length > 0
-              ? h('p', { className: 'pw-hint' }, t('workbench.voiceProvider', { provider: voiceCatalog.providerName }))
-              : null))
-
-          guardFields.push(h('div', { key: 'blockEmoji', className: 'pw-field' },
-            h('label', { className: 'pw-check', htmlFor: 'pw-block-emoji' },
-              h('input', {
-                id: 'pw-block-emoji',
-                type: 'checkbox',
-                disabled: locked,
-                checked: draft.blockEmoji,
-                onChange: (event) => {
-                  clearFieldMessages()
-                  setDraft(current => ({ ...current, blockEmoji: event.target.checked }))
-                },
-              }),
-              h('span', null, t('workbench.blockEmojiLabel'))),
-            h('p', { className: 'pw-hint' }, t('workbench.blockEmojiHint'))))
-
-          guardFields.push(h('div', { key: 'blockTime', className: 'pw-field' },
-            h('label', { className: 'pw-check', htmlFor: 'pw-block-time' },
-              h('input', {
-                id: 'pw-block-time',
-                type: 'checkbox',
-                disabled: locked,
-                checked: draft.blockTime,
-                onChange: (event) => {
-                  clearFieldMessages()
-                  setDraft(current => ({ ...current, blockTime: event.target.checked }))
-                },
-              }),
-              h('span', null, t('workbench.blockTimeLabel'))),
-            h('p', { className: 'pw-hint' }, t('workbench.blockTimeHint'))))
-
-          metaFields.push(h('div', { key: 'tags', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-tags' },
-              h('span', null, t('workbench.tagsLabel')),
-              h('span', { className: 'pw-counter' }, `${parseTagsText(draft.tagsText).length}/${LIMITS.tagCount}`)),
-            h('input', {
-              id: 'pw-tags',
-              className: 'pw-input',
-              disabled: locked,
-              value: draft.tagsText,
-              placeholder: t('workbench.tagsPlaceholder'),
-              onChange: (event) => {
-                setNotice(null)
-                setActionError(null)
-                setLeaveTarget(null)
-                setDraft(current => ({ ...current, tagsText: event.target.value }))
-              },
-            }),
-            h('p', { className: 'pw-hint' }, t('workbench.tagsHint', { count: LIMITS.tagCount, length: LIMITS.tagLength }))))
-
-          metaFields.push(h('div', { key: 'favorite', className: 'pw-field' },
-            h('label', { className: 'pw-check', htmlFor: 'pw-favorite' },
-              h('input', {
-                id: 'pw-favorite',
-                type: 'checkbox',
-                disabled: locked,
-                checked: draft.favorite,
-                onChange: (event) => {
-                  setNotice(null)
-                  setActionError(null)
-                  setLeaveTarget(null)
-                  setDraft(current => ({ ...current, favorite: event.target.checked }))
-                },
-              }),
-              h('span', null, t('workbench.favoriteLabel'))),
-            h('p', { className: 'pw-hint' }, t('workbench.favoriteHint'))))
-
-          coreFields.push(h('div', { key: 'prompt', className: 'pw-field' },
-            h('label', { htmlFor: 'pw-prompt' },
-              h('span', null,
-                t('workbench.promptLabel'),
-                h('span', { className: 'pw-required', title: t('workbench.required'), 'aria-hidden': true }, '*')),
-              h('span', { className: 'pw-counter' }, `${draft.prompt.length}/${LIMITS.prompt}`)),
-            h('textarea', {
-              id: 'pw-prompt',
-              className: 'pw-textarea',
-              'aria-required': true,
-              disabled: locked,
-              value: draft.prompt,
-              maxLength: LIMITS.prompt,
-              placeholder: t('workbench.promptPlaceholder'),
-              onChange: (event) => {
-                setNotice(null)
-                setActionError(null)
-                setLeaveTarget(null)
-                setDraft(current => ({ ...current, prompt: event.target.value }))
-              },
-            }),
-            h('p', { className: 'pw-hint' }, t('workbench.promptHint'))))
-
-          const optionalFilledCount = [
-            draft.avatar.length > 0,
-            draft.gender.length > 0 && draft.gender !== 'undisclosed',
-            draft.identity.trim().length > 0,
-            draft.description.trim().length > 0,
-            draft.relationship.length > 0,
-            draft.characterType.length > 0,
-            draft.birthday.year.trim().length > 0 || draft.birthday.month.length > 0 || draft.birthday.day.length > 0,
-            zodiac.length > 0,
-            draft.mbti.trim().length > 0,
-            draft.background.trim().length > 0,
-            draft.speechStyle.trim().length > 0,
-            emotionFeedbackFilled(draft.emotionFeedback),
-            draft.relationships.some(item => item.name.trim().length > 0 || item.alias.trim().length > 0 || item.relation.trim().length > 0 || item.detail.trim().length > 0),
-            draft.selfAddress.trim().length > 0,
-            draft.deviceAddress.trim().length > 0,
-            parseTagsText(draft.tagsText).length > 0,
-            draft.favorite,
-            draft.greeting.trim().length > 0,
-            draft.dialogues.some(item => item.question.trim().length > 0 || item.answer.trim().length > 0),
-            draft.voice.length > 0,
-            draft.blockEmoji,
-            draft.blockTime,
-          ].filter(Boolean).length
           editorChildren.push(
             h('section', { key: 'coreSection', className: 'pw-section' },
               h('h3', { className: 'pw-sectionTitle' },
@@ -4848,6 +5216,11 @@ const AVATAR_DATA_MAX = 400_000
                     h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '👤'),
                     h('span', null, t('workbench.sectionProfile'))),
                   profileFields),
+                h('section', { key: 'characterGroup', className: 'pw-advancedGroup' },
+                  h('h4', { className: 'pw-subsectionTitle' },
+                    h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '🧠'),
+                    h('span', null, t('workbench.sectionCharacter'))),
+                  characterFields),
                 h('section', { key: 'detailGroup', className: 'pw-advancedGroup' },
                   h('h4', { className: 'pw-subsectionTitle' },
                     h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '📋'),

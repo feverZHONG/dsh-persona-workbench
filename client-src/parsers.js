@@ -31,15 +31,25 @@
       avatar: ['avatar', 'image', '角色头像', '头像', '形象'],
       gender: ['gender', 'sex', '角色性别', '性别'],
       description: ['description', 'summary', 'intro', 'introduction', 'about', 'Public summary', '角色简介', '简介', '角色介绍', '介绍', '对外简介'],
+      species: ['species', 'race', '种族', '物种'],
+      title: ['title', '称号', '头衔', '称谓'],
+      aliases: ['aliases', 'alias', 'otherNames', '别名', '别称', '小名', '外号', '曾用名', '其他名字'],
+      appearance: ['appearance', '外貌', '外观', '外观特征', '外形', '长相', '体貌'],
       prompt: ['prompt', 'settings', 'details', 'Persona details', '角色设定', '设定', '详细设定', '人设', '人设内容', '角色描述'],
       relationship: ['relationship', 'relation', '角色关系', '关系', '与用户关系', '和用户的关系'],
-      voice: ['voice', 'voiceId', 'Character voice', '角色声音', '声音', '音色', '语音'],
       characterType: ['characterType', 'character_type', 'type', 'category', '角色类型', '类型', '角色分类'],
       birthday: ['birthday', 'birthDate', '出生日期', '生日', '出生年月日'],
       zodiac: ['zodiac', '星座', '星象'],
       mbti: ['mbti', 'MBTI', '人格类型'],
+      personalitySurface: ['personalitySurface', 'surfacePersonality', '表面性格', '外在性格', '性格表面'],
+      personalityCore: ['personalityCore', 'corePersonality', 'personality', '核心性格', '内在性格', '本质性格', '性格', '个性'],
+      abilities: ['abilities', 'ability', 'capabilities', '能力', '特殊能力', '技能', '特长', '天赋'],
+      weaknesses: ['weaknesses', 'weakness', '不擅长的事', '不擅长', '弱点', '短板', '缺陷'],
+      likes: ['likes', 'like', '喜欢的东西', '喜欢的事物', '喜欢', '喜好', '爱好'],
+      dislikes: ['dislikes', 'dislike', '讨厌的东西', '讨厌的事物', '讨厌', '厌恶', '不喜欢的东西'],
       background: ['background', 'Character background', '角色背景', '背景', '背景故事', '人物背景', '角色经历', '经历'],
-      speechStyle: ['speechStyle', 'speakingStyle', '说话风格', '语言风格', '口癖', '语气风格'],
+      speechStyle: ['speechStyle', 'speakingStyle', '说话风格', '语言风格', '语气风格'],
+      catchphrases: ['catchphrases', 'catchphrase', '口头禅', '口癖', '常用语'],
       emotionFeedback: ['emotionFeedback', 'emotionalFeedback', '情绪反馈', '情绪表现', '情感反馈'],
       relationships: ['relationships', 'relationshipNetwork', '人物关系', '关系网络', '关系网', '人际关系'],
       blockEmoji: ['blockEmoji', 'block_emoji', 'noEmoji', '屏蔽emoji', '屏蔽表情', '禁用emoji', '禁止emoji', '屏蔽表情符号'],
@@ -286,7 +296,12 @@
       }
       const partial = {}
       const filled = new Set()
-      const stringFields = ['name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description', 'mbti', 'background', 'speechStyle', 'voice', 'prompt', 'greeting']
+      const stringFields = [
+        'name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description',
+        'species', 'title', 'aliases', 'appearance',
+        'mbti', 'personalitySurface', 'personalityCore', 'abilities', 'weaknesses', 'likes', 'dislikes',
+        'background', 'speechStyle', 'catchphrases', 'prompt', 'greeting',
+      ]
       for (const field of stringFields) {
         if (!(field in fields)) continue
         const raw = fields[field]
@@ -416,7 +431,7 @@
       let firstFieldSeen = false
       let currentField = null
       let currentLines = []
-      const singleLineFields = new Set(['name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description', 'gender', 'relationship', 'characterType', 'voice', 'blockEmoji', 'blockTime', 'favorite'])
+      const singleLineFields = new Set(['name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description', 'species', 'title', 'aliases', 'gender', 'relationship', 'characterType', 'blockEmoji', 'blockTime', 'favorite'])
       const flush = () => {
         if (currentField === null) return
         if (!Object.prototype.hasOwnProperty.call(fields, currentField)) fields[currentField] = []

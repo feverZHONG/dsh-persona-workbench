@@ -35,10 +35,21 @@ assert.equal(template.draft.userAddress, 'you')
 assert.equal(template.draft.relationship, 'friend')
 assert.equal(template.draft.characterType, 'original')
 assert.equal(template.draft.gender, 'undisclosed')
+assert.equal(template.draft.species, 'human')
+assert.equal(template.draft.title, 'Keeper of Stories')
+assert.equal(template.draft.aliases, 'Lia, Little Star')
+assert.ok(template.draft.appearance.length > 0)
 assert.deepEqual(template.draft.birthday, { year: '1995', month: '04', day: '23' })
 assert.equal(template.draft.mbti, 'INTJ')
+assert.ok(template.draft.personalitySurface.length > 0)
+assert.ok(template.draft.personalityCore.length > 0)
+assert.ok(template.draft.abilities.length > 0)
+assert.ok(template.draft.weaknesses.length > 0)
+assert.ok(template.draft.likes.length > 0)
+assert.ok(template.draft.dislikes.length > 0)
 assert.ok(template.draft.background.length > 0)
 assert.ok(template.draft.speechStyle.length > 0)
+assert.ok(template.draft.catchphrases.length > 0)
 assert.equal(template.draft.emotionFeedback.happy.mild, 'Laughs and shares the moment.')
 assert.equal(template.draft.emotionFeedback.happy.strong, 'Becomes noticeably excited.')
 assert.equal(template.draft.emotionFeedback.happy.extreme, 'Can talk about it for hours.')
@@ -58,7 +69,9 @@ const aiShape = JSON.parse(aiPayload.schema)
 assert.equal(aiPayload.source, '角色资料')
 assert.deepEqual(Object.keys(aiShape), Object.keys(PERSONA_JSON_TEMPLATE))
 assert.equal(aiShape.name, '')
+assert.equal(aiShape.aliases, '')
 assert.equal(aiShape.background, '')
+assert.equal(aiShape.personalityCore, '')
 assert.deepEqual(aiShape.birthday, { year: '', month: '', day: '' })
 assert.deepEqual(aiShape.emotionFeedback.happy, { mild: '', strong: '', extreme: '' })
 assert.equal(aiShape.emotionFeedback.note, '')
@@ -73,6 +86,11 @@ assert.equal(aiPayload.guide.includes('(required) (max 80 chars)'), true)
 assert.equal(aiPayload.guide.includes('(catch-all ONLY for persona-relevant details not captured by another field; do not repeat dedicated-field content)'), true)
 assert.equal(aiPayload.guide.includes('tags: workbench.tagsLabel'), true)
 assert.equal(aiPayload.guide.includes('tags: max 10 items'), true)
+assert.equal(aiPayload.guide.includes('species: workbench.speciesLabel'), true)
+assert.equal(aiPayload.guide.includes('aliases: workbench.aliasesLabel'), true)
+assert.equal(aiPayload.guide.includes('personalitySurface: workbench.personalitySurfaceLabel'), true)
+assert.equal(aiPayload.guide.includes('catchphrases: workbench.catchphrasesLabel'), true)
+assert.equal(aiPayload.guide.includes('voice:'), false)
 assert.equal(aiPayload.guide.includes('emotionFeedback.happy/sad/angry/fear/jealous/nervous'), true)
 
 assert.deepEqual(mergeAiImportSource('', ['A', ' B ', '']), { source: 'A\n\nB', tooLong: false })
@@ -92,6 +110,12 @@ const aiIssues = aiDraftIssues(invalidAiDraft, issueT)
 assert.equal(aiIssues.length, 2)
 assert.equal(aiIssues[0].startsWith('workbench.aiMissingRequired:'), true)
 assert.equal(aiIssues[1].startsWith('workbench.aiLimitsExceeded:'), true)
+const characterAiIssues = aiDraftIssues({
+  ...template.draft,
+  abilities: 'x'.repeat(1_601),
+}, issueT)
+assert.equal(characterAiIssues.length, 1)
+assert.equal(characterAiIssues[0].startsWith('workbench.aiLimitsExceeded:'), true)
 
 const selectedPreview = draftFromImportPreview({
   draft: { ...template.draft, relationship: 'other', blockEmoji: true },
@@ -133,7 +157,17 @@ const aliases = parseProfileJson(JSON.stringify({
   称呼: '你',
   角色关系: '恋人',
   角色类型: '历史人物',
-  角色声音: 'stella',
+  种族: '星海灵族',
+  称号: '记录官',
+  别名: '小莉、阿娅',
+  外观特征: '银发，左肩有星形印记。',
+  表面性格: '温和、爱笑。',
+  核心性格: '敏感而固执。',
+  能力: '过目不忘。',
+  不擅长的事: '求助。',
+  喜欢的东西: '旧书。',
+  讨厌的东西: '争吵。',
+  口头禅: '先把故事听完。',
   屏蔽emoji: '是',
   屏蔽时间: '开启',
   对话风格: [{ question: '你好', answer: '你好呀。' }],
@@ -142,7 +176,17 @@ assert.equal(aliases.draft.name, '莉娅')
 assert.equal(aliases.draft.userAddress, '你')
 assert.equal(aliases.draft.relationship, 'lover')
 assert.equal(aliases.draft.characterType, 'historical')
-assert.equal(aliases.draft.voice, 'stella')
+assert.equal(aliases.draft.species, '星海灵族')
+assert.equal(aliases.draft.title, '记录官')
+assert.equal(aliases.draft.aliases, '小莉、阿娅')
+assert.equal(aliases.draft.appearance, '银发，左肩有星形印记。')
+assert.equal(aliases.draft.personalitySurface, '温和、爱笑。')
+assert.equal(aliases.draft.personalityCore, '敏感而固执。')
+assert.equal(aliases.draft.abilities, '过目不忘。')
+assert.equal(aliases.draft.weaknesses, '求助。')
+assert.equal(aliases.draft.likes, '旧书。')
+assert.equal(aliases.draft.dislikes, '争吵。')
+assert.equal(aliases.draft.catchphrases, '先把故事听完。')
 assert.equal(aliases.draft.blockEmoji, true)
 assert.equal(aliases.draft.blockTime, true)
 assert.deepEqual(aliases.draft.dialogues, [{ question: '你好', answer: '你好呀。' }])
@@ -239,11 +283,38 @@ const markdown = parseProfileText(`# 莉娅
 ## 角色关系
 - 朋友
 
-## 角色声音
-- stella
-
 ## 角色类型
 - 原创角色
+
+## 种族
+星海灵族
+
+## 称号
+记录官
+
+## 别名
+小莉，阿娅
+
+## 外观特征
+银发，左肩有星形印记。
+
+## 性格
+温柔、认真。
+
+## 能力
+过目不忘。
+
+## 不擅长的事
+求助。
+
+## 喜欢的东西
+旧书。
+
+## 讨厌的东西
+争吵。
+
+## 口头禅
+先把故事听完。
 
 ## 屏蔽emoji
 - 是
@@ -283,6 +354,16 @@ assert.equal(markdown.draft.description, '来自星海的记录官。')
 assert.equal(markdown.draft.prompt, '温柔、认真，喜欢把复杂的事讲清楚。')
 assert.equal(markdown.draft.relationship, 'friend')
 assert.equal(markdown.draft.characterType, 'original')
+assert.equal(markdown.draft.species, '星海灵族')
+assert.equal(markdown.draft.title, '记录官')
+assert.equal(markdown.draft.aliases, '小莉，阿娅')
+assert.equal(markdown.draft.appearance, '银发，左肩有星形印记。')
+assert.equal(markdown.draft.personalityCore, '温柔、认真。')
+assert.equal(markdown.draft.abilities, '过目不忘。')
+assert.equal(markdown.draft.weaknesses, '求助。')
+assert.equal(markdown.draft.likes, '旧书。')
+assert.equal(markdown.draft.dislikes, '争吵。')
+assert.equal(markdown.draft.catchphrases, '先把故事听完。')
 assert.deepEqual(markdown.draft.birthday, { year: '1995', month: '04', day: '23' })
 assert.equal(markdown.draft.background, '出身星海，长期旅行。')
 assert.equal(markdown.draft.speechStyle, '句尾常加“喵”。')
@@ -291,7 +372,6 @@ assert.deepEqual(markdown.draft.relationships, [
   { name: '莉娅', alias: '', relation: '搭档', detail: '一起记录星海' },
   { name: '阿澈', alias: '小澈', relation: '朋友', detail: '负责导航' },
 ])
-assert.equal(markdown.draft.voice, 'stella')
 assert.equal(markdown.draft.blockEmoji, true)
 assert.equal(markdown.draft.blockTime, true)
 assert.equal(markdown.draft.avatar, 'data:image/png;base64,AAAA')
@@ -318,22 +398,33 @@ const unknownSection = parseProfileText(`# 莉娅
 ## 角色简介
 来自星海的记录官。
 
-## 性格
+## 随想
 温柔、好奇。
 `)
 assert.equal(unknownSection.draft.description, '来自星海的记录官。')
-assert.equal(unknownSection.draft.prompt.includes('## 性格'), true)
+assert.equal(unknownSection.draft.prompt.includes('## 随想'), true)
 assert.equal(unknownSection.draft.prompt.includes('温柔、好奇。'), true)
+
+const personalitySection = parseProfileText(`# 性格测试
+
+## 表面性格
+爱笑、温和。
+
+## 核心性格
+敏感、固执。
+`)
+assert.equal(personalitySection.draft.personalitySurface, '爱笑、温和。')
+assert.equal(personalitySection.draft.personalityCore, '敏感、固执。')
 
 const untitledSections = parseProfileText(`## 角色简介
 来自星海的记录官。
 
-## 性格
+## 随想
 温柔、好奇。
 `)
 assert.equal(untitledSections.draft.name, '')
 assert.equal(untitledSections.draft.description, '来自星海的记录官。')
-assert.equal(untitledSections.draft.prompt.includes('## 性格'), true)
+assert.equal(untitledSections.draft.prompt.includes('## 随想'), true)
 
 const chineseDialogues = parseProfileJson(JSON.stringify({
   name: '中文对话',
@@ -348,13 +439,33 @@ const englishLabels = parseProfileJson(JSON.stringify({
   userAddress: 'you',
   'Persona details': 'Persona prompt.',
   'Public summary': 'Public description.',
+  'Species': 'Human',
+  'Title': 'Keeper',
+  'Aliases': 'Little Lia',
+  'Appearance': 'Tall and silver-haired.',
+  'Surface personality': 'Warm and playful.',
+  'Core personality': 'Protective and stubborn.',
+  'Abilities': 'Perfect recall.',
+  'Weaknesses': 'Cannot ask for help.',
+  'Likes': 'Old books.',
+  'Dislikes': 'Loud arguments.',
   'Character background': 'Background text.',
-  'Character voice': 'stella',
+  'Catchphrases': 'Let the story finish first.',
 }))
 assert.equal(englishLabels.draft.prompt, 'Persona prompt.')
 assert.equal(englishLabels.draft.description, 'Public description.')
 assert.equal(englishLabels.draft.background, 'Background text.')
-assert.equal(englishLabels.draft.voice, 'stella')
+assert.equal(englishLabels.draft.species, 'Human')
+assert.equal(englishLabels.draft.title, 'Keeper')
+assert.equal(englishLabels.draft.aliases, 'Little Lia')
+assert.equal(englishLabels.draft.appearance, 'Tall and silver-haired.')
+assert.equal(englishLabels.draft.personalitySurface, 'Warm and playful.')
+assert.equal(englishLabels.draft.personalityCore, 'Protective and stubborn.')
+assert.equal(englishLabels.draft.abilities, 'Perfect recall.')
+assert.equal(englishLabels.draft.weaknesses, 'Cannot ask for help.')
+assert.equal(englishLabels.draft.likes, 'Old books.')
+assert.equal(englishLabels.draft.dislikes, 'Loud arguments.')
+assert.equal(englishLabels.draft.catchphrases, 'Let the story finish first.')
 
 assert.equal(zodiacForBirthday({ month: '06', day: '20' }), 'gemini')
 assert.equal(zodiacForBirthday({ month: '06', day: '21' }), 'cancer')

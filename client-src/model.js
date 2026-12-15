@@ -12,7 +12,42 @@
       }
       return text
     }
-    const EMPTY_DRAFT = { name: '', userAddress: '', selfAddress: '', deviceAddress: '', identity: '', description: '', relationship: '', characterType: '', birthday: { year: '', month: '', day: '' }, mbti: '', background: '', speechStyle: '', emotionFeedback: emptyEmotionFeedback(), relationships: [], avatar: '', gender: 'undisclosed', greeting: '', dialogues: [], voice: '', blockEmoji: false, blockTime: false, tagsText: '', favorite: false, prompt: '' }
+    const EMPTY_DRAFT = {
+      name: '',
+      userAddress: '',
+      selfAddress: '',
+      deviceAddress: '',
+      identity: '',
+      description: '',
+      species: '',
+      title: '',
+      aliases: '',
+      appearance: '',
+      relationship: '',
+      characterType: '',
+      birthday: { year: '', month: '', day: '' },
+      mbti: '',
+      personalitySurface: '',
+      personalityCore: '',
+      abilities: '',
+      weaknesses: '',
+      likes: '',
+      dislikes: '',
+      background: '',
+      speechStyle: '',
+      catchphrases: '',
+      emotionFeedback: emptyEmotionFeedback(),
+      relationships: [],
+      avatar: '',
+      gender: 'undisclosed',
+      greeting: '',
+      dialogues: [],
+      blockEmoji: false,
+      blockTime: false,
+      tagsText: '',
+      favorite: false,
+      prompt: '',
+    }
     function birthdayDaysInMonth(month, year) {
       if (month === 2) {
         if (year === null) return 29
@@ -295,19 +330,29 @@
         deviceAddress: typeof persona.deviceAddress === 'string' ? persona.deviceAddress : '',
         identity: typeof persona.identity === 'string' ? persona.identity : '',
         description: typeof persona.description === 'string' ? persona.description : '',
+        species: typeof persona.species === 'string' ? persona.species : '',
+        title: typeof persona.title === 'string' ? persona.title : '',
+        aliases: typeof persona.aliases === 'string' ? persona.aliases : '',
+        appearance: typeof persona.appearance === 'string' ? persona.appearance : '',
         relationship: typeof persona.relationship === 'string' ? persona.relationship : '',
         characterType: typeof persona.characterType === 'string' ? persona.characterType : '',
         birthday: normalizeBirthdayValue(persona.birthday) || { year: '', month: '', day: '' },
         mbti: typeof persona.mbti === 'string' ? persona.mbti : '',
+        personalitySurface: typeof persona.personalitySurface === 'string' ? persona.personalitySurface : '',
+        personalityCore: typeof persona.personalityCore === 'string' ? persona.personalityCore : '',
+        abilities: typeof persona.abilities === 'string' ? persona.abilities : '',
+        weaknesses: typeof persona.weaknesses === 'string' ? persona.weaknesses : '',
+        likes: typeof persona.likes === 'string' ? persona.likes : '',
+        dislikes: typeof persona.dislikes === 'string' ? persona.dislikes : '',
         background: typeof persona.background === 'string' ? persona.background : '',
         speechStyle: typeof persona.speechStyle === 'string' ? persona.speechStyle : '',
+        catchphrases: typeof persona.catchphrases === 'string' ? persona.catchphrases : '',
         emotionFeedback: normalizeEmotionFeedback(persona.emotionFeedback),
         relationships: relationshipsFromPersona(persona.relationships),
         avatar: typeof persona.avatar === 'string' ? persona.avatar : '',
         gender: typeof persona.gender === 'string' && persona.gender.length > 0 ? persona.gender : 'undisclosed',
         greeting: typeof persona.greeting === 'string' ? persona.greeting : '',
         dialogues: dialoguesFromPersona(persona.dialogues),
-        voice: typeof persona.voice === 'string' ? persona.voice : '',
         blockEmoji: persona.blockEmoji === true,
         blockTime: persona.blockTime === true,
         tagsText: tagsToText(persona.tags),
@@ -322,19 +367,29 @@
         && a.deviceAddress === b.deviceAddress
         && a.identity === b.identity
         && a.description === b.description
+        && a.species === b.species
+        && a.title === b.title
+        && a.aliases === b.aliases
+        && a.appearance === b.appearance
         && a.relationship === b.relationship
         && a.characterType === b.characterType
         && sameBirthday(a.birthday, b.birthday)
         && a.mbti === b.mbti
+        && a.personalitySurface === b.personalitySurface
+        && a.personalityCore === b.personalityCore
+        && a.abilities === b.abilities
+        && a.weaknesses === b.weaknesses
+        && a.likes === b.likes
+        && a.dislikes === b.dislikes
         && a.background === b.background
         && a.speechStyle === b.speechStyle
+        && a.catchphrases === b.catchphrases
         && sameEmotionFeedback(a.emotionFeedback, b.emotionFeedback)
         && sameRelationships(a.relationships, b.relationships)
         && a.avatar === b.avatar
         && a.gender === b.gender
         && a.greeting === b.greeting
         && sameDialogues(a.dialogues, b.dialogues)
-        && a.voice === b.voice
         && a.blockEmoji === b.blockEmoji
         && a.blockTime === b.blockTime
         && a.tagsText === b.tagsText
@@ -353,14 +408,25 @@
       deviceAddress: 'terminal',
       identity: 'friendly companion',
       description: 'A short introduction to this persona.',
+      species: 'human',
+      title: 'Keeper of Stories',
+      aliases: 'Lia, Little Star',
+      appearance: 'Tall, with ink-blue hair and a star-shaped mark on the left shoulder.',
       avatar: '',
       gender: 'undisclosed',
       relationship: 'friend',
       characterType: 'original',
       birthday: { year: '1995', month: '04', day: '23' },
       mbti: 'INTJ',
+      personalitySurface: 'Warm, playful, and easy to talk to.',
+      personalityCore: 'Protective, disciplined, and quietly stubborn about keeping promises.',
+      abilities: 'Can recall any story she has heard and find hidden patterns in them.',
+      weaknesses: 'Bad at asking for help; freezes when praised in public.',
+      likes: 'Old books, rain, and long walks at dusk.',
+      dislikes: 'Loud arguments and being rushed.',
       background: 'Describe where this persona comes from, what they experienced, and how they see the world.',
       speechStyle: 'Describe how this persona speaks, including catchphrases or verbal habits.',
+      catchphrases: 'Let the story finish first.',
       emotionFeedback: {
         happy: { mild: 'Laughs and shares the moment.', strong: 'Becomes noticeably excited.', extreme: 'Can talk about it for hours.' },
         sad: { mild: '', strong: '', extreme: '' },
@@ -377,7 +443,6 @@
       dialogues: [
         { question: 'How are you?', answer: 'I am here and ready to help.' },
       ],
-      voice: '',
       blockEmoji: false,
       blockTime: false,
       tags: ['example', 'friendly'],
