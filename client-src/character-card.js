@@ -1,5 +1,5 @@
     const CHARACTER_CARD_EXTENSION_KEY = 'dsh-persona-workbench'
-    const CHARACTER_CARD_EXTENSION_VERSION = 1
+    const CHARACTER_CARD_EXTENSION_VERSION = 2
     const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
     function isCardRecord(value) {
@@ -421,6 +421,7 @@
         blockTime: draft.blockTime === true,
         tags: parseTagsText(draft.tagsText),
         favorite: draft.favorite === true,
+        contextGroups: normalizeContextGroups(draft.contextGroups),
         prompt: draft.prompt,
       }
       if (includeAvatar) fields.avatar = draft.avatar

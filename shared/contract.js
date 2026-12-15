@@ -35,7 +35,7 @@ export const LIMITS = {
 }
 
 export const EXPORT_FORMAT = 'dsh-persona-workbench'
-export const EXPORT_VERSION = 9
+export const EXPORT_VERSION = 10
 export const IMPORT_FORMAT = EXPORT_FORMAT
 export const IMPORT_VERSION = EXPORT_VERSION
 export const MAX_IMPORT_BYTES = 10 * 1024 * 1024
@@ -71,3 +71,40 @@ export const AI_ASSIST_FIELDS = [
 ]
 export const AVATAR_MAX_BYTES = 256 * 1024
 export const AVATAR_DATA_MAX = 400_000
+export const CONTEXT_GROUP_FIELDS = {
+  identity: ['identity', 'species', 'title', 'aliases', 'gender', 'birthday'],
+  appearance: ['appearance'],
+  personality: ['personalitySurface', 'personalityCore'],
+  abilities: ['abilities', 'weaknesses'],
+  preferences: ['likes', 'dislikes'],
+  relations: ['relationship', 'relationships'],
+  background: ['background'],
+  speech: ['speechStyle', 'catchphrases'],
+  emotion: ['emotionFeedback'],
+  dialogues: ['dialogues'],
+  instructions: ['prompt'],
+  addresses: ['userAddress', 'selfAddress'],
+  guards: ['blockEmoji', 'blockTime'],
+}
+export const CONTEXT_GROUPS = Object.keys(CONTEXT_GROUP_FIELDS)
+export const CONTEXT_CHARS_PER_TOKEN = 4
+
+export function defaultContextGroups() {
+  const groups = {}
+  for (const key of CONTEXT_GROUPS) groups[key] = true
+  return groups
+}
+
+export function normalizeContextGroups(value) {
+  const groups = defaultContextGroups()
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    for (const key of CONTEXT_GROUPS) {
+      if (typeof value[key] === 'boolean') groups[key] = value[key]
+    }
+  }
+  return groups
+}
+
+export function estimateContextTokens(text) {
+  return Math.ceil(String(text).length / CONTEXT_CHARS_PER_TOKEN)
+}

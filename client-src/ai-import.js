@@ -72,6 +72,7 @@
       { field: 'blockTime', label: 'workbench.blockTimeLabel', kind: 'boolean' },
       { field: 'tagsText', label: 'workbench.tagsLabel', kind: 'text' },
       { field: 'favorite', label: 'workbench.favoriteLabel', kind: 'boolean' },
+      { field: 'contextGroups', label: 'workbench.contextGroupsLabel', kind: 'contextGroups', ai: false },
     ]
 
     const AI_ASSIST_DEFS = IMPORT_FIELD_DEFS.filter(definition =>
@@ -97,7 +98,7 @@
     }
 
     function buildAiImportPayload(source, t) {
-      const fieldLabels = IMPORT_FIELD_DEFS.map(definition => {
+      const fieldLabels = IMPORT_FIELD_DEFS.filter(definition => definition.ai !== false).map(definition => {
         const key = definition.field === 'tagsText' ? 'tags' : definition.field
         const required = definition.required === true ? ' (required)' : ''
         const maxLength = typeof definition.maxLength === 'number' ? ` (max ${definition.maxLength} chars)` : ''
@@ -412,6 +413,10 @@
           draft.emotionFeedback = preview.draft !== null && typeof preview.draft === 'object'
             ? normalizeEmotionFeedback(preview.draft.emotionFeedback)
             : emptyEmotionFeedback()
+        } else if (field === 'contextGroups') {
+          draft.contextGroups = preview.draft !== null && typeof preview.draft === 'object'
+            ? normalizeContextGroups(preview.draft.contextGroups)
+            : defaultContextGroups()
         } else if (field === 'blockEmoji' || field === 'blockTime' || field === 'favorite') {
           draft[field] = true
         } else if (Object.prototype.hasOwnProperty.call(EMPTY_DRAFT, field)) {

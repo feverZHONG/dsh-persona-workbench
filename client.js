@@ -48,7 +48,7 @@ const LIMITS = {
 }
 
 const EXPORT_FORMAT = 'dsh-persona-workbench'
-const EXPORT_VERSION = 9
+const EXPORT_VERSION = 10
 const IMPORT_FORMAT = EXPORT_FORMAT
 const IMPORT_VERSION = EXPORT_VERSION
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024
@@ -84,6 +84,43 @@ const AI_ASSIST_FIELDS = [
 ]
 const AVATAR_MAX_BYTES = 256 * 1024
 const AVATAR_DATA_MAX = 400_000
+const CONTEXT_GROUP_FIELDS = {
+  identity: ['identity', 'species', 'title', 'aliases', 'gender', 'birthday'],
+  appearance: ['appearance'],
+  personality: ['personalitySurface', 'personalityCore'],
+  abilities: ['abilities', 'weaknesses'],
+  preferences: ['likes', 'dislikes'],
+  relations: ['relationship', 'relationships'],
+  background: ['background'],
+  speech: ['speechStyle', 'catchphrases'],
+  emotion: ['emotionFeedback'],
+  dialogues: ['dialogues'],
+  instructions: ['prompt'],
+  addresses: ['userAddress', 'selfAddress'],
+  guards: ['blockEmoji', 'blockTime'],
+}
+const CONTEXT_GROUPS = Object.keys(CONTEXT_GROUP_FIELDS)
+const CONTEXT_CHARS_PER_TOKEN = 4
+
+function defaultContextGroups() {
+  const groups = {}
+  for (const key of CONTEXT_GROUPS) groups[key] = true
+  return groups
+}
+
+function normalizeContextGroups(value) {
+  const groups = defaultContextGroups()
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    for (const key of CONTEXT_GROUPS) {
+      if (typeof value[key] === 'boolean') groups[key] = value[key]
+    }
+  }
+  return groups
+}
+
+function estimateContextTokens(text) {
+  return Math.ceil(String(text).length / CONTEXT_CHARS_PER_TOKEN)
+}
 
     const GENDER_OPTIONS = [
       ['male', 'workbench.genderMale'],
@@ -155,6 +192,7 @@ const AVATAR_DATA_MAX = 400_000
       blockTime: false,
       tagsText: '',
       favorite: false,
+      contextGroups: defaultContextGroups(),
       prompt: '',
     }
     function birthdayDaysInMonth(month, year) {
@@ -444,8 +482,16 @@ const AVATAR_DATA_MAX = 400_000
         blockTime: persona.blockTime === true,
         tagsText: tagsToText(persona.tags),
         favorite: persona.favorite === true,
+        contextGroups: normalizeContextGroups(persona.contextGroups),
         prompt: persona.prompt,
       }
+    }
+    function sameContextGroups(a, b) {
+      for (const key of CONTEXT_GROUPS) {
+        if ((a === null || a === undefined || a[key] !== false)
+          !== (b === null || b === undefined || b[key] !== false)) return false
+      }
+      return true
     }
     function sameDraft(a, b) {
       return a.name === b.name
@@ -477,6 +523,7 @@ const AVATAR_DATA_MAX = 400_000
         && a.blockTime === b.blockTime
         && a.tagsText === b.tagsText
         && a.favorite === b.favorite
+        && sameContextGroups(a.contextGroups, b.contextGroups)
         && a.prompt === b.prompt
     }
     function resolveDraftBaseline(draft, selectedBaseline, previousBaseline) {
@@ -588,6 +635,7 @@ const AVATAR_DATA_MAX = 400_000
       dialogues: ['dialogues', 'dialogue', 'dialogueStyle', 'dialogStyle', '对话风格', '对话示例', '示例对话', '对话', '话风'],
       tags: ['tags', 'tag', '标签', '标签分类'],
       favorite: ['favorite', 'favourite', '收藏', '是否收藏'],
+      contextGroups: ['contextGroups', 'context_groups', '注入分组', '上下文分组'],
       __ignored: [
         'description', 'summary', 'intro', 'introduction', 'about', 'Public summary',
         '角色简介', '简介', '角色介绍', '介绍', '对外简介',
@@ -875,6 +923,13 @@ const AVATAR_DATA_MAX = 400_000
           filled.add(field)
         }
       }
+      if ('contextGroups' in fields) {
+        const value = fields.contextGroups
+        if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+          partial.contextGroups = normalizeContextGroups(value)
+          filled.add('contextGroups')
+        }
+      }
       if ('tags' in fields) {
         const tags = normalizeProfileTags(fields.tags)
         if (tags.length > 0) {
@@ -910,6 +965,7 @@ const AVATAR_DATA_MAX = 400_000
           ...partial,
           birthday: partial.birthday ? { ...partial.birthday } : { year: '', month: '', day: '' },
           dialogues: Array.isArray(partial.dialogues) ? partial.dialogues.map(item => ({ ...item })) : [],
+          contextGroups: normalizeContextGroups(partial.contextGroups),
           emotionFeedback: normalizeEmotionFeedback(partial.emotionFeedback),
           relationships: Array.isArray(partial.relationships) ? partial.relationships.map(item => ({ ...item })) : [],
         },
@@ -1117,6 +1173,7 @@ const AVATAR_DATA_MAX = 400_000
       { field: 'blockTime', label: 'workbench.blockTimeLabel', kind: 'boolean' },
       { field: 'tagsText', label: 'workbench.tagsLabel', kind: 'text' },
       { field: 'favorite', label: 'workbench.favoriteLabel', kind: 'boolean' },
+      { field: 'contextGroups', label: 'workbench.contextGroupsLabel', kind: 'contextGroups', ai: false },
     ]
 
     const AI_ASSIST_DEFS = IMPORT_FIELD_DEFS.filter(definition =>
@@ -1142,7 +1199,7 @@ const AVATAR_DATA_MAX = 400_000
     }
 
     function buildAiImportPayload(source, t) {
-      const fieldLabels = IMPORT_FIELD_DEFS.map(definition => {
+      const fieldLabels = IMPORT_FIELD_DEFS.filter(definition => definition.ai !== false).map(definition => {
         const key = definition.field === 'tagsText' ? 'tags' : definition.field
         const required = definition.required === true ? ' (required)' : ''
         const maxLength = typeof definition.maxLength === 'number' ? ` (max ${definition.maxLength} chars)` : ''
@@ -1457,6 +1514,10 @@ const AVATAR_DATA_MAX = 400_000
           draft.emotionFeedback = preview.draft !== null && typeof preview.draft === 'object'
             ? normalizeEmotionFeedback(preview.draft.emotionFeedback)
             : emptyEmotionFeedback()
+        } else if (field === 'contextGroups') {
+          draft.contextGroups = preview.draft !== null && typeof preview.draft === 'object'
+            ? normalizeContextGroups(preview.draft.contextGroups)
+            : defaultContextGroups()
         } else if (field === 'blockEmoji' || field === 'blockTime' || field === 'favorite') {
           draft[field] = true
         } else if (Object.prototype.hasOwnProperty.call(EMPTY_DRAFT, field)) {
@@ -1469,7 +1530,7 @@ const AVATAR_DATA_MAX = 400_000
     }
 
     const CHARACTER_CARD_EXTENSION_KEY = 'dsh-persona-workbench'
-    const CHARACTER_CARD_EXTENSION_VERSION = 1
+    const CHARACTER_CARD_EXTENSION_VERSION = 2
     const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
     function isCardRecord(value) {
@@ -1891,6 +1952,7 @@ const AVATAR_DATA_MAX = 400_000
         blockTime: draft.blockTime === true,
         tags: parseTagsText(draft.tagsText),
         favorite: draft.favorite === true,
+        contextGroups: normalizeContextGroups(draft.contextGroups),
         prompt: draft.prompt,
       }
       if (includeAvatar) fields.avatar = draft.avatar
@@ -1994,6 +2056,90 @@ const AVATAR_DATA_MAX = 400_000
         .replace(/[. ]+$/g, '')
         .slice(0, 80)
       return `${cleaned.length > 0 ? cleaned : 'persona'}.${extension}`
+    }
+
+    function contextFieldCharacters(draft, field) {
+      if (field === 'birthday') {
+        const birthday = draft.birthday
+        if (birthday === null || typeof birthday !== 'object') return 0
+        const year = typeof birthday.year === 'string' ? birthday.year.trim() : ''
+        const month = typeof birthday.month === 'string' ? birthday.month.trim() : ''
+        const day = typeof birthday.day === 'string' ? birthday.day.trim() : ''
+        if (month.length > 0 && day.length > 0) {
+          return (year.length > 0 ? year.length + 1 : 0) + month.length + 1 + day.length
+        }
+        return year.length
+      }
+      if (field === 'emotionFeedback') {
+        const feedback = draft.emotionFeedback
+        if (feedback === null || typeof feedback !== 'object') return 0
+        let characters = 0
+        for (const [emotion] of EMOTION_OPTIONS) {
+          const tiers = feedback[emotion]
+          if (tiers === null || typeof tiers !== 'object') continue
+          for (const [tier] of EMOTION_TIER_OPTIONS) {
+            if (typeof tiers[tier] === 'string') characters += tiers[tier].trim().length
+          }
+        }
+        if (typeof feedback.note === 'string') characters += feedback.note.trim().length
+        return characters
+      }
+      if (field === 'relationships') {
+        if (!Array.isArray(draft.relationships)) return 0
+        return draft.relationships.reduce((sum, item) => {
+          if (item === null || typeof item !== 'object') return sum
+          return sum + ['name', 'alias', 'relation', 'detail'].reduce(
+            (row, key) => row + (typeof item[key] === 'string' ? item[key].trim().length : 0),
+            0,
+          ) + 8
+        }, 0)
+      }
+      if (field === 'dialogues') {
+        if (!Array.isArray(draft.dialogues)) return 0
+        return draft.dialogues.reduce((sum, item) => {
+          if (item === null || typeof item !== 'object') return sum
+          return sum
+            + (typeof item.question === 'string' ? item.question.trim().length : 0)
+            + (typeof item.answer === 'string' ? item.answer.trim().length : 0)
+            + 8
+        }, 0)
+      }
+      if (field === 'blockEmoji' || field === 'blockTime') return 0
+      const value = draft[field]
+      return typeof value === 'string' ? value.trim().length : 0
+    }
+
+    function contextFieldUsage(draft, t) {
+      const groups = normalizeContextGroups(draft.contextGroups)
+      const rows = []
+      for (const group of CONTEXT_GROUPS) {
+        if (groups[group] === false) continue
+        for (const field of CONTEXT_GROUP_FIELDS[group]) {
+          const characters = contextFieldCharacters(draft, field)
+          if (characters <= 0) continue
+          const definition = IMPORT_FIELD_DEFS.find(item => item.field === field)
+          rows.push({
+            field,
+            label: definition === undefined ? field : t(definition.label),
+            characters,
+            limit: typeof LIMITS[field] === 'number' ? LIMITS[field] : undefined,
+          })
+        }
+      }
+      return rows.sort((a, b) => b.characters - a.characters)
+    }
+
+    function contextUsageSummary(draft, previewText, t) {
+      const fields = contextFieldUsage(draft, t)
+      const groups = normalizeContextGroups(draft.contextGroups)
+      return {
+        characters: previewText.length,
+        tokens: estimateContextTokens(previewText),
+        activeGroups: CONTEXT_GROUPS.filter(key => groups[key] !== false).length,
+        totalGroups: CONTEXT_GROUPS.length,
+        nearLimit: fields.filter(row => row.limit !== undefined && row.characters >= row.limit * 0.8),
+        largest: fields.slice(0, 5),
+      }
     }
 
     const TEMPLATES = [
@@ -2200,6 +2346,25 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.tagsHint': '用逗号分隔，最多 {count} 个，每个最多 {length} 字符。',
       'workbench.favoriteLabel': '收藏',
       'workbench.favoriteHint': '收藏后可在列表上方筛选“只看收藏”。',
+      'workbench.sectionContext': '上下文注入',
+      'workbench.contextGroupsLabel': '注入分组',
+      'workbench.contextGroupsHint': '昵称始终出现在上下文开头；其余内容按分组注入。关闭的分组不会进入提示词。',
+      'workbench.contextGroupsActive': '已启用 {count}/{total} 组',
+      'workbench.contextGroupsEnableAll': '全部启用',
+      'workbench.contextGroupsDisableAll': '全部关闭',
+      'workbench.contextGroup.identity': '基本信息',
+      'workbench.contextGroup.appearance': '外观特征',
+      'workbench.contextGroup.personality': '性格',
+      'workbench.contextGroup.abilities': '能力与弱点',
+      'workbench.contextGroup.preferences': '喜欢与讨厌',
+      'workbench.contextGroup.relations': '关系',
+      'workbench.contextGroup.background': '背景',
+      'workbench.contextGroup.speech': '说话方式',
+      'workbench.contextGroup.emotion': '情绪反馈',
+      'workbench.contextGroup.dialogues': '对话示例',
+      'workbench.contextGroup.instructions': '详细设定',
+      'workbench.contextGroup.addresses': '称呼与自称',
+      'workbench.contextGroup.guards': '屏蔽规则',
       'workbench.promptLabel': '详细设定',
       'workbench.promptPlaceholder': '补充角色整体应如何表现，以及高级设置中没有对应字段的其他资料；已在其他字段填写的内容无需重复……',
       'workbench.promptHint': '将作为动态上下文注入当前会话；上下文压缩后会自动重新生效。',
@@ -2207,7 +2372,11 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.previewing': '正在生成预览…',
       'workbench.previewTitle': '最终注入内容预览',
       'workbench.previewClose': '关闭预览',
-      'workbench.previewHint': '这是当前表单保存后，会话下一次请求时收到的动态上下文（包含固定安全边界）。',
+      'workbench.previewHint': '这是当前表单保存后，会话下一次请求时收到的动态上下文（包含固定安全边界），已按当前注入分组过滤。',
+      'workbench.previewUsage': '字符 {characters} · 估算 {tokens} tokens · 分组 {groups}/{totalGroups}',
+      'workbench.previewTokenHint': 'token 按 DSH 的 4 字符≈1 token 估算，不含消息框架开销。',
+      'workbench.previewLargestFields': '占用最多的字段：{fields}',
+      'workbench.previewNearLimit': '接近或超过字段上限：{fields}',
       'workbench.import': '导入备份',
       'workbench.importing': '导入中…',
       'workbench.importTitle': '从备份 JSON 合并人设；同名项会跳过',
@@ -2563,6 +2732,25 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.tagsHint': 'Comma-separated; up to {count} tags, {length} characters each.',
       'workbench.favoriteLabel': 'Favorite',
       'workbench.favoriteHint': 'Favorites can be filtered from the list.',
+      'workbench.sectionContext': 'Context injection',
+      'workbench.contextGroupsLabel': 'Injection groups',
+      'workbench.contextGroupsHint': 'The name always appears at the start of the context; all other content is injected by group. Disabled groups do not enter the prompt.',
+      'workbench.contextGroupsActive': '{count}/{total} groups enabled',
+      'workbench.contextGroupsEnableAll': 'Enable all',
+      'workbench.contextGroupsDisableAll': 'Disable all',
+      'workbench.contextGroup.identity': 'Basic info',
+      'workbench.contextGroup.appearance': 'Appearance',
+      'workbench.contextGroup.personality': 'Personality',
+      'workbench.contextGroup.abilities': 'Abilities & weaknesses',
+      'workbench.contextGroup.preferences': 'Likes & dislikes',
+      'workbench.contextGroup.relations': 'Relations',
+      'workbench.contextGroup.background': 'Background',
+      'workbench.contextGroup.speech': 'Speech style',
+      'workbench.contextGroup.emotion': 'Emotional feedback',
+      'workbench.contextGroup.dialogues': 'Dialogue examples',
+      'workbench.contextGroup.instructions': 'Instructions',
+      'workbench.contextGroup.addresses': 'Addresses',
+      'workbench.contextGroup.guards': 'Guard rules',
       'workbench.promptLabel': 'Persona details',
       'workbench.promptPlaceholder': 'Add how the persona should behave overall, plus any character details without a dedicated field in Advanced settings. Do not repeat what you filled in elsewhere…',
       'workbench.promptHint': 'Injected as dynamic context for this session and restored automatically after compaction.',
@@ -2570,7 +2758,11 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.previewing': 'Generating preview…',
       'workbench.previewTitle': 'Final injected context preview',
       'workbench.previewClose': 'Close preview',
-      'workbench.previewHint': 'This is the dynamic context the session receives on its next request after the current form is saved, including the fixed safety boundary.',
+      'workbench.previewHint': 'This is the dynamic context the session receives on its next request after the current form is saved, including the fixed safety boundary, filtered by the current injection groups.',
+      'workbench.previewUsage': '{characters} chars · est. {tokens} tokens · groups {groups}/{totalGroups}',
+      'workbench.previewTokenHint': 'Tokens are estimated with DSH\'s 4 chars ≈ 1 token heuristic, excluding message framing.',
+      'workbench.previewLargestFields': 'Largest fields: {fields}',
+      'workbench.previewNearLimit': 'Near or over field limits: {fields}',
       'workbench.import': 'Import backup',
       'workbench.importing': 'Importing…',
       'workbench.importTitle': 'Import and merge personas from a backup JSON file; existing names are skipped',
@@ -3068,6 +3260,7 @@ const AVATAR_DATA_MAX = 400_000
 .pw-dirty { flex:none; color:var(--dsw-alias-state-warn-primary); font-size:12px; line-height:18px; }
 .pw-field { display:flex; flex-direction:column; gap:6px; min-width:0; }
 .pw-field label { display:flex; align-items:baseline; justify-content:space-between; gap:8px; font-size:13px; line-height:20px; font-weight:500; }
+.pw-fieldLabel { display:block; font-size:13px; line-height:20px; font-weight:500; }
 .pw-counter { color:var(--dsw-alias-label-secondary); font-size:12px; font-weight:400; line-height:18px; }
 .pw-input, .pw-textarea { width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; line-height:20px; outline:none; }
 .pw-input::placeholder, .pw-textarea::placeholder { color:var(--dsw-alias-label-secondary); opacity:.55; }
@@ -3078,6 +3271,8 @@ const AVATAR_DATA_MAX = 400_000
 .pw-preview { display:flex; flex-direction:column; gap:8px; padding:12px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-base); }
 .pw-previewHeader { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .pw-previewHeader h3 { margin:0; font-size:13px; line-height:20px; font-weight:500; }
+.pw-previewTitle { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px; min-width:0; }
+.pw-previewTitle h3 { margin:0; }
 .pw-previewBody { margin:0; padding:10px; max-height:280px; overflow:auto; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
 .pw-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .pw-btn { display:inline-flex; align-items:center; justify-content:center; height:32px; padding:0 12px; box-sizing:border-box; border:1px solid var(--dsw-alias-border-l2); border-radius:8px; background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; line-height:20px; cursor:pointer; white-space:nowrap; }
@@ -3112,6 +3307,7 @@ const AVATAR_DATA_MAX = 400_000
 .pw-select:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
 .pw-link { padding:2px 0; border:0; background:transparent; color:var(--dsw-alias-brand-primary); font:inherit; font-size:12px; line-height:18px; cursor:pointer; white-space:nowrap; }
 .pw-link:hover { text-decoration:underline; }
+.pw-link:disabled { opacity:.5; cursor:default; text-decoration:none; }
 .pw-toolbarError { flex-basis:100%; color:var(--dsw-alias-state-error-primary); font-size:12px; line-height:18px; overflow-wrap:anywhere; }
 .pw-section { display:flex; flex-direction:column; gap:16px; }
 .pw-sectionTitle { display:flex; align-items:center; gap:8px; margin:0; font-size:14px; line-height:20px; font-weight:600; }
@@ -3160,6 +3356,8 @@ const AVATAR_DATA_MAX = 400_000
 .pw-importField:first-child { padding-top:0; border-top:0; }
 .pw-importField .pw-check { color:var(--dsw-alias-label-primary); font-size:13px; line-height:20px; font-weight:500; }
 .pw-importFieldName { color:inherit; }
+.pw-contextGroups { display:flex; flex-direction:column; gap:8px; }
+.pw-contextGroupGrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:4px 12px; }
 .pw-aiCurrent { color:var(--dsw-alias-label-secondary); font-size:12px; }
 .pw-aiCurrent summary { cursor:pointer; line-height:18px; user-select:none; }
 .pw-aiCurrentBody { margin:6px 0 0; padding:8px 10px; max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; line-height:1.6; }
@@ -3382,7 +3580,45 @@ const AVATAR_DATA_MAX = 400_000
             maxLength: LIMITS.emotionNoteLength,
             placeholder: t('workbench.emotionFeedbackNotePlaceholder'),
             onChange: (event) => onChange({ ...feedback, note: event.target.value }),
-          })))
+      })))
+    }
+
+    function ContextGroupEditor(props) {
+      const { value, onChange, disabled, t } = props
+      const groups = normalizeContextGroups(value)
+      const activeCount = CONTEXT_GROUPS.filter(key => groups[key] !== false).length
+      const setAll = (enabled) => {
+        const next = {}
+        for (const key of CONTEXT_GROUPS) next[key] = enabled
+        onChange(next)
+      }
+      return h('div', { className: 'pw-contextGroups' },
+        h('div', { className: 'pw-contextGroupGrid' },
+          CONTEXT_GROUPS.map(key => h('label', { key, className: 'pw-check' },
+            h('input', {
+              type: 'checkbox',
+              disabled,
+              checked: groups[key] !== false,
+              onChange: (event) => onChange({ ...groups, [key]: event.target.checked }),
+            }),
+            h('span', null, t(`workbench.contextGroup.${key}`))))),
+        h('div', { className: 'pw-actions' },
+          h('button', {
+            type: 'button',
+            className: 'pw-link',
+            disabled,
+            onClick: () => setAll(true),
+          }, t('workbench.contextGroupsEnableAll')),
+          h('button', {
+            type: 'button',
+            className: 'pw-link',
+            disabled,
+            onClick: () => setAll(false),
+          }, t('workbench.contextGroupsDisableAll')),
+          h('span', { className: 'pw-counter' }, t('workbench.contextGroupsActive', {
+            count: activeCount,
+            total: CONTEXT_GROUPS.length,
+          }))))
     }
 
     function BirthdayEditor(props) {
@@ -3650,6 +3886,13 @@ const AVATAR_DATA_MAX = 400_000
           t,
           idPrefix: 'pw-import-emotion',
         })
+      } else if (definition.kind === 'contextGroups') {
+        control = h(ContextGroupEditor, {
+          value: draft.contextGroups,
+          onChange: (value) => onChange('contextGroups', value),
+          disabled,
+          t,
+        })
       } else if (definition.kind === 'dialogues') {
         const dialogues = Array.isArray(draft.dialogues) ? draft.dialogues : []
         control = h('div', { className: 'pw-importDialogues' },
@@ -3736,6 +3979,7 @@ const AVATAR_DATA_MAX = 400_000
       const dialogueFields = []
       const guardFields = []
       const metaFields = []
+      const contextFields = []
 
       coreFields.push(buildEditorTextField({
         key: 'name',
@@ -4282,6 +4526,19 @@ const AVATAR_DATA_MAX = 400_000
           h('span', null, t('workbench.favoriteLabel'))),
         h('p', { className: 'pw-hint' }, t('workbench.favoriteHint'))))
 
+      contextFields.push(h('div', { key: 'contextGroups', className: 'pw-field' },
+        h('span', { className: 'pw-fieldLabel' }, t('workbench.contextGroupsLabel')),
+        h('p', { className: 'pw-hint' }, t('workbench.contextGroupsHint')),
+        h(ContextGroupEditor, {
+          value: draft.contextGroups,
+          onChange: (value) => {
+            clearFieldMessages()
+            setDraft(current => ({ ...current, contextGroups: value }))
+          },
+          disabled: locked,
+          t,
+        })))
+
       coreFields.push(buildEditorTextField({
         key: 'prompt',
         id: 'pw-prompt',
@@ -4338,6 +4595,7 @@ const AVATAR_DATA_MAX = 400_000
         dialogueFields,
         guardFields,
         metaFields,
+        contextFields,
         optionalFilledCount,
       }
     }
@@ -4804,6 +5062,7 @@ const AVATAR_DATA_MAX = 400_000
             dialogues: draft.dialogues,
             tags,
             favorite: draft.favorite,
+            contextGroups: draft.contextGroups,
             prompt,
           })
           const savedId = typeof payload.savedPersonaId === 'string' ? payload.savedPersonaId : selectedId
@@ -4899,6 +5158,7 @@ const AVATAR_DATA_MAX = 400_000
             gender: draft.gender,
             voice: draft.voice,
             dialogues: draft.dialogues,
+            contextGroups: draft.contextGroups,
             prompt,
           })
           if (typeof payload.text !== 'string') {
@@ -5592,6 +5852,7 @@ const AVATAR_DATA_MAX = 400_000
             dialogues: Array.isArray(persona.dialogues) ? persona.dialogues : [],
             tags: Array.isArray(persona.tags) ? persona.tags : [],
             favorite: persona.favorite === true,
+            contextGroups: normalizeContextGroups(persona.contextGroups),
             prompt: persona.prompt,
           })),
         }
@@ -6348,7 +6609,7 @@ const AVATAR_DATA_MAX = 400_000
 
           const {
             coreFields, profileFields, characterFields, detailFields, relationsFields,
-            dialogueFields, guardFields, metaFields, optionalFilledCount,
+            dialogueFields, guardFields, metaFields, contextFields, optionalFilledCount,
           } = buildEditorFields({
             draft,
             setDraft,
@@ -6359,6 +6620,8 @@ const AVATAR_DATA_MAX = 400_000
             handleAvatarFile,
             voiceCatalog,
           })
+          const contextGroupState = normalizeContextGroups(draft.contextGroups)
+          const activeContextGroups = CONTEXT_GROUPS.filter(key => contextGroupState[key] !== false).length
 
           editorChildren.push(
             h('section', { key: 'coreSection', className: 'pw-section' },
@@ -6366,6 +6629,20 @@ const AVATAR_DATA_MAX = 400_000
                 h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '🧩'),
                 h('span', null, t('workbench.sectionCore'))),
               coreFields),
+            h('details', {
+              key: 'contextSection',
+              className: 'pw-advanced',
+              onToggle: () => { window.dispatchEvent(new Event('persona-workbench:resize')) },
+            },
+              h('summary', { className: 'pw-advancedSummary' },
+                h('span', { className: 'pw-chevron', 'aria-hidden': true }, '▸'),
+                h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '🧭'),
+                h('span', null, t('workbench.sectionContext')),
+                h('span', { className: 'pw-advancedCount' }, t('workbench.contextGroupsActive', {
+                  count: activeContextGroups,
+                  total: CONTEXT_GROUPS.length,
+                }))),
+              h('div', { className: 'pw-advancedBody' }, contextFields)),
             h('details', {
               key: 'advancedSection',
               className: 'pw-advanced',
@@ -6416,17 +6693,39 @@ const AVATAR_DATA_MAX = 400_000
                   metaFields))))
 
           if (previewText !== null) {
+            const previewUsage = contextUsageSummary(draft, previewText, t)
+            const nearLimitText = previewUsage.nearLimit
+              .map(row => `${row.label} ${row.characters}/${row.limit}`)
+              .join('、')
+            const largestText = previewUsage.largest
+              .map(row => `${row.label} ${row.characters}`)
+              .join('、')
             editorChildren.push(h('div', { key: 'previewPanel', className: 'pw-preview', role: 'region', 'aria-label': t('workbench.previewTitle') },
               h('div', { className: 'pw-previewHeader' },
-                h('h3', null, t('workbench.previewTitle')),
+                h('div', { className: 'pw-previewTitle' },
+                  h('h3', null, t('workbench.previewTitle')),
+                  h('span', { className: 'pw-counter' }, t('workbench.previewUsage', {
+                    characters: previewUsage.characters,
+                    tokens: previewUsage.tokens,
+                    groups: previewUsage.activeGroups,
+                    totalGroups: previewUsage.totalGroups,
+                  }))),
                 h('button', {
                   type: 'button',
                   className: 'pw-link',
                   disabled: locked,
                   onClick: () => { setPreviewText(null) },
                 }, t('workbench.previewClose'))),
+              previewUsage.nearLimit.length > 0
+                ? h('div', { className: 'pw-callout' },
+                  h('p', null, t('workbench.previewNearLimit', { fields: nearLimitText })))
+                : null,
+              previewUsage.largest.length > 0
+                ? h('p', { className: 'pw-hint' }, t('workbench.previewLargestFields', { fields: largestText }))
+                : null,
               h('pre', { className: 'pw-previewBody' }, previewText),
-              h('p', { className: 'pw-hint' }, t('workbench.previewHint'))))
+              h('p', { className: 'pw-hint' }, t('workbench.previewHint')),
+              h('p', { className: 'pw-hint' }, t('workbench.previewTokenHint'))))
           }
 
           if (confirmDelete && !creating && selected !== undefined) {
@@ -6664,6 +6963,11 @@ const AVATAR_DATA_MAX = 400_000
         aiAssistFieldBlank,
         aiFieldLimitIssues,
         aiAssistCurrentText,
+        normalizeContextGroups,
+        defaultContextGroups,
+        estimateContextTokens,
+        contextUsageSummary,
+        sameDraft,
         mergeAiAssistSelection,
         parseAiAssistResponse,
         mergeAiImportSource,

@@ -57,6 +57,7 @@
       dialogues: ['dialogues', 'dialogue', 'dialogueStyle', 'dialogStyle', '对话风格', '对话示例', '示例对话', '对话', '话风'],
       tags: ['tags', 'tag', '标签', '标签分类'],
       favorite: ['favorite', 'favourite', '收藏', '是否收藏'],
+      contextGroups: ['contextGroups', 'context_groups', '注入分组', '上下文分组'],
       __ignored: [
         'description', 'summary', 'intro', 'introduction', 'about', 'Public summary',
         '角色简介', '简介', '角色介绍', '介绍', '对外简介',
@@ -344,6 +345,13 @@
           filled.add(field)
         }
       }
+      if ('contextGroups' in fields) {
+        const value = fields.contextGroups
+        if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+          partial.contextGroups = normalizeContextGroups(value)
+          filled.add('contextGroups')
+        }
+      }
       if ('tags' in fields) {
         const tags = normalizeProfileTags(fields.tags)
         if (tags.length > 0) {
@@ -379,6 +387,7 @@
           ...partial,
           birthday: partial.birthday ? { ...partial.birthday } : { year: '', month: '', day: '' },
           dialogues: Array.isArray(partial.dialogues) ? partial.dialogues.map(item => ({ ...item })) : [],
+          contextGroups: normalizeContextGroups(partial.contextGroups),
           emotionFeedback: normalizeEmotionFeedback(partial.emotionFeedback),
           relationships: Array.isArray(partial.relationships) ? partial.relationships.map(item => ({ ...item })) : [],
         },

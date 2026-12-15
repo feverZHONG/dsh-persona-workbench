@@ -22,6 +22,11 @@ const {
   aiAssistFieldBlank,
   aiFieldLimitIssues,
   aiAssistCurrentText,
+  normalizeContextGroups,
+  defaultContextGroups,
+  estimateContextTokens,
+  contextUsageSummary,
+  sameDraft,
   mergeAiAssistSelection,
   parseAiAssistResponse,
   mergeAiImportSource,
@@ -112,6 +117,7 @@ assert.equal(aiPayload.guide.includes('aliases: workbench.aliasesLabel'), true)
 assert.equal(aiPayload.guide.includes('personalitySurface: workbench.personalitySurfaceLabel'), true)
 assert.equal(aiPayload.guide.includes('catchphrases: workbench.catchphrasesLabel'), true)
 assert.equal(aiPayload.guide.includes('voice: workbench.voiceLabel'), true)
+assert.equal(aiPayload.guide.includes('contextGroups'), false)
 for (const removed of ['description', 'characterType', 'deviceAddress', 'greeting', 'zodiac', 'mbti']) {
   assert.equal(removed in aiShape, false, removed)
   assert.equal(aiPayload.guide.includes(`${removed}:`), false, removed)
@@ -226,6 +232,51 @@ assert.equal(assistFieldIssues[0].startsWith('workbench.aiLimitsExceeded:'), tru
 assert.deepEqual(aiFieldLimitIssues(overlongAssistDraft, ['name'], issueT), [])
 assert.deepEqual(aiFieldLimitIssues(overlongAssistDraft, [], issueT), [])
 
+assert.deepEqual(normalizeContextGroups({ appearance: false, identity: false, unknown: false }), {
+  ...defaultContextGroups(),
+  appearance: false,
+  identity: false,
+})
+assert.equal(estimateContextTokens('12345678'), 2)
+assert.equal(estimateContextTokens(''), 0)
+const groupedPersona = parseProfileJson(JSON.stringify({
+  name: 'Grouped',
+  userAddress: 'you',
+  prompt: 'Prompt.',
+  contextGroups: { appearance: false, identity: false, unknown: false },
+}))
+assert.equal(groupedPersona.draft.contextGroups.appearance, false)
+assert.equal(groupedPersona.draft.contextGroups.identity, false)
+assert.equal(groupedPersona.draft.contextGroups.personality, true)
+assert.equal('unknown' in groupedPersona.draft.contextGroups, false)
+assert.equal(groupedPersona.filledFields.includes('contextGroups'), true)
+const groupedPreview = draftFromImportPreview({
+  draft: groupedPersona.draft,
+  included: { contextGroups: true },
+})
+assert.equal(groupedPreview.contextGroups.appearance, false)
+assert.equal(groupedPreview.contextGroups.personality, true)
+const groupsChangedDraft = {
+  ...template.draft,
+  contextGroups: { ...template.draft.contextGroups, appearance: false },
+}
+assert.equal(sameDraft(groupsChangedDraft, template.draft), false)
+assert.equal(resolveDraftBaseline(groupsChangedDraft, template.draft, template.draft).clean, false)
+const usageDraft = {
+  ...template.draft,
+  appearance: 'x'.repeat(1_600),
+  background: 'b'.repeat(6_400),
+  contextGroups: { ...template.draft.contextGroups, appearance: false },
+}
+const contextUsage = contextUsageSummary(usageDraft, '12345678', key => key)
+assert.equal(contextUsage.characters, 8)
+assert.equal(contextUsage.tokens, 2)
+assert.equal(contextUsage.activeGroups, 12)
+assert.equal(contextUsage.totalGroups, 13)
+assert.equal(contextUsage.nearLimit.some(row => row.field === 'background'), true)
+assert.equal(contextUsage.nearLimit.some(row => row.field === 'appearance'), false)
+assert.equal(contextUsage.largest[0].field, 'background')
+
 const selectedPreview = draftFromImportPreview({
   draft: { ...template.draft, relationship: 'other', blockEmoji: true },
   included: {
@@ -286,6 +337,7 @@ assert.equal(mappedCard.draft.personalityCore, 'Stoic and kind.')
 assert.equal(mappedCard.draft.background, 'A ruined kingdom.')
 assert.deepEqual(mappedCard.draft.dialogues, [{ question: 'Who are you?', answer: 'A knight.' }])
 assert.equal(mappedCard.draft.tagsText, 'knight, kind')
+assert.equal(mappedCard.draft.contextGroups.appearance, true)
 assert.deepEqual(mappedCard.ignoredFields, ['first_mes', 'post_history_instructions'])
 assert.equal(parseCharacterCardJsonText(JSON.stringify({
   name: 'V1 Card',
@@ -327,6 +379,10 @@ assert.equal(exportedCard.data.first_mes, '')
 assert.equal(exportedCard.data.mes_example.startsWith('<START>\n{{user}}:'), true)
 assert.deepEqual(exportedCard.data.tags, ['example', 'friendly'])
 assert.equal(exportedCard.data.extensions['dsh-persona-workbench'].persona.prompt, template.draft.prompt)
+assert.deepEqual(
+  exportedCard.data.extensions['dsh-persona-workbench'].persona.contextGroups,
+  template.draft.contextGroups,
+)
 assert.equal(exportedCard.name, template.draft.name)
 assert.equal(exportedCard.description, exportedCard.data.description)
 const roundTripCard = characterCardToImport(exportedCard)

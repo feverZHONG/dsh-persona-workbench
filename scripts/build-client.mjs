@@ -14,6 +14,7 @@ const SECTIONS = [
   'parsers.js',
   'ai-import.js',
   'character-card.js',
+  'context-usage.js',
   'templates.js',
   'locale.js',
   'errors.js',

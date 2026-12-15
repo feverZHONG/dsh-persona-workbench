@@ -460,6 +460,7 @@
             dialogues: draft.dialogues,
             tags,
             favorite: draft.favorite,
+            contextGroups: draft.contextGroups,
             prompt,
           })
           const savedId = typeof payload.savedPersonaId === 'string' ? payload.savedPersonaId : selectedId
@@ -555,6 +556,7 @@
             gender: draft.gender,
             voice: draft.voice,
             dialogues: draft.dialogues,
+            contextGroups: draft.contextGroups,
             prompt,
           })
           if (typeof payload.text !== 'string') {
@@ -1248,6 +1250,7 @@
             dialogues: Array.isArray(persona.dialogues) ? persona.dialogues : [],
             tags: Array.isArray(persona.tags) ? persona.tags : [],
             favorite: persona.favorite === true,
+            contextGroups: normalizeContextGroups(persona.contextGroups),
             prompt: persona.prompt,
           })),
         }
@@ -2004,7 +2007,7 @@
 
           const {
             coreFields, profileFields, characterFields, detailFields, relationsFields,
-            dialogueFields, guardFields, metaFields, optionalFilledCount,
+            dialogueFields, guardFields, metaFields, contextFields, optionalFilledCount,
           } = buildEditorFields({
             draft,
             setDraft,
@@ -2015,6 +2018,8 @@
             handleAvatarFile,
             voiceCatalog,
           })
+          const contextGroupState = normalizeContextGroups(draft.contextGroups)
+          const activeContextGroups = CONTEXT_GROUPS.filter(key => contextGroupState[key] !== false).length
 
           editorChildren.push(
             h('section', { key: 'coreSection', className: 'pw-section' },
@@ -2022,6 +2027,20 @@
                 h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '🧩'),
                 h('span', null, t('workbench.sectionCore'))),
               coreFields),
+            h('details', {
+              key: 'contextSection',
+              className: 'pw-advanced',
+              onToggle: () => { window.dispatchEvent(new Event('persona-workbench:resize')) },
+            },
+              h('summary', { className: 'pw-advancedSummary' },
+                h('span', { className: 'pw-chevron', 'aria-hidden': true }, '▸'),
+                h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '🧭'),
+                h('span', null, t('workbench.sectionContext')),
+                h('span', { className: 'pw-advancedCount' }, t('workbench.contextGroupsActive', {
+                  count: activeContextGroups,
+                  total: CONTEXT_GROUPS.length,
+                }))),
+              h('div', { className: 'pw-advancedBody' }, contextFields)),
             h('details', {
               key: 'advancedSection',
               className: 'pw-advanced',
@@ -2072,17 +2091,39 @@
                   metaFields))))
 
           if (previewText !== null) {
+            const previewUsage = contextUsageSummary(draft, previewText, t)
+            const nearLimitText = previewUsage.nearLimit
+              .map(row => `${row.label} ${row.characters}/${row.limit}`)
+              .join('、')
+            const largestText = previewUsage.largest
+              .map(row => `${row.label} ${row.characters}`)
+              .join('、')
             editorChildren.push(h('div', { key: 'previewPanel', className: 'pw-preview', role: 'region', 'aria-label': t('workbench.previewTitle') },
               h('div', { className: 'pw-previewHeader' },
-                h('h3', null, t('workbench.previewTitle')),
+                h('div', { className: 'pw-previewTitle' },
+                  h('h3', null, t('workbench.previewTitle')),
+                  h('span', { className: 'pw-counter' }, t('workbench.previewUsage', {
+                    characters: previewUsage.characters,
+                    tokens: previewUsage.tokens,
+                    groups: previewUsage.activeGroups,
+                    totalGroups: previewUsage.totalGroups,
+                  }))),
                 h('button', {
                   type: 'button',
                   className: 'pw-link',
                   disabled: locked,
                   onClick: () => { setPreviewText(null) },
                 }, t('workbench.previewClose'))),
+              previewUsage.nearLimit.length > 0
+                ? h('div', { className: 'pw-callout' },
+                  h('p', null, t('workbench.previewNearLimit', { fields: nearLimitText })))
+                : null,
+              previewUsage.largest.length > 0
+                ? h('p', { className: 'pw-hint' }, t('workbench.previewLargestFields', { fields: largestText }))
+                : null,
               h('pre', { className: 'pw-previewBody' }, previewText),
-              h('p', { className: 'pw-hint' }, t('workbench.previewHint'))))
+              h('p', { className: 'pw-hint' }, t('workbench.previewHint')),
+              h('p', { className: 'pw-hint' }, t('workbench.previewTokenHint'))))
           }
 
           if (confirmDelete && !creating && selected !== undefined) {

@@ -15,6 +15,7 @@ import {
   parsePersonaAttributes,
   parsePersonaStory,
   parsePersonaCharacter,
+  parsePersonaContextGroups,
   parseSaveBody,
   parseImportBody,
   parseDeleteBody,
@@ -160,7 +161,8 @@ export async function apply(ctx) {
     const attributes = parsePersonaAttributes(body)
     const story = parsePersonaStory(body)
     const character = parsePersonaCharacter(body)
-    return { text: personaContextText({ ...fields, ...addressDetails, ...profileExtras, ...attributes, ...story, ...character }) }
+    const contextGroups = parsePersonaContextGroups(body)
+    return { text: personaContextText({ ...fields, ...addressDetails, ...profileExtras, ...attributes, ...story, ...character, ...contextGroups }) }
   })
   registerPostRoute(ROUTES.import, async (body) => {
     return await store.importPersonas(parseImportBody(body))

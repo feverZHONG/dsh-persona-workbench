@@ -194,7 +194,45 @@
             maxLength: LIMITS.emotionNoteLength,
             placeholder: t('workbench.emotionFeedbackNotePlaceholder'),
             onChange: (event) => onChange({ ...feedback, note: event.target.value }),
-          })))
+      })))
+    }
+
+    function ContextGroupEditor(props) {
+      const { value, onChange, disabled, t } = props
+      const groups = normalizeContextGroups(value)
+      const activeCount = CONTEXT_GROUPS.filter(key => groups[key] !== false).length
+      const setAll = (enabled) => {
+        const next = {}
+        for (const key of CONTEXT_GROUPS) next[key] = enabled
+        onChange(next)
+      }
+      return h('div', { className: 'pw-contextGroups' },
+        h('div', { className: 'pw-contextGroupGrid' },
+          CONTEXT_GROUPS.map(key => h('label', { key, className: 'pw-check' },
+            h('input', {
+              type: 'checkbox',
+              disabled,
+              checked: groups[key] !== false,
+              onChange: (event) => onChange({ ...groups, [key]: event.target.checked }),
+            }),
+            h('span', null, t(`workbench.contextGroup.${key}`))))),
+        h('div', { className: 'pw-actions' },
+          h('button', {
+            type: 'button',
+            className: 'pw-link',
+            disabled,
+            onClick: () => setAll(true),
+          }, t('workbench.contextGroupsEnableAll')),
+          h('button', {
+            type: 'button',
+            className: 'pw-link',
+            disabled,
+            onClick: () => setAll(false),
+          }, t('workbench.contextGroupsDisableAll')),
+          h('span', { className: 'pw-counter' }, t('workbench.contextGroupsActive', {
+            count: activeCount,
+            total: CONTEXT_GROUPS.length,
+          }))))
     }
 
     function BirthdayEditor(props) {
@@ -461,6 +499,13 @@
           disabled,
           t,
           idPrefix: 'pw-import-emotion',
+        })
+      } else if (definition.kind === 'contextGroups') {
+        control = h(ContextGroupEditor, {
+          value: draft.contextGroups,
+          onChange: (value) => onChange('contextGroups', value),
+          disabled,
+          t,
         })
       } else if (definition.kind === 'dialogues') {
         const dialogues = Array.isArray(draft.dialogues) ? draft.dialogues : []

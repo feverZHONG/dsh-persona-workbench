@@ -39,6 +39,7 @@
       const dialogueFields = []
       const guardFields = []
       const metaFields = []
+      const contextFields = []
 
       coreFields.push(buildEditorTextField({
         key: 'name',
@@ -585,6 +586,19 @@
           h('span', null, t('workbench.favoriteLabel'))),
         h('p', { className: 'pw-hint' }, t('workbench.favoriteHint'))))
 
+      contextFields.push(h('div', { key: 'contextGroups', className: 'pw-field' },
+        h('span', { className: 'pw-fieldLabel' }, t('workbench.contextGroupsLabel')),
+        h('p', { className: 'pw-hint' }, t('workbench.contextGroupsHint')),
+        h(ContextGroupEditor, {
+          value: draft.contextGroups,
+          onChange: (value) => {
+            clearFieldMessages()
+            setDraft(current => ({ ...current, contextGroups: value }))
+          },
+          disabled: locked,
+          t,
+        })))
+
       coreFields.push(buildEditorTextField({
         key: 'prompt',
         id: 'pw-prompt',
@@ -641,6 +655,7 @@
         dialogueFields,
         guardFields,
         metaFields,
+        contextFields,
         optionalFilledCount,
       }
     }

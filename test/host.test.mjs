@@ -445,7 +445,7 @@ assert.equal(result.body.personas.some(p => p.name === 'Should Not Land'), false
 // Wrong envelope version is refused.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
-  version: 10,
+  version: 11,
   personas: [{ name: 'Wrong', userAddress: 'you', identity: 'x', prompt: 'x' }],
 })
 assert.equal(result.status, 400)
@@ -1244,5 +1244,148 @@ result = await request(largeRuntime.routes.get(IMPORT), 'POST', {
 })
 assert.equal(result.status, 200)
 assert.equal(result.body.importedCount, 5)
+
+// Context groups persist, default on, filter injected context, and migrate older data.
+const contextRuntime = await createRuntime(undefined)
+const contextSave = contextRuntime.routes.get(SAVE)
+const contextPreview = contextRuntime.routes.get(PREVIEW)
+const contextImportRoute = contextRuntime.routes.get(IMPORT)
+const contextStateRoute = contextRuntime.routes.get(STATE)
+const contextPersona = {
+  name: 'Context Tester',
+  userAddress: 'you',
+  selfAddress: 'me',
+  identity: 'identity text',
+  species: 'species text',
+  title: 'title text',
+  aliases: 'aliases text',
+  appearance: 'appearance text',
+  relationship: 'friend',
+  birthday: { year: '1995', month: '04', day: '23' },
+  personalitySurface: 'surface text',
+  personalityCore: 'core text',
+  abilities: 'abilities text',
+  weaknesses: 'weaknesses text',
+  likes: 'likes text',
+  dislikes: 'dislikes text',
+  background: 'background text',
+  speechStyle: 'speech text',
+  catchphrases: 'catchphrase text',
+  emotionFeedback: { happy: { mild: 'happy text' }, note: 'emotion note' },
+  relationships: [{ name: 'Alex', alias: 'Al', relation: 'friend', detail: 'Detail.' }],
+  dialogues: [{ question: 'Question?', answer: 'Answer.' }],
+  blockEmoji: true,
+  blockTime: false,
+  prompt: 'Prompt text.',
+  contextGroups: {
+    identity: false,
+    appearance: false,
+    abilities: false,
+    preferences: false,
+    relations: false,
+    background: false,
+    speech: false,
+    emotion: false,
+    dialogues: false,
+    instructions: true,
+    guards: false,
+  },
+}
+result = await request(contextSave, 'POST', contextPersona)
+assert.equal(result.status, 200)
+const savedContextPersona = result.body.personas.find(persona => persona.name === 'Context Tester')
+assert.equal(savedContextPersona.contextGroups.identity, false)
+assert.equal(savedContextPersona.contextGroups.appearance, false)
+assert.equal(savedContextPersona.contextGroups.personality, true)
+assert.equal(savedContextPersona.contextGroups.addresses, true)
+assert.equal(savedContextPersona.contextGroups.instructions, true)
+result = await request(contextRuntime.routes.get(SELECT), 'POST', {
+  sessionId: 'context-session',
+  personaId: savedContextPersona.id,
+})
+assert.equal(result.status, 200)
+const dynamicContextText = contextRuntime.contexts[0].text({ session: { id: 'context-session' } })
+assert.equal(dynamicContextText.includes('appearance text'), false)
+assert.equal(dynamicContextText.includes('identity text'), false)
+assert.equal(dynamicContextText.includes('surface text'), true)
+assert.equal(dynamicContextText.includes('Prompt text.'), true)
+assert.equal(dynamicContextText.includes('Address the user only as "you"'), true)
+result = await request(contextPreview, 'POST', contextPersona)
+assert.equal(result.status, 200)
+assert.equal(result.body.text.includes('Context Tester'), true)
+assert.equal(result.body.text.includes('identity text'), false)
+assert.equal(result.body.text.includes('appearance text'), false)
+assert.equal(result.body.text.includes('abilities text'), false)
+assert.equal(result.body.text.includes('likes text'), false)
+assert.equal(result.body.text.includes('Alex [alias: Al]'), false)
+assert.equal(result.body.text.includes('Question?'), false)
+assert.equal(result.body.text.includes('happy text'), false)
+assert.equal(result.body.text.includes('Do not use emoji'), false)
+assert.equal(result.body.text.includes('surface text'), true)
+assert.equal(result.body.text.includes('core text'), true)
+assert.equal(result.body.text.includes('Prompt text.'), true)
+assert.equal(result.body.text.includes('Address the user only as "you"'), true)
+assert.equal(result.body.text.includes('Refer to yourself only as "me"'), true)
+result = await request(contextPreview, 'POST', { ...contextPersona, contextGroups: undefined })
+assert.equal(result.status, 200)
+assert.equal(result.body.text.includes('identity text'), true)
+assert.equal(result.body.text.includes('appearance text'), true)
+assert.equal(result.body.text.includes('Alex [alias: Al]'), true)
+assert.equal(result.body.text.includes('Question?'), true)
+assert.equal(result.body.text.includes('happy text'), true)
+assert.equal(result.body.text.includes('Do not use emoji'), true)
+result = await request(contextSave, 'POST', { ...contextPersona, contextGroups: [] })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'invalid-request')
+result = await request(contextSave, 'POST', { ...contextPersona, contextGroups: { appearance: 'no' } })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'invalid-request')
+result = await request(contextImportRoute, 'POST', {
+  format: 'dsh-persona-workbench',
+  version: 10,
+  personas: [{
+    name: 'Context Import',
+    userAddress: 'you',
+    prompt: 'Imported.',
+    contextGroups: { appearance: false, identity: false },
+  }],
+})
+assert.equal(result.status, 200)
+const importedContextPersona = result.body.personas.find(persona => persona.name === 'Context Import')
+assert.equal(importedContextPersona.contextGroups.appearance, false)
+assert.equal(importedContextPersona.contextGroups.identity, false)
+assert.equal(importedContextPersona.contextGroups.personality, true)
+result = await request(contextImportRoute, 'POST', {
+  format: 'dsh-persona-workbench',
+  version: 9,
+  personas: [{
+    name: 'Context Legacy Import',
+    userAddress: 'you',
+    prompt: 'Legacy import.',
+  }],
+})
+assert.equal(result.status, 200)
+const importedLegacyContextPersona = result.body.personas.find(persona => persona.name === 'Context Legacy Import')
+assert.equal(importedLegacyContextPersona.contextGroups.identity, true)
+assert.equal(importedLegacyContextPersona.contextGroups.appearance, true)
+assert.equal(importedLegacyContextPersona.contextGroups.dialogues, true)
+const storedLegacyContextRuntime = await createRuntime({
+  personas: [{
+    id: 'stored-context-legacy',
+    name: 'Stored Context Legacy',
+    prompt: 'Stored prompt.',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  }],
+  selections: {},
+})
+result = await request(storedLegacyContextRuntime.routes.get(STATE), 'GET')
+assert.equal(result.status, 200)
+const storedLegacyContextPersona = result.body.personas.find(persona => persona.id === 'stored-context-legacy')
+assert.equal(storedLegacyContextPersona.contextGroups.identity, true)
+assert.equal(storedLegacyContextPersona.contextGroups.instructions, true)
+result = await request(contextStateRoute, 'GET')
+assert.equal(result.status, 200)
+assert.equal(result.body.personas.some(persona => persona.name === 'Context Tester'), true)
 
 console.log('host tests passed')

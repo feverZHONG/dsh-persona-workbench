@@ -42,6 +42,7 @@
       blockTime: false,
       tagsText: '',
       favorite: false,
+      contextGroups: defaultContextGroups(),
       prompt: '',
     }
     function birthdayDaysInMonth(month, year) {
@@ -331,8 +332,16 @@
         blockTime: persona.blockTime === true,
         tagsText: tagsToText(persona.tags),
         favorite: persona.favorite === true,
+        contextGroups: normalizeContextGroups(persona.contextGroups),
         prompt: persona.prompt,
       }
+    }
+    function sameContextGroups(a, b) {
+      for (const key of CONTEXT_GROUPS) {
+        if ((a === null || a === undefined || a[key] !== false)
+          !== (b === null || b === undefined || b[key] !== false)) return false
+      }
+      return true
     }
     function sameDraft(a, b) {
       return a.name === b.name
@@ -364,6 +373,7 @@
         && a.blockTime === b.blockTime
         && a.tagsText === b.tagsText
         && a.favorite === b.favorite
+        && sameContextGroups(a.contextGroups, b.contextGroups)
         && a.prompt === b.prompt
     }
     function resolveDraftBaseline(draft, selectedBaseline, previousBaseline) {
