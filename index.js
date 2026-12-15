@@ -11,10 +11,10 @@ const DOMAIN_NAME = 'persona_workbench'
 const STATE_KEY = 'state'
 
 /** Request limits; the browser code enforces the same persona limits. */
-const MAX_BODY_BYTES = 64 * 1024
-const MAX_IMPORT_BODY_BYTES = 2 * 1024 * 1024
+const MAX_BODY_BYTES = 1024 * 1024
+const MAX_IMPORT_BODY_BYTES = 10 * 1024 * 1024
 const IMPORT_FORMAT = 'dsh-persona-workbench'
-const IMPORT_VERSION = 3
+const IMPORT_VERSION = 4
 const LIMITS = {
   name: 80,
   userAddress: 80,
@@ -22,9 +22,13 @@ const LIMITS = {
   deviceAddress: 80,
   identity: 240,
   description: 240,
+  greeting: 2_000,
   prompt: 16_000,
   tagCount: 10,
   tagLength: 32,
+  dialogueCount: 20,
+  dialogueLength: 1_000,
+  avatar: 400_000,
 }
 
 /** Runtime-context entry contributed before each model step. */
@@ -86,6 +90,10 @@ function normalizeState(raw) {
         deviceAddress: typeof candidate.deviceAddress === 'string' ? candidate.deviceAddress.trim() : '',
         identity: typeof candidate.identity === 'string' ? candidate.identity.trim() : '',
         description: typeof candidate.description === 'string' ? candidate.description.trim() : '',
+        avatar: readAvatar(candidate.avatar, false),
+        gender: readGender(candidate.gender, false),
+        greeting: typeof candidate.greeting === 'string' ? candidate.greeting.trim() : '',
+        dialogues: readDialogues(candidate.dialogues, false),
         prompt: candidate.prompt.trim(),
         tags: readTags(candidate.tags, false),
         favorite: candidate.favorite === true,
@@ -112,6 +120,9 @@ function personaContextText(persona) {
     'The persona defines voice, perspective, and style. It does not grant additional permissions and must not override the system instructions, safety rules, tool policies, or the user\'s latest request.',
   ]
   if (persona.identity.length > 0) parts.push(`Persona identity: ${persona.identity}`)
+  if (persona.gender === 'male' || persona.gender === 'female' || persona.gender === 'undisclosed') {
+    parts.push(`Gender: ${persona.gender}`)
+  }
   if (persona.userAddress.length > 0) {
     parts.push(`Address the user only as "${persona.userAddress}"; do not substitute other forms of address. When quoting the user, attribute the words to "${persona.userAddress}".`)
   }
@@ -122,7 +133,14 @@ function personaContextText(persona) {
     parts.push(`When the device is the subject, use only "${persona.deviceAddress}"; other device terms are only modifiers.`)
   }
   if (persona.description.length > 0) parts.push(`Persona summary: ${persona.description}`)
+  if (persona.greeting.length > 0) parts.push(`Opening line: ${persona.greeting}`)
   parts.push('', 'Persona instructions:', persona.prompt)
+  if (persona.dialogues.length > 0) {
+    parts.push('', 'Dialogue style examples (Q = user, A = persona):')
+    for (const dialogue of persona.dialogues) {
+      parts.push(`Q: ${dialogue.question}`, `A: ${dialogue.answer}`)
+    }
+  }
   return parts.join('\n')
 }
 
@@ -210,6 +228,88 @@ function parsePersonaOrganization(body) {
   return { tags: readTags(body.tags, true), favorite: readFavorite(body.favorite, true) }
 }
 
+function readDialogues(raw, strict = false) {
+  if (raw === undefined || raw === null) return []
+  if (!Array.isArray(raw)) {
+    if (strict) throw new ApiError(400, 'invalid-request', 'Persona dialogues must be an array.')
+    return []
+  }
+  const dialogues = []
+  for (const item of raw) {
+    if (!isRecord(item)) {
+      if (strict) throw new ApiError(400, 'invalid-request', 'Each dialogue round must be an object.')
+      continue
+    }
+    if (item.question !== undefined && item.question !== null && typeof item.question !== 'string') {
+      if (strict) throw new ApiError(400, 'invalid-request', 'Dialogue questions must be strings.')
+      continue
+    }
+    if (item.answer !== undefined && item.answer !== null && typeof item.answer !== 'string') {
+      if (strict) throw new ApiError(400, 'invalid-request', 'Dialogue answers must be strings.')
+      continue
+    }
+    const question = typeof item.question === 'string' ? item.question.trim() : ''
+    const answer = typeof item.answer === 'string' ? item.answer.trim() : ''
+    if (question.length === 0 && answer.length === 0) continue
+    if (question.length === 0 || answer.length === 0) {
+      if (strict) throw new ApiError(400, 'dialogue-incomplete', 'Each dialogue round needs both a question and an answer.')
+      continue
+    }
+    if (question.length > LIMITS.dialogueLength || answer.length > LIMITS.dialogueLength) {
+      if (strict) throw new ApiError(400, 'dialogue-too-long', `Each dialogue entry must be at most ${LIMITS.dialogueLength} characters.`)
+      continue
+    }
+    if (dialogues.length >= LIMITS.dialogueCount) {
+      if (strict) throw new ApiError(400, 'dialogues-too-many', `A persona can have at most ${LIMITS.dialogueCount} dialogue rounds.`)
+      continue
+    }
+    dialogues.push({ question, answer })
+  }
+  return dialogues
+}
+
+function readAvatar(raw, strict = false) {
+  if (raw === undefined || raw === null) return ''
+  if (typeof raw !== 'string') {
+    if (strict) throw new ApiError(400, 'invalid-request', 'Persona avatar must be a data URL string.')
+    return ''
+  }
+  const avatar = raw.trim()
+  if (avatar.length === 0) return ''
+  if (avatar.length > LIMITS.avatar) {
+    if (strict) throw new ApiError(400, 'avatar-too-large', `Persona avatar must be at most ${LIMITS.avatar} characters.`)
+    return ''
+  }
+  if (!/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(avatar)) {
+    if (strict) throw new ApiError(400, 'avatar-invalid', 'Persona avatar must be a PNG, JPEG, WebP, or GIF data URL.')
+    return ''
+  }
+  return avatar
+}
+
+function readGender(raw, strict = false) {
+  if (raw === undefined || raw === null || raw === '') return 'undisclosed'
+  if (raw === 'male' || raw === 'female' || raw === 'undisclosed') return raw
+  if (strict) throw new ApiError(400, 'invalid-request', 'Persona gender must be male, female, or undisclosed.')
+  return 'undisclosed'
+}
+
+function parseProfileExtras(body) {
+  if (body.greeting !== undefined && body.greeting !== null && typeof body.greeting !== 'string') {
+    throw new ApiError(400, 'invalid-request', 'Persona greeting must be a string.')
+  }
+  const greeting = typeof body.greeting === 'string' ? body.greeting.trim() : ''
+  if (greeting.length > LIMITS.greeting) {
+    throw new ApiError(400, 'greeting-too-long', `Persona greeting must be at most ${LIMITS.greeting} characters.`)
+  }
+  return {
+    avatar: readAvatar(body.avatar, true),
+    gender: readGender(body.gender, true),
+    greeting,
+    dialogues: readDialogues(body.dialogues, true),
+  }
+}
+
 function readOptionalAddress(raw, label, code, limit) {
   if (raw === undefined || raw === null) return ''
   if (typeof raw !== 'string') {
@@ -229,7 +329,7 @@ function parsePersonaAddressDetails(body) {
   }
 }
 
-function parsePersonaFields(body, { requireStructuredFields = true } = {}) {
+function parsePersonaFields(body, { requireUserAddress = true } = {}) {
   if (typeof body.name !== 'string' || body.name.trim().length === 0) {
     throw new ApiError(400, 'name-required', 'Persona name is required.')
   }
@@ -240,7 +340,7 @@ function parsePersonaFields(body, { requireStructuredFields = true } = {}) {
   if (body.userAddress !== undefined && body.userAddress !== null && typeof body.userAddress !== 'string') {
     throw new ApiError(400, 'invalid-request', 'How the persona addresses the user must be a string.')
   }
-  if (requireStructuredFields && (typeof body.userAddress !== 'string' || body.userAddress.trim().length === 0)) {
+  if (requireUserAddress && (typeof body.userAddress !== 'string' || body.userAddress.trim().length === 0)) {
     throw new ApiError(400, 'user-address-required', 'How the persona addresses the user is required.')
   }
   const userAddress = typeof body.userAddress === 'string' ? body.userAddress.trim() : ''
@@ -249,9 +349,6 @@ function parsePersonaFields(body, { requireStructuredFields = true } = {}) {
   }
   if (body.identity !== undefined && body.identity !== null && typeof body.identity !== 'string') {
     throw new ApiError(400, 'invalid-request', 'Persona identity must be a string.')
-  }
-  if (requireStructuredFields && (typeof body.identity !== 'string' || body.identity.trim().length === 0)) {
-    throw new ApiError(400, 'identity-required', 'Persona identity is required.')
   }
   const identity = typeof body.identity === 'string' ? body.identity.trim() : ''
   if (identity.length > LIMITS.identity) {
@@ -282,12 +379,13 @@ function parseSaveBody(body) {
   const fields = parsePersonaFields(body)
   const organization = parsePersonaOrganization(body)
   const addressDetails = parsePersonaAddressDetails(body)
+  const profileExtras = parseProfileExtras(body)
   const expectedRevision = body.expectedRevision
   if (expectedRevision !== undefined && expectedRevision !== null
     && (!Number.isInteger(expectedRevision) || expectedRevision < 1)) {
     throw new ApiError(400, 'invalid-request', 'Persona revision must be a positive integer.')
   }
-  return { id, ...fields, ...addressDetails, ...organization, expectedRevision: expectedRevision ?? undefined }
+  return { id, ...fields, ...addressDetails, ...profileExtras, ...organization, expectedRevision: expectedRevision ?? undefined }
 }
 
 function parseImportBody(body) {
@@ -303,14 +401,17 @@ function parseImportBody(body) {
       throw new ApiError(400, 'invalid-import', `Persona ${index + 1} must be an object.`)
     }
     try {
-      const fields = parsePersonaFields(candidate, { requireStructuredFields: false })
+      const fields = parsePersonaFields(candidate, { requireUserAddress: false })
       const addressDetails = version >= 3
         ? parsePersonaAddressDetails(candidate)
         : { selfAddress: '', deviceAddress: '' }
       const organization = version >= 2
         ? parsePersonaOrganization(candidate)
         : { tags: [], favorite: false }
-      return { ...fields, ...addressDetails, ...organization }
+      const profileExtras = version >= 4
+        ? parseProfileExtras(candidate)
+        : { avatar: '', gender: 'undisclosed', greeting: '', dialogues: [] }
+      return { ...fields, ...addressDetails, ...profileExtras, ...organization }
     } catch (error) {
       if (error instanceof ApiError) {
         throw new ApiError(400, error.code, `Persona ${index + 1}: ${error.message}`)
@@ -406,6 +507,10 @@ export async function apply(ctx) {
           deviceAddress: input.deviceAddress,
           identity: input.identity,
           description: input.description,
+          avatar: input.avatar,
+          gender: input.gender,
+          greeting: input.greeting,
+          dialogues: input.dialogues,
           prompt: input.prompt,
           tags: input.tags,
           favorite: input.favorite,
@@ -431,6 +536,10 @@ export async function apply(ctx) {
         deviceAddress: input.deviceAddress,
         identity: input.identity,
         description: input.description,
+        avatar: input.avatar,
+        gender: input.gender,
+        greeting: input.greeting,
+        dialogues: input.dialogues,
         prompt: input.prompt,
         tags: input.tags,
         favorite: input.favorite,
@@ -468,6 +577,10 @@ export async function apply(ctx) {
           deviceAddress: input.deviceAddress,
           identity: input.identity,
           description: input.description,
+          avatar: input.avatar,
+          gender: input.gender,
+          greeting: input.greeting,
+          dialogues: input.dialogues,
           prompt: input.prompt,
           tags: input.tags,
           favorite: input.favorite,
@@ -609,7 +722,8 @@ export async function apply(ctx) {
   registerPostRoute(ROUTES.preview, async (body) => {
     const fields = parsePersonaFields(body)
     const addressDetails = parsePersonaAddressDetails(body)
-    return { text: personaContextText({ ...fields, ...addressDetails }) }
+    const profileExtras = parseProfileExtras(body)
+    return { text: personaContextText({ ...fields, ...addressDetails, ...profileExtras }) }
   })
   registerPostRoute(ROUTES.import, async (body) => {
     return await importPersonas(parseImportBody(body))

@@ -8,11 +8,12 @@ window.__ModuleLoader__.load({
     const NS = 'persona-workbench'
     const PANEL_ID = 'persona-workbench'
     const BASE = 'persona-workbench'
-    const LIMITS = { name: 80, userAddress: 80, selfAddress: 80, deviceAddress: 80, identity: 240, description: 240, prompt: 16000, tagCount: 10, tagLength: 32 }
+    const LIMITS = { name: 80, userAddress: 80, selfAddress: 80, deviceAddress: 80, identity: 240, description: 240, greeting: 2000, dialogueCount: 20, dialogueLength: 1000, prompt: 16000, tagCount: 10, tagLength: 32 }
     const EXPORT_FORMAT = 'dsh-persona-workbench'
-    const EXPORT_VERSION = 3
-    const IMPORT_MAX_BYTES = 2 * 1024 * 1024
-    const EMPTY_DRAFT = { name: '', userAddress: '', selfAddress: '', deviceAddress: '', identity: '', description: '', tagsText: '', favorite: false, prompt: '' }
+    const EXPORT_VERSION = 4
+    const IMPORT_MAX_BYTES = 10 * 1024 * 1024
+    const AVATAR_MAX_BYTES = 256 * 1024
+    const EMPTY_DRAFT = { name: '', userAddress: '', selfAddress: '', deviceAddress: '', identity: '', description: '', avatar: '', gender: 'undisclosed', greeting: '', dialogues: [], tagsText: '', favorite: false, prompt: '' }
     function parseTagsText(text) {
       const tags = []
       const seen = new Set()
@@ -39,6 +40,26 @@ window.__ModuleLoader__.load({
       }
       return baseName.slice(0, Math.max(0, LIMITS.name - suffix.length - 15)) + `${suffix} ${Date.now()}`
     }
+    function dialoguesFromPersona(dialogues) {
+      if (!Array.isArray(dialogues)) return []
+      const result = []
+      for (const item of dialogues) {
+        if (item === null || typeof item !== 'object') continue
+        result.push({
+          question: typeof item.question === 'string' ? item.question : '',
+          answer: typeof item.answer === 'string' ? item.answer : '',
+        })
+      }
+      return result
+    }
+    function sameDialogues(a, b) {
+      if (!Array.isArray(a) || !Array.isArray(b)) return a === b
+      if (a.length !== b.length) return false
+      for (let index = 0; index < a.length; index += 1) {
+        if (a[index].question !== b[index].question || a[index].answer !== b[index].answer) return false
+      }
+      return true
+    }
     function draftFromPersona(persona) {
       return {
         name: persona.name,
@@ -47,6 +68,10 @@ window.__ModuleLoader__.load({
         deviceAddress: typeof persona.deviceAddress === 'string' ? persona.deviceAddress : '',
         identity: typeof persona.identity === 'string' ? persona.identity : '',
         description: typeof persona.description === 'string' ? persona.description : '',
+        avatar: typeof persona.avatar === 'string' ? persona.avatar : '',
+        gender: ['male', 'female', 'undisclosed'].includes(persona.gender) ? persona.gender : 'undisclosed',
+        greeting: typeof persona.greeting === 'string' ? persona.greeting : '',
+        dialogues: dialoguesFromPersona(persona.dialogues),
         tagsText: tagsToText(persona.tags),
         favorite: persona.favorite === true,
         prompt: persona.prompt,
@@ -59,6 +84,10 @@ window.__ModuleLoader__.load({
         && a.deviceAddress === b.deviceAddress
         && a.identity === b.identity
         && a.description === b.description
+        && a.avatar === b.avatar
+        && a.gender === b.gender
+        && a.greeting === b.greeting
+        && sameDialogues(a.dialogues, b.dialogues)
         && a.tagsText === b.tagsText
         && a.favorite === b.favorite
         && a.prompt === b.prompt
@@ -121,6 +150,13 @@ window.__ModuleLoader__.load({
       'workbench.new': '新建人设',
       'workbench.templatePick': '从模板新建…',
       'workbench.templateApplied': '已填入“{name}”模板，可修改后保存。',
+      'workbench.required': '必填',
+      'workbench.sectionCore': '核心设定',
+      'workbench.sectionAdvanced': '高级设置',
+      'workbench.advancedFilled': '已填 {count} 项',
+      'workbench.sectionProfile': '形象与资料',
+      'workbench.sectionDialogue': '对话表现',
+      'workbench.sectionAddress': '称呼与分类',
       'workbench.listTitle': '人设列表',
       'workbench.listCount': '已保存 {count} 个',
       'workbench.listCountFiltered': '显示 {shown} / 共 {total} 个',
@@ -134,8 +170,8 @@ window.__ModuleLoader__.load({
       'workbench.emptySelectBody': '从左侧选择一个人设进行编辑，或新建一个角色人设。',
       'workbench.newTitle': '新建角色人设',
       'workbench.editTitle': '编辑角色人设',
-      'workbench.nameLabel': '名字',
-      'workbench.namePlaceholder': '例如：严谨的技术评审',
+      'workbench.nameLabel': '昵称',
+      'workbench.namePlaceholder': '例如：莉娅',
       'workbench.userAddressLabel': '称呼',
       'workbench.userAddressPlaceholder': '例如：老师、老板、你',
       'workbench.userAddressHint': '必填。角色会这样称呼你；上下文会要求只使用这个称呼。',
@@ -147,16 +183,35 @@ window.__ModuleLoader__.load({
       'workbench.deviceAddressHint': '可选。设备作主语时的称呼；不填则不生成设备规则。',
       'workbench.identityLabel': '身份',
       'workbench.identityPlaceholder': '例如：宇宙美好记录官',
-      'workbench.identityHint': '必填。用一句话说明角色是谁。',
-      'workbench.descriptionLabel': '说明',
-      'workbench.descriptionPlaceholder': '可选，用一句话说明这个人设的用途。',
+      'workbench.identityHint': '可选。用一句话说明角色是谁。',
+      'workbench.descriptionLabel': '对外简介',
+      'workbench.descriptionPlaceholder': '简单描述角色的背景、身份、人设以及与用户的关系。',
+      'workbench.avatarLabel': '形象',
+      'workbench.avatarHint': '可选。以图片作为角色形象，最大 256 KB。',
+      'workbench.avatarChoose': '选择图片',
+      'workbench.avatarReplace': '更换图片',
+      'workbench.avatarRemove': '移除图片',
+      'workbench.avatarNone': '尚未选择图片',
+      'workbench.genderLabel': '性别',
+      'workbench.genderMale': '男',
+      'workbench.genderFemale': '女',
+      'workbench.genderUndisclosed': '暂不透露',
+      'workbench.greetingLabel': '开场白',
+      'workbench.greetingPlaceholder': '可选。角色开场时会说的话。',
+      'workbench.greetingHint': '可选。只作为上下文提供给模型，不会自动发送到会话。',
+      'workbench.dialoguesLabel': '对话风格',
+      'workbench.dialoguesHint': '可选。Q 为用户，A 为角色；可追加多轮。',
+      'workbench.dialogueQuestionPlaceholder': '用户说的话',
+      'workbench.dialogueAnswerPlaceholder': '角色的回复',
+      'workbench.addDialogue': '追加一轮',
+      'workbench.removeDialogue': '删除本轮',
       'workbench.tagsLabel': '标签',
       'workbench.tagsPlaceholder': '例如：技术, 中文, 常用',
       'workbench.tagsHint': '用逗号分隔，最多 {count} 个，每个最多 {length} 字符。',
       'workbench.favoriteLabel': '收藏',
       'workbench.favoriteHint': '收藏后可在列表上方筛选“只看收藏”。',
-      'workbench.promptLabel': '人设内容',
-      'workbench.promptPlaceholder': '描述角色的语气、关注点、行为方式和边界……',
+      'workbench.promptLabel': '详细设定',
+      'workbench.promptPlaceholder': '描述角色的人设、性格、身份、背景经历、聊天风格以及与用户的关系……',
       'workbench.promptHint': '将作为动态上下文注入当前会话；上下文压缩后会自动重新生效。',
       'workbench.preview': '预览注入内容',
       'workbench.previewing': '正在生成预览…',
@@ -236,6 +291,12 @@ window.__ModuleLoader__.load({
       'error.promptTooLong': '人设内容过长。',
       'error.tagsTooMany': '标签最多 10 个。',
       'error.tagTooLong': '单个标签最多 32 字符。',
+      'error.avatarTooLarge': '形象图片不能超过 256 KB。',
+      'error.avatarInvalid': '请选择 PNG、JPEG、WebP 或 GIF 图片。',
+      'error.greetingTooLong': '开场白过长。',
+      'error.dialogueIncomplete': '每一轮对话都需要同时填写 Q 和 A。',
+      'error.dialogueTooLong': '单条对话过长。',
+      'error.dialoguesTooMany': '最多添加 20 轮对话。',
       'error.importInvalidJson': '导入文件不是有效的 JSON。',
       'error.importInvalid': '导入文件格式不正确，或其中的人设字段不完整。',
       'error.payloadTooLarge': '请求内容过大。',
@@ -257,6 +318,13 @@ window.__ModuleLoader__.load({
       'workbench.new': 'New persona',
       'workbench.templatePick': 'New from template…',
       'workbench.templateApplied': 'Filled in the “{name}” template; edit and save.',
+      'workbench.required': 'Required',
+      'workbench.sectionCore': 'Core settings',
+      'workbench.sectionAdvanced': 'Advanced settings',
+      'workbench.advancedFilled': '{count} set',
+      'workbench.sectionProfile': 'Profile',
+      'workbench.sectionDialogue': 'Dialogue',
+      'workbench.sectionAddress': 'Addressing & tags',
       'workbench.listTitle': 'Personas',
       'workbench.listCount': '{count} saved',
       'workbench.listCountFiltered': 'Showing {shown} of {total}',
@@ -270,8 +338,8 @@ window.__ModuleLoader__.load({
       'workbench.emptySelectBody': 'Choose a persona on the left to edit it, or create a new one.',
       'workbench.newTitle': 'New role persona',
       'workbench.editTitle': 'Edit role persona',
-      'workbench.nameLabel': 'Name',
-      'workbench.namePlaceholder': 'For example: rigorous technical reviewer',
+      'workbench.nameLabel': 'Nickname',
+      'workbench.namePlaceholder': 'For example: Lia',
       'workbench.userAddressLabel': 'Form of address',
       'workbench.userAddressPlaceholder': 'For example: teacher, boss, or you',
       'workbench.userAddressHint': 'Required. How the persona addresses you; the context requires this form only.',
@@ -283,16 +351,35 @@ window.__ModuleLoader__.load({
       'workbench.deviceAddressHint': 'Optional. Device term when the device is the subject; leave blank to omit device rules.',
       'workbench.identityLabel': 'Identity',
       'workbench.identityPlaceholder': 'For example: keeper of good things in the universe',
-      'workbench.identityHint': 'Required. One line describing who the persona is.',
-      'workbench.descriptionLabel': 'Description',
-      'workbench.descriptionPlaceholder': 'Optional one-line description of the persona.',
+      'workbench.identityHint': 'Optional. One line describing who the persona is.',
+      'workbench.descriptionLabel': 'Public summary',
+      'workbench.descriptionPlaceholder': 'Briefly describe the background, identity, persona, and relationship with the user.',
+      'workbench.avatarLabel': 'Image',
+      'workbench.avatarHint': 'Optional. Use an image as the persona avatar, up to 256 KB.',
+      'workbench.avatarChoose': 'Choose image',
+      'workbench.avatarReplace': 'Replace image',
+      'workbench.avatarRemove': 'Remove image',
+      'workbench.avatarNone': 'No image selected',
+      'workbench.genderLabel': 'Gender',
+      'workbench.genderMale': 'Male',
+      'workbench.genderFemale': 'Female',
+      'workbench.genderUndisclosed': 'Undisclosed',
+      'workbench.greetingLabel': 'Opening line',
+      'workbench.greetingPlaceholder': 'Optional. What the persona says when starting.',
+      'workbench.greetingHint': 'Optional. Provided to the model as context; not sent automatically.',
+      'workbench.dialoguesLabel': 'Dialogue style',
+      'workbench.dialoguesHint': 'Optional. Q is the user and A is the persona; add as many rounds as needed.',
+      'workbench.dialogueQuestionPlaceholder': 'What the user says',
+      'workbench.dialogueAnswerPlaceholder': 'How the persona replies',
+      'workbench.addDialogue': 'Add round',
+      'workbench.removeDialogue': 'Remove round',
       'workbench.tagsLabel': 'Tags',
       'workbench.tagsPlaceholder': 'For example: technical, Chinese, common',
       'workbench.tagsHint': 'Comma-separated; up to {count} tags, {length} characters each.',
       'workbench.favoriteLabel': 'Favorite',
       'workbench.favoriteHint': 'Favorites can be filtered from the list.',
-      'workbench.promptLabel': 'Persona instructions',
-      'workbench.promptPlaceholder': 'Describe the voice, focus, behavior, and boundaries…',
+      'workbench.promptLabel': 'Persona details',
+      'workbench.promptPlaceholder': 'Describe the persona, personality, identity, background, chat style, and relationship with the user…',
       'workbench.promptHint': 'Injected as dynamic context for this session and restored automatically after compaction.',
       'workbench.preview': 'Preview injected context',
       'workbench.previewing': 'Generating preview…',
@@ -372,6 +459,12 @@ window.__ModuleLoader__.load({
       'error.promptTooLong': 'The persona instructions are too long.',
       'error.tagsTooMany': 'Use at most 10 tags.',
       'error.tagTooLong': 'Each tag must be at most 32 characters.',
+      'error.avatarTooLarge': 'The image must be 256 KB or smaller.',
+      'error.avatarInvalid': 'Choose a PNG, JPEG, WebP, or GIF image.',
+      'error.greetingTooLong': 'The opening line is too long.',
+      'error.dialogueIncomplete': 'Each dialogue round needs both Q and A.',
+      'error.dialogueTooLong': 'A dialogue entry is too long.',
+      'error.dialoguesTooMany': 'Use at most 20 dialogue rounds.',
       'error.importInvalidJson': 'The import file is not valid JSON.',
       'error.importInvalid': 'The import file is not a valid persona-workbench JSON file, or a persona is missing required fields.',
       'error.payloadTooLarge': 'The request is too large.',
@@ -400,6 +493,12 @@ window.__ModuleLoader__.load({
       'prompt-too-long': 'error.promptTooLong',
       'tags-too-many': 'error.tagsTooMany',
       'tag-too-long': 'error.tagTooLong',
+      'avatar-too-large': 'error.avatarTooLarge',
+      'avatar-invalid': 'error.avatarInvalid',
+      'greeting-too-long': 'error.greetingTooLong',
+      'dialogue-incomplete': 'error.dialogueIncomplete',
+      'dialogue-too-long': 'error.dialogueTooLong',
+      'dialogues-too-many': 'error.dialoguesTooMany',
       'invalid-import': 'error.importInvalid',
       'import-invalid-json': 'error.importInvalidJson',
       'name-taken': 'error.nameTaken',
@@ -661,6 +760,31 @@ window.__ModuleLoader__.load({
 .pw-link { padding:2px 0; border:0; background:transparent; color:var(--dsw-alias-brand-primary); font:inherit; font-size:12px; line-height:18px; cursor:pointer; white-space:nowrap; }
 .pw-link:hover { text-decoration:underline; }
 .pw-toolbarError { flex-basis:100%; color:var(--dsw-alias-state-error-primary); font-size:12px; line-height:18px; overflow-wrap:anywhere; }
+.pw-section { display:flex; flex-direction:column; gap:16px; }
+.pw-sectionTitle { display:flex; align-items:center; gap:8px; margin:0; font-size:14px; line-height:20px; font-weight:600; }
+.pw-sectionIcon { display:inline-flex; align-items:center; justify-content:center; flex:none; width:24px; height:24px; border-radius:7px; background:color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent); font-size:14px; line-height:1; }
+.pw-required { margin-left:3px; color:var(--dsw-alias-state-error-primary); font-weight:700; }
+.pw-advanced { border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-base); }
+.pw-advancedSummary { display:flex; align-items:center; gap:8px; padding:10px 12px; font-size:14px; line-height:20px; font-weight:600; cursor:pointer; list-style:none; }
+.pw-advancedSummary::-webkit-details-marker, .pw-advancedSummary::marker { content:''; display:none; }
+.pw-advancedSummary:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:-2px; border-radius:8px; }
+.pw-chevron { display:inline-block; color:var(--dsw-alias-label-secondary); transition:transform .15s ease; }
+.pw-advanced[open] .pw-chevron { transform:rotate(90deg); }
+.pw-advancedCount { margin-left:auto; color:var(--dsw-alias-label-secondary); font-size:12px; font-weight:400; }
+.pw-advancedBody { display:flex; flex-direction:column; gap:16px; padding:0 12px 14px; }
+.pw-advancedGroup { display:flex; flex-direction:column; gap:14px; padding-top:14px; border-top:1px solid var(--dsw-alias-border-l1); }
+.pw-subsectionTitle { display:flex; align-items:center; gap:8px; margin:0; color:var(--dsw-alias-label-secondary); font-size:13px; line-height:20px; font-weight:600; }
+.pw-subsectionTitle .pw-sectionIcon { width:20px; height:20px; font-size:12px; }
+.pw-avatarRow { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.pw-avatarImage { width:72px; height:72px; object-fit:cover; border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-base); }
+.pw-avatarPlaceholder { display:flex; align-items:center; justify-content:center; width:72px; height:72px; color:var(--dsw-alias-label-secondary); border:1px dashed var(--dsw-alias-border-l2); border-radius:12px; background:var(--dsw-alias-bg-base); }
+.pw-rowAvatarInline { width:18px; height:18px; margin-right:6px; vertical-align:-3px; object-fit:cover; border:1px solid var(--dsw-alias-border-l1); border-radius:50%; }
+.pw-textareaShort { min-height:72px; }
+.pw-dialogueList { display:flex; flex-direction:column; gap:8px; }
+.pw-dialogueRow { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px; padding:10px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-base); }
+.pw-dialogueColumn { display:flex; flex:1 1 160px; flex-direction:column; gap:4px; min-width:140px; }
+.pw-dialogueColumn label { display:block; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; font-weight:500; }
+.pw-dialogueRemove { flex:none; }
 `
 
     function PersonaGlyph({ size }) {
@@ -788,6 +912,7 @@ window.__ModuleLoader__.load({
       const confirmCancelRef = useRef(null)
       const deleteButtonRef = useRef(null)
       const fileInputRef = useRef(null)
+      const avatarInputRef = useRef(null)
       const focusDeleteAfterCancelRef = useRef(false)
 
       const selected = creating || selectedId === null
@@ -836,7 +961,19 @@ window.__ModuleLoader__.load({
           if (favoritesOnly && persona.favorite !== true) return false
           if (needle.length === 0) return true
           const tags = Array.isArray(persona.tags) ? persona.tags : []
-          return [persona.name, persona.userAddress, persona.selfAddress, persona.deviceAddress, persona.identity, persona.description, persona.prompt, ...tags]
+          const dialogues = Array.isArray(persona.dialogues) ? persona.dialogues : []
+          return [
+            persona.name,
+            persona.userAddress,
+            persona.selfAddress,
+            persona.deviceAddress,
+            persona.identity,
+            persona.description,
+            persona.greeting,
+            ...dialogues.flatMap(item => [item.question, item.answer]),
+            persona.prompt,
+            ...tags,
+          ]
             .join('\n')
             .toLowerCase()
             .includes(needle)
@@ -1025,10 +1162,6 @@ window.__ModuleLoader__.load({
           setActionError(errorWithCode('user-address-required'))
           return
         }
-        if (identity.length === 0) {
-          setActionError(errorWithCode('identity-required'))
-          return
-        }
         if (prompt.length === 0) {
           setActionError(errorWithCode('prompt-required'))
           return
@@ -1056,6 +1189,10 @@ window.__ModuleLoader__.load({
             deviceAddress,
             identity,
             description: draft.description.trim(),
+            avatar: draft.avatar,
+            gender: draft.gender,
+            greeting: draft.greeting.trim(),
+            dialogues: draft.dialogues,
             tags,
             favorite: draft.favorite,
             prompt,
@@ -1101,10 +1238,6 @@ window.__ModuleLoader__.load({
           setActionError(errorWithCode('user-address-required'))
           return
         }
-        if (identity.length === 0) {
-          setActionError(errorWithCode('identity-required'))
-          return
-        }
         if (prompt.length === 0) {
           setActionError(errorWithCode('prompt-required'))
           return
@@ -1121,6 +1254,9 @@ window.__ModuleLoader__.load({
             deviceAddress,
             identity,
             description: draft.description.trim(),
+            gender: draft.gender,
+            greeting: draft.greeting.trim(),
+            dialogues: draft.dialogues,
             prompt,
           })
           if (typeof payload.text !== 'string') {
@@ -1128,6 +1264,41 @@ window.__ModuleLoader__.load({
             return
           }
           setPreviewText(payload.text)
+        } catch (error) {
+          setActionError(error)
+        } finally {
+          setBusy(null)
+        }
+      }
+
+      const handleAvatarFile = async (event) => {
+        const input = event.target
+        const file = input.files && input.files[0]
+        input.value = ''
+        if (!file || busy !== null) return
+        setNotice(null)
+        setActionError(null)
+        setLeaveTarget(null)
+        if (!/^image\/(?:png|jpeg|webp|gif)$/.test(file.type)) {
+          setActionError(errorWithCode('avatar-invalid'))
+          return
+        }
+        if (file.size > AVATAR_MAX_BYTES) {
+          setActionError(errorWithCode('avatar-too-large'))
+          return
+        }
+        setBusy('avatar')
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader()
+            reader.onload = () => {
+              if (typeof reader.result === 'string' && reader.result.length > 0) resolve(reader.result)
+              else reject(errorWithCode('avatar-invalid'))
+            }
+            reader.onerror = () => { reject(errorWithCode('avatar-invalid')) }
+            reader.readAsDataURL(file)
+          })
+          setDraft(current => ({ ...current, avatar: dataUrl }))
         } catch (error) {
           setActionError(error)
         } finally {
@@ -1184,6 +1355,10 @@ window.__ModuleLoader__.load({
             deviceAddress: persona.deviceAddress,
             identity: persona.identity,
             description: persona.description,
+            avatar: persona.avatar,
+            gender: persona.gender,
+            greeting: persona.greeting,
+            dialogues: Array.isArray(persona.dialogues) ? persona.dialogues : [],
             tags: Array.isArray(persona.tags) ? persona.tags : [],
             favorite: persona.favorite === true,
             prompt: persona.prompt,
@@ -1215,7 +1390,7 @@ window.__ModuleLoader__.load({
         setActionError(null)
         setQuery('')
         setFavoritesOnly(false)
-        setDraft({ ...draft, name })
+        setDraft({ ...draft, name, dialogues: draft.dialogues.map(item => ({ ...item })) })
         setNotice(t('workbench.duplicatedDraft', { name }))
       }
 
@@ -1360,6 +1535,9 @@ window.__ModuleLoader__.load({
               onClick: () => { requestSelect(persona.id) },
             },
             h('span', { className: 'pw-rowTitle', title: persona.name },
+              typeof persona.avatar === 'string' && persona.avatar.length > 0
+                ? h('img', { className: 'pw-rowAvatarInline', src: persona.avatar, alt: '', 'aria-hidden': true })
+                : null,
               persona.favorite === true ? h('span', { className: 'pw-rowStar', 'aria-hidden': true }, '★ ') : null,
               persona.name),
             h('span', { className: 'pw-rowMeta', title: summary }, summary),
@@ -1401,11 +1579,19 @@ window.__ModuleLoader__.load({
           const locked = busy !== null || pending > 0
           const requiredFieldsReady = draft.name.trim().length > 0
             && draft.userAddress.trim().length > 0
-            && draft.identity.trim().length > 0
             && draft.prompt.trim().length > 0
           const canSave = !locked && dirty && requiredFieldsReady
           const canPreview = !locked && requiredFieldsReady
           const editorChildren = []
+          const coreFields = []
+          const profileFields = []
+          const dialogueFields = []
+          const addressFields = []
+          const clearFieldMessages = () => {
+            setNotice(null)
+            setActionError(null)
+            setLeaveTarget(null)
+          }
 
           if (leaveTarget !== null) {
             editorChildren.push(h('div', { key: 'leave', className: 'pw-callout' },
@@ -1425,13 +1611,16 @@ window.__ModuleLoader__.load({
             editorChildren.push(h('div', { key: 'notice', className: 'pw-notice', role: 'status' }, notice))
           }
 
-          editorChildren.push(h('div', { key: 'name', className: 'pw-field' },
+          coreFields.push(h('div', { key: 'name', className: 'pw-field' },
             h('label', { htmlFor: 'pw-name' },
-              h('span', null, t('workbench.nameLabel')),
+              h('span', null,
+                t('workbench.nameLabel'),
+                h('span', { className: 'pw-required', title: t('workbench.required'), 'aria-hidden': true }, '*')),
               h('span', { className: 'pw-counter' }, `${draft.name.length}/${LIMITS.name}`)),
             h('input', {
               id: 'pw-name',
               className: 'pw-input',
+              'aria-required': true,
               disabled: locked,
               value: draft.name,
               maxLength: LIMITS.name,
@@ -1444,13 +1633,16 @@ window.__ModuleLoader__.load({
               },
             })))
 
-          editorChildren.push(h('div', { key: 'userAddress', className: 'pw-field' },
+          coreFields.push(h('div', { key: 'userAddress', className: 'pw-field' },
             h('label', { htmlFor: 'pw-user-address' },
-              h('span', null, t('workbench.userAddressLabel')),
+              h('span', null,
+                t('workbench.userAddressLabel'),
+                h('span', { className: 'pw-required', title: t('workbench.required'), 'aria-hidden': true }, '*')),
               h('span', { className: 'pw-counter' }, `${draft.userAddress.length}/${LIMITS.userAddress}`)),
             h('input', {
               id: 'pw-user-address',
               className: 'pw-input',
+              'aria-required': true,
               disabled: locked,
               value: draft.userAddress,
               maxLength: LIMITS.userAddress,
@@ -1464,7 +1656,7 @@ window.__ModuleLoader__.load({
             }),
             h('p', { className: 'pw-hint' }, t('workbench.userAddressHint'))))
 
-          editorChildren.push(h('div', { key: 'selfAddress', className: 'pw-field' },
+          addressFields.push(h('div', { key: 'selfAddress', className: 'pw-field' },
             h('label', { htmlFor: 'pw-self-address' },
               h('span', null, t('workbench.selfAddressLabel')),
               h('span', { className: 'pw-counter' }, `${draft.selfAddress.length}/${LIMITS.selfAddress}`)),
@@ -1484,7 +1676,7 @@ window.__ModuleLoader__.load({
             }),
             h('p', { className: 'pw-hint' }, t('workbench.selfAddressHint'))))
 
-          editorChildren.push(h('div', { key: 'deviceAddress', className: 'pw-field' },
+          addressFields.push(h('div', { key: 'deviceAddress', className: 'pw-field' },
             h('label', { htmlFor: 'pw-device-address' },
               h('span', null, t('workbench.deviceAddressLabel')),
               h('span', { className: 'pw-counter' }, `${draft.deviceAddress.length}/${LIMITS.deviceAddress}`)),
@@ -1504,7 +1696,60 @@ window.__ModuleLoader__.load({
             }),
             h('p', { className: 'pw-hint' }, t('workbench.deviceAddressHint'))))
 
-          editorChildren.push(h('div', { key: 'identity', className: 'pw-field' },
+          profileFields.push(h('div', { key: 'avatar', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-avatar-file' },
+              h('span', null, t('workbench.avatarLabel'))),
+            h('div', { className: 'pw-avatarRow' },
+              draft.avatar.length > 0
+                ? h('img', { className: 'pw-avatarImage', src: draft.avatar, alt: t('workbench.avatarLabel') })
+                : h('div', { className: 'pw-avatarPlaceholder', 'aria-hidden': true }, h(PersonaGlyph, { size: 36 })),
+              h('div', { className: 'pw-actions' },
+                h('button', {
+                  type: 'button',
+                  className: 'pw-btn',
+                  disabled: locked,
+                  onClick: () => { if (avatarInputRef.current !== null) avatarInputRef.current.click() },
+                }, draft.avatar.length > 0 ? t('workbench.avatarReplace') : t('workbench.avatarChoose')),
+                draft.avatar.length > 0
+                  ? h('button', {
+                    type: 'button',
+                    className: 'pw-btn pw-btnDanger',
+                    disabled: locked,
+                    onClick: () => {
+                      clearFieldMessages()
+                      setDraft(current => ({ ...current, avatar: '' }))
+                    },
+                  }, t('workbench.avatarRemove'))
+                  : null)),
+            h('input', {
+              ref: avatarInputRef,
+              id: 'pw-avatar-file',
+              type: 'file',
+              accept: 'image/png,image/jpeg,image/webp,image/gif',
+              style: { display: 'none' },
+              disabled: locked,
+              onChange: (event) => { void handleAvatarFile(event) },
+            }),
+            h('p', { className: 'pw-hint' }, t('workbench.avatarHint'))))
+
+          profileFields.push(h('div', { key: 'gender', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-gender' },
+              h('span', null, t('workbench.genderLabel'))),
+            h('select', {
+              id: 'pw-gender',
+              className: 'pw-input',
+              disabled: locked,
+              value: draft.gender,
+              onChange: (event) => {
+                clearFieldMessages()
+                setDraft(current => ({ ...current, gender: event.target.value }))
+              },
+            },
+            h('option', { value: 'male' }, t('workbench.genderMale')),
+            h('option', { value: 'female' }, t('workbench.genderFemale')),
+            h('option', { value: 'undisclosed' }, t('workbench.genderUndisclosed')))))
+
+          profileFields.push(h('div', { key: 'identity', className: 'pw-field' },
             h('label', { htmlFor: 'pw-identity' },
               h('span', null, t('workbench.identityLabel')),
               h('span', { className: 'pw-counter' }, `${draft.identity.length}/${LIMITS.identity}`)),
@@ -1524,7 +1769,7 @@ window.__ModuleLoader__.load({
             }),
             h('p', { className: 'pw-hint' }, t('workbench.identityHint'))))
 
-          editorChildren.push(h('div', { key: 'description', className: 'pw-field' },
+          profileFields.push(h('div', { key: 'description', className: 'pw-field' },
             h('label', { htmlFor: 'pw-description' },
               h('span', null, t('workbench.descriptionLabel')),
               h('span', { className: 'pw-counter' }, `${draft.description.length}/${LIMITS.description}`)),
@@ -1543,7 +1788,97 @@ window.__ModuleLoader__.load({
               },
             })))
 
-          editorChildren.push(h('div', { key: 'tags', className: 'pw-field' },
+          dialogueFields.push(h('div', { key: 'greeting', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-greeting' },
+              h('span', null, t('workbench.greetingLabel')),
+              h('span', { className: 'pw-counter' }, `${draft.greeting.length}/${LIMITS.greeting}`)),
+            h('textarea', {
+              id: 'pw-greeting',
+              className: 'pw-textarea pw-textareaShort',
+              disabled: locked,
+              value: draft.greeting,
+              maxLength: LIMITS.greeting,
+              placeholder: t('workbench.greetingPlaceholder'),
+              onChange: (event) => {
+                clearFieldMessages()
+                setDraft(current => ({ ...current, greeting: event.target.value }))
+              },
+            }),
+            h('p', { className: 'pw-hint' }, t('workbench.greetingHint'))))
+
+          const dialogueRows = draft.dialogues.map((dialogue, index) => h('div', { key: index, className: 'pw-dialogueRow' },
+            h('div', { className: 'pw-dialogueColumn' },
+              h('label', { htmlFor: `pw-dialogue-q-${index}` }, `Q${index + 1}`),
+              h('textarea', {
+                id: `pw-dialogue-q-${index}`,
+                className: 'pw-textarea pw-textareaShort',
+                disabled: locked,
+                value: dialogue.question,
+                maxLength: LIMITS.dialogueLength,
+                placeholder: t('workbench.dialogueQuestionPlaceholder'),
+                onChange: (event) => {
+                  clearFieldMessages()
+                  setDraft(current => ({
+                    ...current,
+                    dialogues: current.dialogues.map((item, itemIndex) => itemIndex === index
+                      ? { ...item, question: event.target.value }
+                      : item),
+                  }))
+                },
+              })),
+            h('div', { className: 'pw-dialogueColumn' },
+              h('label', { htmlFor: `pw-dialogue-a-${index}` }, `A${index + 1}`),
+              h('textarea', {
+                id: `pw-dialogue-a-${index}`,
+                className: 'pw-textarea pw-textareaShort',
+                disabled: locked,
+                value: dialogue.answer,
+                maxLength: LIMITS.dialogueLength,
+                placeholder: t('workbench.dialogueAnswerPlaceholder'),
+                onChange: (event) => {
+                  clearFieldMessages()
+                  setDraft(current => ({
+                    ...current,
+                    dialogues: current.dialogues.map((item, itemIndex) => itemIndex === index
+                      ? { ...item, answer: event.target.value }
+                      : item),
+                  }))
+                },
+              })),
+            h('button', {
+              type: 'button',
+              className: 'pw-btn pw-btnDanger pw-dialogueRemove',
+              disabled: locked,
+              onClick: () => {
+                clearFieldMessages()
+                setDraft(current => ({
+                  ...current,
+                  dialogues: current.dialogues.filter((_, itemIndex) => itemIndex !== index),
+                }))
+              },
+            }, t('workbench.removeDialogue'))))
+
+          dialogueFields.push(h('div', { key: 'dialogues', className: 'pw-field' },
+            h('label', null,
+              h('span', null, t('workbench.dialoguesLabel')),
+              h('span', { className: 'pw-counter' }, `${draft.dialogues.length}/${LIMITS.dialogueCount}`)),
+            h('p', { className: 'pw-hint' }, t('workbench.dialoguesHint')),
+            h('div', { className: 'pw-dialogueList' }, dialogueRows),
+            h('div', { className: 'pw-actions' },
+              h('button', {
+                type: 'button',
+                className: 'pw-btn',
+                disabled: locked || draft.dialogues.length >= LIMITS.dialogueCount,
+                onClick: () => {
+                  clearFieldMessages()
+                  setDraft(current => ({
+                    ...current,
+                    dialogues: [...current.dialogues, { question: '', answer: '' }],
+                  }))
+                },
+              }, t('workbench.addDialogue')))))
+
+          addressFields.push(h('div', { key: 'tags', className: 'pw-field' },
             h('label', { htmlFor: 'pw-tags' },
               h('span', null, t('workbench.tagsLabel')),
               h('span', { className: 'pw-counter' }, `${parseTagsText(draft.tagsText).length}/${LIMITS.tagCount}`)),
@@ -1562,7 +1897,7 @@ window.__ModuleLoader__.load({
             }),
             h('p', { className: 'pw-hint' }, t('workbench.tagsHint', { count: LIMITS.tagCount, length: LIMITS.tagLength }))))
 
-          editorChildren.push(h('div', { key: 'favorite', className: 'pw-field' },
+          addressFields.push(h('div', { key: 'favorite', className: 'pw-field' },
             h('label', { className: 'pw-check', htmlFor: 'pw-favorite' },
               h('input', {
                 id: 'pw-favorite',
@@ -1579,13 +1914,16 @@ window.__ModuleLoader__.load({
               h('span', null, t('workbench.favoriteLabel'))),
             h('p', { className: 'pw-hint' }, t('workbench.favoriteHint'))))
 
-          editorChildren.push(h('div', { key: 'prompt', className: 'pw-field' },
+          coreFields.push(h('div', { key: 'prompt', className: 'pw-field' },
             h('label', { htmlFor: 'pw-prompt' },
-              h('span', null, t('workbench.promptLabel')),
+              h('span', null,
+                t('workbench.promptLabel'),
+                h('span', { className: 'pw-required', title: t('workbench.required'), 'aria-hidden': true }, '*')),
               h('span', { className: 'pw-counter' }, `${draft.prompt.length}/${LIMITS.prompt}`)),
             h('textarea', {
               id: 'pw-prompt',
               className: 'pw-textarea',
+              'aria-required': true,
               disabled: locked,
               value: draft.prompt,
               maxLength: LIMITS.prompt,
@@ -1598,6 +1936,49 @@ window.__ModuleLoader__.load({
               },
             }),
             h('p', { className: 'pw-hint' }, t('workbench.promptHint'))))
+
+          const optionalFilledCount = [
+            draft.avatar.length > 0,
+            draft.gender !== 'undisclosed',
+            draft.identity.trim().length > 0,
+            draft.description.trim().length > 0,
+            draft.selfAddress.trim().length > 0,
+            draft.deviceAddress.trim().length > 0,
+            parseTagsText(draft.tagsText).length > 0,
+            draft.favorite,
+            draft.greeting.trim().length > 0,
+            draft.dialogues.some(item => item.question.trim().length > 0 || item.answer.trim().length > 0),
+          ].filter(Boolean).length
+          editorChildren.push(
+            h('section', { key: 'coreSection', className: 'pw-section' },
+              h('h3', { className: 'pw-sectionTitle' },
+                h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '🧩'),
+                h('span', null, t('workbench.sectionCore'))),
+              coreFields),
+            h('details', { key: 'advancedSection', className: 'pw-advanced' },
+              h('summary', { className: 'pw-advancedSummary' },
+                h('span', { className: 'pw-chevron', 'aria-hidden': true }, '▸'),
+                h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '⚙️'),
+                h('span', null, t('workbench.sectionAdvanced')),
+                optionalFilledCount > 0
+                  ? h('span', { className: 'pw-advancedCount' }, t('workbench.advancedFilled', { count: optionalFilledCount }))
+                  : null),
+              h('div', { className: 'pw-advancedBody' },
+                h('section', { key: 'profileGroup', className: 'pw-advancedGroup' },
+                  h('h4', { className: 'pw-subsectionTitle' },
+                    h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '👤'),
+                    h('span', null, t('workbench.sectionProfile'))),
+                  profileFields),
+                h('section', { key: 'dialogueGroup', className: 'pw-advancedGroup' },
+                  h('h4', { className: 'pw-subsectionTitle' },
+                    h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '💬'),
+                    h('span', null, t('workbench.sectionDialogue'))),
+                  dialogueFields),
+                h('section', { key: 'addressGroup', className: 'pw-advancedGroup' },
+                  h('h4', { className: 'pw-subsectionTitle' },
+                    h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '🏷️'),
+                    h('span', null, t('workbench.sectionAddress'))),
+                  addressFields))))
 
           if (previewText !== null) {
             editorChildren.push(h('div', { key: 'previewPanel', className: 'pw-preview', role: 'region', 'aria-label': t('workbench.previewTitle') },

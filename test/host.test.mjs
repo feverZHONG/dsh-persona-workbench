@@ -121,9 +121,9 @@ result = await request(saveRoute, 'POST', { name: 'NoAddress', identity: 'review
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'user-address-required')
 
-result = await request(saveRoute, 'POST', { name: 'NoIdentity', userAddress: 'you', prompt: 'x' })
+result = await request(saveRoute, 'POST', { name: 'NoPrompt', userAddress: 'you' })
 assert.equal(result.status, 400)
-assert.equal(result.body.code, 'identity-required')
+assert.equal(result.body.code, 'prompt-required')
 
 result = await request(saveRoute, 'POST', { name: 'LongAddress', userAddress: 'x'.repeat(81), identity: 'reviewer', prompt: 'x' })
 assert.equal(result.status, 400)
@@ -164,9 +164,9 @@ assert.equal(textFor('s1'), context.text({ session: { id: 's1' } }))
 result = await request(previewRoute, 'POST', { name: 'Reviewer', userAddress: 'colleague', identity: 'code reviewer', description: 'Finds risks', prompt: 'You review code calmly.' })
 assert.equal(result.status, 200)
 assert.equal(result.body.text, textFor('s1'))
-result = await request(previewRoute, 'POST', { name: 'Bad preview', userAddress: 'you', prompt: 'x' })
+result = await request(previewRoute, 'POST', { name: 'Bad preview', userAddress: 'you' })
 assert.equal(result.status, 400)
-assert.equal(result.body.code, 'identity-required')
+assert.equal(result.body.code, 'prompt-required')
 
 // Update in place: the same session selection now reads the new prompt and metadata.
 result = await request(saveRoute, 'POST', { id: reviewer.id, name: 'Reviewer', userAddress: 'boss', identity: 'senior code reviewer', description: 'Finds risks', prompt: 'You review code with fresh eyes.' })
@@ -271,24 +271,41 @@ result = await request(saveRoute, 'POST', {
   selfAddress: 'Lia',
   deviceAddress: 'terminal',
   identity: 'helper',
+  avatar: 'data:image/png;base64,AAAA',
+  gender: 'female',
+  greeting: 'Hello there.',
+  dialogues: [{ question: 'Hi', answer: 'Hello.' }],
   prompt: 'Address test.',
 })
 assert.equal(result.status, 200)
 const addressed = result.body.personas.find(p => p.name === 'Addressed')
 assert.equal(addressed.selfAddress, 'Lia')
 assert.equal(addressed.deviceAddress, 'terminal')
+assert.equal(addressed.avatar, 'data:image/png;base64,AAAA')
+assert.equal(addressed.gender, 'female')
+assert.equal(addressed.greeting, 'Hello there.')
+assert.deepEqual(addressed.dialogues, [{ question: 'Hi', answer: 'Hello.' }])
 result = await request(selectRoute, 'POST', { sessionId: 's4', personaId: addressed.id })
 assert.equal(result.status, 200)
 assert.equal(textFor('s4').includes('Address the user only as "friend"'), true)
 assert.equal(textFor('s4').includes('Refer to yourself only as "Lia"'), true)
 assert.equal(textFor('s4').includes('do not switch to another first-person pronoun'), true)
 assert.equal(textFor('s4').includes('When the device is the subject, use only "terminal"'), true)
+assert.equal(textFor('s4').includes('Gender: female'), true)
+assert.equal(textFor('s4').includes('Opening line: Hello there.'), true)
+assert.equal(textFor('s4').includes('Dialogue style examples'), true)
+assert.equal(textFor('s4').includes('Q: Hi'), true)
+assert.equal(textFor('s4').includes('A: Hello.'), true)
 result = await request(previewRoute, 'POST', {
   name: 'Addressed',
   userAddress: 'friend',
   selfAddress: 'Lia',
   deviceAddress: 'terminal',
   identity: 'helper',
+  avatar: 'data:image/png;base64,AAAA',
+  gender: 'female',
+  greeting: 'Hello there.',
+  dialogues: [{ question: 'Hi', answer: 'Hello.' }],
   prompt: 'Address test.',
 })
 assert.equal(result.status, 200)
@@ -299,6 +316,21 @@ assert.equal(result.body.code, 'self-address-too-long')
 result = await request(saveRoute, 'POST', { name: 'Long device', userAddress: 'you', identity: 'x', prompt: 'x', deviceAddress: 'x'.repeat(81) })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'device-address-too-long')
+result = await request(saveRoute, 'POST', { name: 'Bad avatar', userAddress: 'you', prompt: 'x', avatar: 'not-a-data-url' })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'avatar-invalid')
+result = await request(saveRoute, 'POST', { name: 'Huge avatar', userAddress: 'you', prompt: 'x', avatar: `data:image/png;base64,${'A'.repeat(400000)}` })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'avatar-too-large')
+result = await request(saveRoute, 'POST', { name: 'Long greeting', userAddress: 'you', prompt: 'x', greeting: 'x'.repeat(2001) })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'greeting-too-long')
+result = await request(saveRoute, 'POST', { name: 'Bad dialogue', userAddress: 'you', prompt: 'x', dialogues: [{ question: 'Q', answer: ' ' }] })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'dialogue-incomplete')
+result = await request(saveRoute, 'POST', { name: 'Too many dialogues', userAddress: 'you', prompt: 'x', dialogues: Array.from({ length: 21 }, (_, index) => ({ question: `Q${index}`, answer: `A${index}` })) })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'dialogues-too-many')
 
 // Import merges new personas atomically and skips names that already exist.
 result = await request(importRoute, 'POST', {
@@ -323,6 +355,10 @@ assert.equal(importedOne.userAddress, 'friend')
 assert.equal(importedOne.identity, 'imported helper')
 assert.equal(importedOne.selfAddress, '')
 assert.equal(importedOne.deviceAddress, '')
+assert.equal(importedOne.avatar, '')
+assert.equal(importedOne.gender, 'undisclosed')
+assert.equal(importedOne.greeting, '')
+assert.deepEqual(importedOne.dialogues, [])
 assert.deepEqual(importedOne.tags, ['Imported', 'friend'])
 assert.equal(importedOne.favorite, true)
 result = await request(selectRoute, 'POST', { sessionId: 's3', personaId: importedOne.id })
@@ -347,7 +383,7 @@ assert.equal(result.body.personas.some(p => p.name === 'Should Not Land'), false
 // Wrong envelope version is refused.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
-  version: 4,
+  version: 5,
   personas: [{ name: 'Wrong', userAddress: 'you', identity: 'x', prompt: 'x' }],
 })
 assert.equal(result.status, 400)
@@ -372,7 +408,34 @@ assert.equal(result.status, 200)
 const importedAddress = result.body.personas.find(p => p.name === 'Imported Address')
 assert.equal(importedAddress.selfAddress, 'Lia')
 assert.equal(importedAddress.deviceAddress, 'terminal')
+assert.equal(importedAddress.avatar, '')
+assert.equal(importedAddress.gender, 'undisclosed')
+assert.equal(importedAddress.greeting, '')
+assert.deepEqual(importedAddress.dialogues, [])
 assert.equal(importedAddress.favorite, true)
+
+// Version 4 imports the image, gender, opening line, and dialogue style.
+result = await request(importRoute, 'POST', {
+  format: 'dsh-persona-workbench',
+  version: 4,
+  personas: [{
+    name: 'Imported Profile',
+    userAddress: 'friend',
+    identity: '',
+    avatar: 'data:image/png;base64,AAAA',
+    gender: 'male',
+    greeting: 'Hi there.',
+    dialogues: [{ question: 'Hello', answer: 'Hi.' }],
+    prompt: 'Imported profile.',
+  }],
+})
+assert.equal(result.status, 200)
+const importedProfile = result.body.personas.find(p => p.name === 'Imported Profile')
+assert.equal(importedProfile.avatar, 'data:image/png;base64,AAAA')
+assert.equal(importedProfile.gender, 'male')
+assert.equal(importedProfile.greeting, 'Hi there.')
+assert.deepEqual(importedProfile.dialogues, [{ question: 'Hello', answer: 'Hi.' }])
+assert.equal(importedProfile.identity, '')
 
 // Legacy entries without required structured fields can still be imported.
 result = await request(importRoute, 'POST', {
@@ -386,6 +449,10 @@ assert.equal(importedLegacy.userAddress, '')
 assert.equal(importedLegacy.identity, '')
 assert.equal(importedLegacy.selfAddress, '')
 assert.equal(importedLegacy.deviceAddress, '')
+assert.equal(importedLegacy.avatar, '')
+assert.equal(importedLegacy.gender, 'undisclosed')
+assert.equal(importedLegacy.greeting, '')
+assert.deepEqual(importedLegacy.dialogues, [])
 assert.deepEqual(importedLegacy.tags, [])
 assert.equal(importedLegacy.favorite, false)
 
@@ -399,7 +466,7 @@ result = await requestAs(stateRoute, 'GET', undefined, { principal: { kind: 'gue
 assert.equal(result.status, 403)
 
 // Legacy records without the new fields still load and inject their prompt;
-// a later save must provide the required address and identity.
+// a later save must provide the required address.
 const legacy = await createRuntime({
   personas: [
     { id: 'legacy-1', name: 'Legacy', description: 'Old persona', prompt: 'Legacy instructions.' },
@@ -412,6 +479,10 @@ assert.equal(legacyState.body.personas[0].userAddress, '')
 assert.equal(legacyState.body.personas[0].identity, '')
 assert.equal(legacyState.body.personas[0].selfAddress, '')
 assert.equal(legacyState.body.personas[0].deviceAddress, '')
+assert.equal(legacyState.body.personas[0].avatar, '')
+assert.equal(legacyState.body.personas[0].gender, 'undisclosed')
+assert.equal(legacyState.body.personas[0].greeting, '')
+assert.deepEqual(legacyState.body.personas[0].dialogues, [])
 assert.deepEqual(legacyState.body.personas[0].tags, [])
 assert.equal(legacyState.body.personas[0].favorite, false)
 assert.equal(legacy.contexts[0].text({ session: { id: 's9' } }).includes('Legacy instructions.'), true)
@@ -435,6 +506,16 @@ result = await request(legacy.routes.get(SAVE), 'POST', {
 assert.equal(result.status, 200)
 assert.equal(legacy.contexts[0].text({ session: { id: 's9' } }).includes('Persona identity: legacy helper'), true)
 assert.equal(legacy.contexts[0].text({ session: { id: 's9' } }).includes('Address the user only as "you"'), true)
+
+// Identity is optional on save, and the injected context omits it when absent.
+const optionalIdentity = await createRuntime(undefined)
+result = await request(optionalIdentity.routes.get(SAVE), 'POST', { name: 'No identity', userAddress: 'you', prompt: 'No identity prompt.' })
+assert.equal(result.status, 200)
+const noIdentity = result.body.personas[0]
+assert.equal(noIdentity.identity, '')
+result = await request(optionalIdentity.routes.get(SELECT), 'POST', { sessionId: 's5', personaId: noIdentity.id })
+assert.equal(result.status, 200)
+assert.equal(optionalIdentity.contexts[0].text({ session: { id: 's5' } }).includes('Persona identity:'), false)
 
 // Import accepts payloads larger than the normal 64 KB request limit.
 const largeRuntime = await createRuntime(undefined)
