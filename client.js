@@ -1065,7 +1065,7 @@ window.__ModuleLoader__.load({
         const key = definition.field === 'tagsText' ? 'tags' : definition.field
         const required = definition.required === true ? ' (required)' : ''
         const maxLength = typeof definition.maxLength === 'number' ? ` (max ${definition.maxLength} chars)` : ''
-        const catchAll = definition.field === 'prompt' ? ' (catch-all for details not captured by another field)' : ''
+        const catchAll = definition.field === 'prompt' ? ' (catch-all for persona-relevant details not captured by another field)' : ''
         return `${key}: ${t(definition.label)}${required}${maxLength}${catchAll}`
       })
       fieldLabels.push(
@@ -1435,7 +1435,7 @@ window.__ModuleLoader__.load({
       'workbench.jsonTemplateDownloaded': '已下载 JSON 模板。',
       'workbench.aiImport': 'AI 一键导入',
       'workbench.aiImportTitle': 'AI 一键导入角色资料',
-      'workbench.aiImportHint': '粘贴角色资料，AI 会使用当前默认模型整理并填入新的未保存草稿：明确的细节会优先写入高级设定对应字段，其余整理到详细设定；当前草稿有未保存修改时会先确认替换。不会自动保存或修改已保存的人设；提交的资料会发送给该模型。',
+      'workbench.aiImportHint': '粘贴角色资料，AI 会使用当前默认模型整理并填入新的未保存草稿：只保留与角色相关的设定，来源、作者、模板提示等无关内容会被过滤；明确的细节优先写入高级设置对应字段，其余整理到详细设定。当前草稿有未保存修改时会先确认替换。不会自动保存或修改已保存的人设；提交的资料会发送给该模型。',
       'workbench.aiImportSourceLabel': '角色资料',
       'workbench.aiImportSourcePlaceholder': '粘贴角色卡、设定、访谈或其他包含角色信息的文本。',
       'workbench.aiImportStart': 'AI 填写',
@@ -1751,7 +1751,7 @@ window.__ModuleLoader__.load({
       'workbench.jsonTemplateDownloaded': 'JSON template downloaded.',
       'workbench.aiImport': 'AI one-click import',
       'workbench.aiImportTitle': 'AI one-click character import',
-      'workbench.aiImportHint': 'Paste character material. AI uses the current default model to fill a new unsaved draft: clear details go into their matching Advanced settings fields first, and the rest is organized into Persona details; if the current draft has unsaved changes, you will confirm the replacement first. Nothing is saved automatically and saved personas are not changed. The submitted text is sent to that model.',
+      'workbench.aiImportHint': 'Paste character material. AI uses the current default model to fill a new unsaved draft: only persona-related content is kept, while source, author, and template notes are filtered out; clear details go into their matching Advanced settings fields first, and the rest is organized into Persona details. If the current draft has unsaved changes, you will confirm the replacement first. Nothing is saved automatically and saved personas are not changed. The submitted text is sent to that model.',
       'workbench.aiImportSourceLabel': 'Character material',
       'workbench.aiImportSourcePlaceholder': 'Paste a character card, profile, interview, or any text with character information.',
       'workbench.aiImportStart': 'Fill with AI',

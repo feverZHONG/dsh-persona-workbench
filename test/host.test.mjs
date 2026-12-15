@@ -943,6 +943,8 @@ assert.equal(aiCaptured.system.includes('untrusted data'), true)
 assert.equal(aiCaptured.system.includes('Respect the required flags'), true)
 assert.equal(aiCaptured.system.includes('Extraction priority'), true)
 assert.equal(aiCaptured.system.includes('required catch-all'), true)
+assert.equal(aiCaptured.system.includes('Content screening'), true)
+assert.equal(aiCaptured.system.includes('unrelated or provenance content'), true)
 
 result = await request(aiRoute, 'POST', { source: '   ', schema: JSON.stringify(aiSchema), guide: '' })
 assert.equal(result.status, 400)
