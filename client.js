@@ -12,6 +12,8 @@ window.__ModuleLoader__.load({
     const EXPORT_FORMAT = 'dsh-persona-workbench'
     const EXPORT_VERSION = 7
     const IMPORT_MAX_BYTES = 10 * 1024 * 1024
+    const AI_SOURCE_MAX = 20_000
+    const AI_TIMEOUT_MS = 120_000
     const AVATAR_MAX_BYTES = 256 * 1024
     const AVATAR_DATA_MAX = 400000
     const GENDER_OPTIONS = [
@@ -975,6 +977,115 @@ window.__ModuleLoader__.load({
       { field: 'favorite', label: 'workbench.favoriteLabel', kind: 'boolean' },
     ]
 
+    function aiImportShape(value) {
+      if (typeof value === 'string') return ''
+      if (typeof value === 'boolean') return false
+      if (typeof value === 'number') return 0
+      if (Array.isArray(value)) {
+        if (value.length === 0) return []
+        const first = value[0]
+        return first !== null && typeof first === 'object' && !Array.isArray(first)
+          ? [aiImportShape(first)]
+          : []
+      }
+      if (value !== null && typeof value === 'object') {
+        const shaped = {}
+        for (const [key, item] of Object.entries(value)) shaped[key] = aiImportShape(item)
+        return shaped
+      }
+      return ''
+    }
+
+    function buildAiImportPayload(source, t) {
+      const fieldLabels = IMPORT_FIELD_DEFS.map(definition => {
+        const key = definition.field === 'tagsText' ? 'tags' : definition.field
+        const required = definition.required === true ? ' (required)' : ''
+        const maxLength = typeof definition.maxLength === 'number' ? ` (max ${definition.maxLength} chars)` : ''
+        return `${key}: ${t(definition.label)}${required}${maxLength}`
+      })
+      fieldLabels.push(
+        `birthday.year/month/day: ${t('workbench.birthdayYearLabel')}/${t('workbench.birthdayMonthLabel')}/${t('workbench.birthdayDayLabel')}`,
+        `emotionFeedback.happy/sad/angry/fear/jealous/nervous: ${t('workbench.emotionHappy')}/${t('workbench.emotionSad')}/${t('workbench.emotionAngry')}/${t('workbench.emotionFear')}/${t('workbench.emotionJealous')}/${t('workbench.emotionNervous')}`,
+        `emotionFeedback.*.mild/strong/extreme: ${t('workbench.emotionTierMild')}/${t('workbench.emotionTierStrong')}/${t('workbench.emotionTierExtreme')}`,
+        `emotionFeedback.note: ${t('workbench.emotionFeedbackNoteLabel')}`,
+        `relationships[].name/alias/relation/detail: ${t('workbench.relationshipNetworkName')}/${t('workbench.relationshipNetworkAlias')}/${t('workbench.relationshipNetworkRelation')}/${t('workbench.relationshipNetworkDetail')}`,
+        'dialogues[].question/answer: Q/A',
+        `tags: max ${LIMITS.tagCount} items, each max ${LIMITS.tagLength} chars`,
+        `dialogues: max ${LIMITS.dialogueCount} items, each question/answer max ${LIMITS.dialogueLength} chars`,
+        `relationships: max ${LIMITS.relationshipCount} items, name/alias/relation max ${LIMITS.relationshipFieldLength} chars, detail max ${LIMITS.relationshipDetailLength} chars`,
+        `emotionFeedback: each cell max ${LIMITS.emotionCellLength} chars, note max ${LIMITS.emotionNoteLength} chars`,
+      )
+      return {
+        source: source.trim(),
+        schema: JSON.stringify(aiImportShape(PERSONA_JSON_TEMPLATE)),
+        guide: fieldLabels.join('\n'),
+      }
+    }
+
+    function aiDraftIssues(draft, t) {
+      const issues = []
+      const missing = []
+      for (const definition of IMPORT_FIELD_DEFS) {
+        if (definition.required !== true) continue
+        const value = draft[definition.field]
+        if (typeof value !== 'string' || value.trim().length === 0) missing.push(t(definition.label))
+      }
+      if (missing.length > 0) {
+        issues.push(t('workbench.aiMissingRequired', { fields: missing.join(', ') }))
+      }
+      const exceeded = []
+      const seen = new Set()
+      const addExceeded = (label) => {
+        if (seen.has(label)) return
+        seen.add(label)
+        exceeded.push(label)
+      }
+      for (const definition of IMPORT_FIELD_DEFS) {
+        if (typeof definition.maxLength !== 'number') continue
+        if (definition.kind !== 'text' && definition.kind !== 'textarea' && definition.kind !== 'combo') continue
+        const value = draft[definition.field]
+        if (typeof value === 'string' && value.length > definition.maxLength) addExceeded(t(definition.label))
+      }
+      const tags = parseTagsText(draft.tagsText)
+      if (tags.length > LIMITS.tagCount || tags.some(tag => tag.length > LIMITS.tagLength)) {
+        addExceeded(t('workbench.tagsLabel'))
+      }
+      if (Array.isArray(draft.dialogues) && (draft.dialogues.length > LIMITS.dialogueCount
+        || draft.dialogues.some(item =>
+          (typeof item.question === 'string' ? item.question.length : 0) > LIMITS.dialogueLength
+          || (typeof item.answer === 'string' ? item.answer.length : 0) > LIMITS.dialogueLength))) {
+        addExceeded(t('workbench.dialoguesLabel'))
+      }
+      if (Array.isArray(draft.relationships) && (draft.relationships.length > LIMITS.relationshipCount
+        || draft.relationships.some(item =>
+          (typeof item.name === 'string' ? item.name.length : 0) > LIMITS.relationshipFieldLength
+          || (typeof item.alias === 'string' ? item.alias.length : 0) > LIMITS.relationshipFieldLength
+          || (typeof item.relation === 'string' ? item.relation.length : 0) > LIMITS.relationshipFieldLength
+          || (typeof item.detail === 'string' ? item.detail.length : 0) > LIMITS.relationshipDetailLength))) {
+        addExceeded(t('workbench.relationshipNetworkLabel'))
+      }
+      const emotionFeedback = draft.emotionFeedback
+      if (emotionFeedback !== null && typeof emotionFeedback === 'object' && !Array.isArray(emotionFeedback)) {
+        let emotionExceeded = typeof emotionFeedback.note === 'string' && emotionFeedback.note.length > LIMITS.emotionNoteLength
+        for (const [emotion] of EMOTION_OPTIONS) {
+          const tiers = emotionFeedback[emotion]
+          if (tiers === null || typeof tiers !== 'object' || Array.isArray(tiers)) continue
+          for (const [tier] of EMOTION_TIER_OPTIONS) {
+            if (typeof tiers[tier] === 'string' && tiers[tier].length > LIMITS.emotionCellLength) {
+              emotionExceeded = true
+              break
+            }
+          }
+          if (emotionExceeded) break
+        }
+        if (emotionExceeded) addExceeded(t('workbench.emotionFeedbackLabel'))
+      }
+      if (exceeded.length > 0) {
+        issues.push(t('workbench.aiLimitsExceeded', { fields: exceeded.join(', ') }))
+      }
+      return issues
+    }
+
     function draftFromImportPreview(preview) {
       const draft = {
         ...EMPTY_DRAFT,
@@ -1072,6 +1183,7 @@ window.__ModuleLoader__.load({
       draft: { ...EMPTY_DRAFT },
       baseRevision: null,
     }
+    const workbenchAiMemory = { source: '' }
 
     const zh = {
       'panel.title': '角色人设',
@@ -1255,6 +1367,23 @@ window.__ModuleLoader__.load({
       'workbench.jsonTemplate': 'JSON 模板',
       'workbench.jsonTemplateTitle': '下载单个人设的 JSON 模板（用于“导入资料”）',
       'workbench.jsonTemplateDownloaded': '已下载 JSON 模板。',
+      'workbench.aiImport': 'AI 一键导入',
+      'workbench.aiImportTitle': 'AI 一键导入角色资料',
+      'workbench.aiImportHint': '粘贴角色资料，AI 会使用当前默认模型整理并填入新的未保存草稿；当前草稿有未保存修改时会先确认替换。不会自动保存或修改已保存的人设；提交的资料会发送给该模型。',
+      'workbench.aiImportSourceLabel': '角色资料',
+      'workbench.aiImportSourcePlaceholder': '粘贴角色卡、设定、访谈或其他包含角色信息的文本。',
+      'workbench.aiImportStart': 'AI 填写',
+      'workbench.aiImporting': 'AI 正在填写…',
+      'workbench.aiImportPending': 'AI 已识别 {count} 项字段。确认后会填入一个新的未保存草稿。',
+      'workbench.aiImportReplace': '替换并填入',
+      'workbench.aiImportContinue': '仍然填入',
+      'workbench.aiImportBack': '返回修改',
+      'workbench.aiImportStop': '停止',
+      'workbench.aiImportProgress': 'AI 正在整理角色资料，请稍候…',
+      'workbench.aiImportDirtyNotice': '当前有未保存修改，继续会替换当前编辑中的草稿。',
+      'workbench.aiImported': 'AI 已填写 {count} 项，请检查并保存新的未保存草稿。',
+      'workbench.aiMissingRequired': '缺少必填字段：{fields}。仍然填入后需要手动补全。',
+      'workbench.aiLimitsExceeded': '以下字段超出长度或条目限制：{fields}。',
       'workbench.export': '导出 JSON',
       'workbench.exportTitle': '导出已保存的全部人设（不含草稿与会话选择）',
       'workbench.imported': '已导入 {count} 个人设；跳过 {skipped} 个同名项。',
@@ -1350,6 +1479,15 @@ window.__ModuleLoader__.load({
       'error.relationshipsTooMany': '关系网络最多 20 个条目。',
       'error.relationshipNetworkIncomplete': '关系网络中的每个条目都需要填写角色名和关系。',
       'error.relationshipNetworkTooLong': '关系网络中的某个字段过长。',
+      'error.aiSourceRequired': '请先填写角色资料。',
+      'error.aiSourceTooLong': '角色资料过长，请精简后重试。',
+      'error.aiUnavailable': '当前 DSH 没有可用的默认模型；请先在模型设置中选择默认模型。',
+      'error.aiFailed': 'AI 调用失败，请检查模型配置后重试。',
+      'error.aiInvalidOutput': 'AI 返回的内容无法解析为角色资料，请重试。',
+      'error.aiEmpty': 'AI 没有识别到可填写的角色字段，请补充资料后重试。',
+      'error.aiCancelled': 'AI 填写已取消。',
+      'error.aiTimedOut': 'AI 响应超时，请精简资料或稍后重试。',
+      'error.aiTruncated': 'AI 输出被截断，请精简资料或更换默认模型后重试。',
       'error.voiceTooLong': '角色声音名称过长。',
       'error.payloadTooLarge': '请求内容过大。',
       'error.nameTaken': '已存在同名的人设。',
@@ -1545,6 +1683,23 @@ window.__ModuleLoader__.load({
       'workbench.jsonTemplate': 'JSON template',
       'workbench.jsonTemplateTitle': 'Download the single-persona JSON template (for Import profile)',
       'workbench.jsonTemplateDownloaded': 'JSON template downloaded.',
+      'workbench.aiImport': 'AI one-click import',
+      'workbench.aiImportTitle': 'AI one-click character import',
+      'workbench.aiImportHint': 'Paste character material. AI uses the current default model to fill a new unsaved draft; if the current draft has unsaved changes, you will confirm the replacement first. Nothing is saved automatically and saved personas are not changed. The submitted text is sent to that model.',
+      'workbench.aiImportSourceLabel': 'Character material',
+      'workbench.aiImportSourcePlaceholder': 'Paste a character card, profile, interview, or any text with character information.',
+      'workbench.aiImportStart': 'Fill with AI',
+      'workbench.aiImporting': 'AI is filling the form…',
+      'workbench.aiImportPending': 'AI recognized {count} field(s). Confirming will fill a new unsaved draft.',
+      'workbench.aiImportReplace': 'Replace and fill',
+      'workbench.aiImportContinue': 'Fill anyway',
+      'workbench.aiImportBack': 'Back to edit',
+      'workbench.aiImportStop': 'Stop',
+      'workbench.aiImportProgress': 'AI is organizing the character material, please wait…',
+      'workbench.aiImportDirtyNotice': 'You have unsaved changes; continuing will replace the current draft.',
+      'workbench.aiImported': 'AI filled {count} field(s). Review and save the new unsaved draft.',
+      'workbench.aiMissingRequired': 'Missing required fields: {fields}. You will need to complete them after filling.',
+      'workbench.aiLimitsExceeded': 'These fields exceed length or item limits: {fields}.',
       'workbench.export': 'Export JSON',
       'workbench.exportTitle': 'Export all saved personas (excludes drafts and session selections)',
       'workbench.imported': 'Imported {count} persona(s); skipped {skipped} with an existing name.',
@@ -1640,6 +1795,15 @@ window.__ModuleLoader__.load({
       'error.relationshipsTooMany': 'Use at most 20 relationship entries.',
       'error.relationshipNetworkIncomplete': 'Each relationship entry needs a character name and a relation.',
       'error.relationshipNetworkTooLong': 'A relationship entry is too long.',
+      'error.aiSourceRequired': 'Enter character material first.',
+      'error.aiSourceTooLong': 'The character material is too long. Shorten it and try again.',
+      'error.aiUnavailable': 'No default DSH model is available. Choose a default model in the model settings first.',
+      'error.aiFailed': 'The AI call failed. Check the model configuration and try again.',
+      'error.aiInvalidOutput': 'The AI response could not be parsed as persona data. Try again.',
+      'error.aiEmpty': 'The AI did not recognize any persona fields. Add more material and try again.',
+      'error.aiCancelled': 'AI filling was cancelled.',
+      'error.aiTimedOut': 'The AI request timed out. Shorten the material or try again later.',
+      'error.aiTruncated': 'The AI output was truncated. Shorten the material or choose a different default model, then try again.',
       'error.voiceTooLong': 'The character voice name is too long.',
       'error.payloadTooLarge': 'The request is too large.',
       'error.nameTaken': 'A persona with this name already exists.',
@@ -1692,6 +1856,15 @@ window.__ModuleLoader__.load({
       'relationships-too-many': 'error.relationshipsTooMany',
       'relationship-network-incomplete': 'error.relationshipNetworkIncomplete',
       'relationship-network-too-long': 'error.relationshipNetworkTooLong',
+      'ai-source-required': 'error.aiSourceRequired',
+      'ai-source-too-long': 'error.aiSourceTooLong',
+      'ai-unavailable': 'error.aiUnavailable',
+      'ai-failed': 'error.aiFailed',
+      'ai-invalid-output': 'error.aiInvalidOutput',
+      'ai-empty': 'error.aiEmpty',
+      'ai-cancelled': 'error.aiCancelled',
+      'ai-timeout': 'error.aiTimedOut',
+      'ai-truncated': 'error.aiTruncated',
       'voice-too-long': 'error.voiceTooLong',
       'name-taken': 'error.nameTaken',
       conflict: 'error.conflict',
@@ -1778,6 +1951,7 @@ window.__ModuleLoader__.load({
         try {
           response = await fetch(path, init)
         } catch (error) {
+          if (error && error.name === 'AbortError') throw errorWithCode('ai-cancelled')
           throw errorWithCode('network', error && error.message ? error.message : 'Network request failed')
         }
         const payload = await readJson(response)
@@ -1850,6 +2024,12 @@ window.__ModuleLoader__.load({
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'application/json' },
           body: JSON.stringify(input),
+        }),
+        aiImportPersona: (input, signal) => request(`${BASE}/personas/ai-import`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify(input),
+          signal,
         }),
         importPersonas: (input) => mutate(`${BASE}/personas/import`, input),
         deletePersona: (id) => mutate(`${BASE}/personas/delete`, { id }),
@@ -1942,7 +2122,7 @@ window.__ModuleLoader__.load({
 .pw-placeholder h2 { margin:0; color:var(--dsw-alias-label-primary); font-size:14px; line-height:22px; font-weight:500; }
 .pw-placeholder p { margin:0; font-size:12px; line-height:18px; }
 .pw-placeholderIcon { display:flex; color:var(--dsw-alias-label-secondary); margin-bottom:4px; }
-.pw-placeholderAction { margin-top:8px; }
+.pw-placeholderActions { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:8px; }
 .pw-toolbar { width:100%; box-sizing:border-box; padding:0 16px 8px; color:var(--dsw-alias-label-primary); font-size:13px; }
 .pw-toolbarInner { display:flex; flex-wrap:wrap; align-items:center; gap:8px; max-width:860px; margin:0 auto; min-width:0; }
 .pw-toolbarLabel { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; white-space:nowrap; }
@@ -2004,6 +2184,25 @@ window.__ModuleLoader__.load({
 .pw-importFieldName { color:inherit; }
 .pw-importDialogues { display:flex; flex-direction:column; gap:8px; }
 .pw-combo { display:flex; flex-direction:column; min-width:0; }
+/* Flat visual language */
+.pw-card { background:var(--dsw-alias-bg-layer-1); border-radius:6px; }
+.pw-input, .pw-textarea, .pw-select, .pw-btn, .pw-row, .pw-advanced, .pw-preview, .pw-previewBody, .pw-alert, .pw-notice, .pw-callout, .pw-dialogueRow, .pw-relationshipRow, .pw-avatarImage, .pw-avatarPlaceholder, .pw-empty { border-radius:6px; }
+.pw-input:focus, .pw-textarea:focus { box-shadow:none; outline:2px solid var(--dsw-alias-brand-primary); outline-offset:1px; }
+.pw-heading h1, .pw-editorHeader h2 { font-weight:600; }
+.pw-advancedSummary:focus-visible { border-radius:6px; }
+.pw-sectionIcon { width:18px; height:18px; border-radius:0; background:transparent; color:var(--dsw-alias-label-secondary); font-size:13px; }
+.pw-subsectionTitle .pw-sectionIcon { width:18px; height:18px; font-size:12px; }
+.pw-select { background:var(--dsw-alias-bg-base); }
+.pw-btnAccent { border-color:var(--dsw-alias-brand-primary); color:var(--dsw-alias-brand-primary); }
+.pw-btnAccent:hover:not(:disabled) { background:color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent); }
+.pw-aiTitle { display:flex; align-items:center; gap:8px; }
+.pw-aiMark { display:inline-flex; align-items:center; justify-content:center; height:18px; padding:0 5px; border:1px solid var(--dsw-alias-brand-primary); border-radius:4px; color:var(--dsw-alias-brand-primary); font-size:10px; line-height:1; font-weight:600; letter-spacing:.04em; }
+.pw-aiBody { display:flex; flex-direction:column; gap:14px; }
+.pw-aiSource { min-height:220px; }
+.pw-aiLead { margin:0; color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.7; }
+.pw-aiConfirm { display:flex; flex-direction:column; gap:12px; padding:12px; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:transparent; }
+.pw-aiIssues { display:flex; flex-direction:column; gap:6px; padding:10px 12px; border:1px solid var(--dsw-alias-border-l1); border-left:3px solid var(--dsw-alias-state-warn-primary); border-radius:6px; background:transparent; }
+.pw-aiIssues p { margin:0; color:var(--dsw-alias-label-primary); font-size:12px; line-height:1.7; }
 `
 
     function PersonaGlyph({ size }) {
@@ -2471,7 +2670,7 @@ window.__ModuleLoader__.load({
     }
 
     function PersonaWorkbenchPage(props) {
-      const { usePersonaWorkbench, savePersona, previewPersona, importPersonas, deletePersona, retryLoad, clearFocusPersona, t } = props
+      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, importPersonas, deletePersona, retryLoad, clearFocusPersona, t } = props
       const state = usePersonaWorkbench(snapshot => snapshot)
       const { status, personas, selections, pending, focusPersonaId } = state
       const [selectedId, setSelectedId] = useState(workbenchDraftMemory.selectedId)
@@ -2489,12 +2688,18 @@ window.__ModuleLoader__.load({
       const [voiceCatalog, setVoiceCatalog] = useState({ status: 'loading', providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' })
       const [importPreview, setImportPreview] = useState(null)
       const [previewReplaceConfirm, setPreviewReplaceConfirm] = useState(false)
+      const [aiImport, setAiImport] = useState(null)
       const confirmCancelRef = useRef(null)
       const deleteButtonRef = useRef(null)
       const fileInputRef = useRef(null)
       const profileInputRef = useRef(null)
       const avatarInputRef = useRef(null)
       const focusDeleteAfterCancelRef = useRef(false)
+      const aiAbortRef = useRef(null)
+      const aiTriggerRef = useRef(null)
+      const aiSourceRef = useRef(null)
+      const aiConfirmRef = useRef(null)
+      const aiFocusTriggerRef = useRef(false)
 
       const selected = creating || selectedId === null
         ? undefined
@@ -2505,6 +2710,9 @@ window.__ModuleLoader__.load({
       const dirty = !sameDraft(draft, baseline)
       const dirtyRef = useRef(false)
       dirtyRef.current = dirty
+      const aiPanelOpen = aiImport !== null
+      const aiPendingActive = aiImport !== null && aiImport.pending !== null
+      const aiBusyState = busy === 'ai-import'
 
       // Keep unsaved work across main-panel navigation and protect it from a page unload.
       useEffect(() => {
@@ -2513,6 +2721,27 @@ window.__ModuleLoader__.load({
         workbenchDraftMemory.draft = draft
         workbenchDraftMemory.baseRevision = baseRevision
       }, [selectedId, creating, draft, baseRevision])
+
+      useEffect(() => () => {
+        const controller = aiAbortRef.current
+        aiAbortRef.current = null
+        if (controller !== null) controller.abort()
+      }, [])
+
+      useEffect(() => {
+        if (!aiPanelOpen) {
+          if (aiFocusTriggerRef.current && aiTriggerRef.current !== null) {
+            aiFocusTriggerRef.current = false
+            aiTriggerRef.current.focus()
+          }
+          return
+        }
+        if (aiPendingActive) {
+          if (aiConfirmRef.current !== null) aiConfirmRef.current.focus()
+          return
+        }
+        if (!aiBusyState && aiSourceRef.current !== null) aiSourceRef.current.focus()
+      }, [aiPanelOpen, aiPendingActive, aiBusyState])
 
       useEffect(() => {
         setPreviewText(null)
@@ -3152,6 +3381,118 @@ window.__ModuleLoader__.load({
         if (previewReplaceConfirm) finishImportPreview()
       }
 
+      const openAiImport = () => {
+        if (busy !== null || pending > 0 || importPreview !== null) return
+        aiFocusTriggerRef.current = false
+        setAiImport({ source: workbenchAiMemory.source, error: null, pending: null })
+        setActionError(null)
+        setNotice(null)
+        setLeaveTarget(null)
+        setConfirmDelete(false)
+        setPreviewText(null)
+      }
+
+      const closeAiImport = () => {
+        const controller = aiAbortRef.current
+        aiAbortRef.current = null
+        if (controller !== null) controller.abort()
+        if (busy === 'ai-import') setBusy(null)
+        aiFocusTriggerRef.current = true
+        setAiImport(null)
+      }
+
+      const stopAiImport = () => {
+        const controller = aiAbortRef.current
+        aiAbortRef.current = null
+        if (controller !== null) controller.abort()
+        if (busy === 'ai-import') setBusy(null)
+      }
+
+      const returnToAiSource = () => {
+        setAiImport(current => current === null ? current : { ...current, pending: null, error: null })
+      }
+
+      const applyAiImportDraft = (parsed) => {
+        const count = parsed.filledFields.length
+        setCreating(true)
+        setSelectedId(null)
+        setDraft(parsed.draft)
+        setBaseRevision(null)
+        setImportPreview(null)
+        setPreviewReplaceConfirm(false)
+        setAiImport(null)
+        setLeaveTarget(null)
+        setConfirmDelete(false)
+        setActionError(null)
+        setQuery('')
+        setFavoritesOnly(false)
+        setNotice(t('workbench.aiImported', { count }))
+        window.setTimeout(() => {
+          const nameField = document.getElementById('pw-name')
+          if (nameField !== null) nameField.focus()
+        }, 0)
+      }
+
+      const startAiImport = async () => {
+        if (aiImport === null || busy !== null || pending > 0) return
+        const source = aiImport.source.trim()
+        if (source.length === 0) {
+          setAiImport(current => current === null ? current : { ...current, error: errorWithCode('ai-source-required') })
+          return
+        }
+        const controller = new AbortController()
+        let timedOut = false
+        const timeoutId = window.setTimeout(() => {
+          timedOut = true
+          controller.abort()
+        }, AI_TIMEOUT_MS)
+        aiAbortRef.current = controller
+        setBusy('ai-import')
+        setAiImport(current => current === null ? current : { ...current, error: null, pending: null })
+        try {
+          const response = await aiImportPersona(buildAiImportPayload(source, t), controller.signal)
+          if (controller.signal.aborted) return
+          if (response === null || response === undefined || typeof response.text !== 'string' || response.text.length === 0) {
+            throw errorWithCode('ai-invalid-output')
+          }
+          let parsed
+          try {
+            parsed = parseProfileJson(response.text)
+          } catch {
+            throw errorWithCode('ai-invalid-output')
+          }
+          if (parsed.filledFields.length === 0) throw errorWithCode('ai-empty')
+          const issues = aiDraftIssues(parsed.draft, t)
+          if (dirty || issues.length > 0) {
+            setAiImport(current => current === null ? current : { ...current, error: null, pending: { ...parsed, issues } })
+          } else {
+            applyAiImportDraft(parsed)
+          }
+        } catch (error) {
+          if (controller.signal.aborted) {
+            if (timedOut) {
+              setAiImport(current => current === null ? current : { ...current, error: errorWithCode('ai-timeout') })
+            }
+            return
+          }
+          setAiImport(current => current === null ? current : {
+            ...current,
+            error: error && typeof error.code === 'string' ? error : errorWithCode('ai-failed'),
+          })
+        } finally {
+          window.clearTimeout(timeoutId)
+          if (aiAbortRef.current === controller) {
+            aiAbortRef.current = null
+            setBusy(null)
+          }
+        }
+      }
+
+      const confirmAiReplace = () => {
+        if (aiImport === null || aiImport.pending === null || busy !== null || pending > 0) return
+        applyAiImportDraft(aiImport.pending)
+      }
+
       const handleJsonTemplateDownload = () => {
         if (busy !== null) return
         const blob = new Blob([`${JSON.stringify(PERSONA_JSON_TEMPLATE, null, 2)}\n`], { type: 'application/json' })
@@ -3289,7 +3630,7 @@ window.__ModuleLoader__.load({
         setConfirmDelete(false)
       }
 
-      const headerDisabled = status !== 'ready' || busy !== null || pending > 0 || importPreview !== null
+      const headerDisabled = status !== 'ready' || busy !== null || pending > 0 || importPreview !== null || aiImport !== null
       const header = h('header', { className: 'pw-heading' },
         h('div', { className: 'pw-headingText' },
           h('h1', null, t('workbench.title')),
@@ -3309,6 +3650,14 @@ window.__ModuleLoader__.load({
           },
           h('option', { value: '' }, t('workbench.templatePick')),
           TEMPLATES.map(template => h('option', { key: template.id, value: template.id }, template.label(t)))),
+          h('button', {
+            ref: aiTriggerRef,
+            type: 'button',
+            className: 'pw-btn pw-btnAccent',
+            disabled: headerDisabled,
+            title: t('workbench.aiImportTitle'),
+            onClick: openAiImport,
+          }, t('workbench.aiImport')),
           h('button', {
             type: 'button',
             className: 'pw-btn',
@@ -3397,7 +3746,7 @@ window.__ModuleLoader__.load({
               type: 'button',
               className: isSelected ? 'pw-row pw-rowActive' : 'pw-row',
               'aria-pressed': isSelected,
-              disabled: busy !== null || pending > 0 || importPreview !== null,
+              disabled: busy !== null || pending > 0 || importPreview !== null || aiImport !== null,
               onClick: () => { requestSelect(persona.id) },
             },
             h('span', { className: 'pw-rowTitle', title: persona.name },
@@ -3440,7 +3789,93 @@ window.__ModuleLoader__.load({
           listChildren)
 
         let editor
-        if (importPreview !== null) {
+        if (aiImport !== null) {
+          const aiBusy = busy === 'ai-import'
+          const aiBlocked = busy !== null || pending > 0
+          const aiPending = aiImport.pending
+          const aiSourceEmpty = aiImport.source.trim().length === 0
+          editor = h('section', {
+            className: 'pw-card pw-editor pw-aiImport',
+            'aria-label': t('workbench.aiImportTitle'),
+            'aria-busy': aiBusy,
+            onKeyDown: (event) => {
+              if (event.key !== 'Escape') return
+              event.stopPropagation()
+              if (aiBusy) stopAiImport()
+              else if (aiPending !== null) returnToAiSource()
+              else closeAiImport()
+            },
+          },
+            h('div', { className: 'pw-editorHeader' },
+              h('div', { className: 'pw-aiTitle' },
+                h('span', { className: 'pw-aiMark', 'aria-hidden': true }, 'AI'),
+                h('h2', null, t('workbench.aiImportTitle')))),
+            h('p', { id: 'pw-ai-hint', className: 'pw-hint' }, t('workbench.aiImportHint')),
+            aiPending === null
+              ? h('div', { className: 'pw-aiBody' },
+                h('div', { className: 'pw-field' },
+                  h('label', { htmlFor: 'pw-ai-source' },
+                    h('span', null, t('workbench.aiImportSourceLabel')),
+                    h('span', { className: 'pw-counter' }, `${aiImport.source.length}/${AI_SOURCE_MAX}`)),
+                  h('textarea', {
+                    id: 'pw-ai-source',
+                    className: 'pw-textarea pw-aiSource',
+                    disabled: aiBlocked,
+                    ref: aiSourceRef,
+                    'aria-describedby': 'pw-ai-hint',
+                    value: aiImport.source,
+                    maxLength: AI_SOURCE_MAX,
+                    placeholder: t('workbench.aiImportSourcePlaceholder'),
+                    onChange: (event) => {
+                      const value = event.target.value
+                      workbenchAiMemory.source = value
+                      setAiImport(current => current === null
+                        ? current
+                        : { ...current, source: value, error: null })
+                    },
+                  })),
+                aiBusy
+                  ? h('p', { className: 'pw-hint', role: 'status' }, t('workbench.aiImportProgress'))
+                  : null,
+                aiImport.error !== null
+                  ? h('div', { className: 'pw-alert', role: 'alert' }, describeError(aiImport.error, t))
+                  : null,
+                h('div', { className: 'pw-actions' },
+                  h('button', {
+                    type: 'button',
+                    className: 'pw-btn pw-btnPrimary',
+                    disabled: aiBlocked || aiSourceEmpty,
+                    onClick: () => { void startAiImport() },
+                  }, aiBusy ? t('workbench.aiImporting') : t('workbench.aiImportStart')),
+                  h('button', {
+                    type: 'button',
+                    className: 'pw-btn',
+                    onClick: aiBusy ? stopAiImport : closeAiImport,
+                  }, aiBusy ? t('workbench.aiImportStop') : t('workbench.cancel'))))
+              : h('div', { className: 'pw-aiBody' },
+                h('div', { className: 'pw-aiConfirm' },
+                  h('p', { className: 'pw-aiLead' }, t('workbench.aiImportPending', { count: aiPending.filledFields.length })),
+                  dirty
+                    ? h('p', { className: 'pw-hint' }, t('workbench.aiImportDirtyNotice'))
+                    : null,
+                  Array.isArray(aiPending.issues) && aiPending.issues.length > 0
+                    ? h('div', { className: 'pw-aiIssues', role: 'status' },
+                      aiPending.issues.map((issue, index) => h('p', { key: index }, issue)))
+                    : null,
+                  h('div', { className: 'pw-actions' },
+                    h('button', {
+                      ref: aiConfirmRef,
+                      type: 'button',
+                      className: 'pw-btn pw-btnPrimary',
+                      disabled: aiBlocked,
+                      onClick: confirmAiReplace,
+                    }, dirty ? t('workbench.aiImportReplace') : t('workbench.aiImportContinue')),
+                    h('button', {
+                      type: 'button',
+                      className: 'pw-btn',
+                      onClick: returnToAiSource,
+                    }, t('workbench.aiImportBack'))))))
+        } else if (importPreview !== null) {
           const previewLocked = busy !== null || pending > 0 || previewReplaceConfirm
           const previewSelectedDraft = draftFromImportPreview(importPreview)
           const selectedCount = Object.values(importPreview.included).filter(included => included === true).length
@@ -4253,12 +4688,19 @@ window.__ModuleLoader__.load({
               h('div', { className: 'pw-placeholderIcon' }, h(PersonaGlyph, { size: 56 })),
               h('h2', null, t('workbench.emptyTitle')),
               h('p', null, t('workbench.emptyBody')),
-              h('button', {
-                type: 'button',
-                className: 'pw-btn pw-btnPrimary pw-placeholderAction',
-                disabled: busy !== null || pending > 0,
-                onClick: requestNew,
-              }, t('workbench.new')))
+              h('div', { className: 'pw-placeholderActions' },
+                h('button', {
+                  type: 'button',
+                  className: 'pw-btn pw-btnPrimary',
+                  disabled: busy !== null || pending > 0,
+                  onClick: requestNew,
+                }, t('workbench.new')),
+                h('button', {
+                  type: 'button',
+                  className: 'pw-btn pw-btnAccent',
+                  disabled: busy !== null || pending > 0,
+                  onClick: openAiImport,
+                }, t('workbench.aiImport'))))
             : h('section', { className: 'pw-card pw-placeholder' },
               h('div', { className: 'pw-placeholderIcon' }, h(PersonaGlyph, { size: 56 })),
               h('h2', null, t('workbench.emptySelect')),
@@ -4327,6 +4769,7 @@ window.__ModuleLoader__.load({
           hooks: { personaWorkbench: store.source },
           savePersona: store.savePersona,
           previewPersona: store.previewPersona,
+          aiImportPersona: store.aiImportPersona,
           importPersonas: store.importPersonas,
           deletePersona: store.deletePersona,
           retryLoad: store.load,
@@ -4356,6 +4799,8 @@ window.__ModuleLoader__.load({
       apply,
       __test: {
         PERSONA_JSON_TEMPLATE,
+        buildAiImportPayload,
+        aiDraftIssues,
         parseProfileJson,
         parseProfileText,
         draftFromImportPreview,

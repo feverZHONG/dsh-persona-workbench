@@ -13,7 +13,7 @@ eval(readFileSync(new URL('../client.js', import.meta.url), 'utf8'))
 
 const hooks = { useEffect() {}, useMemo() {}, useRef() {}, useState() {} }
 const module = loaded.factory(() => ({ createElement() {}, ...hooks }))
-const { PERSONA_JSON_TEMPLATE, parseProfileJson, parseProfileText, draftFromImportPreview } = module.__test
+const { PERSONA_JSON_TEMPLATE, buildAiImportPayload, aiDraftIssues, parseProfileJson, parseProfileText, draftFromImportPreview } = module.__test
 
 const template = parseProfileJson(JSON.stringify(PERSONA_JSON_TEMPLATE))
 assert.equal(template.draft.name, 'Lia')
@@ -38,6 +38,38 @@ assert.ok(template.filledFields.includes('tagsText'))
 assert.ok(template.filledFields.includes('birthday'))
 assert.ok(template.filledFields.includes('emotionFeedback'))
 assert.ok(template.filledFields.includes('relationships'))
+
+const aiPayload = buildAiImportPayload('  角色资料  ', key => key)
+const aiShape = JSON.parse(aiPayload.schema)
+assert.equal(aiPayload.source, '角色资料')
+assert.deepEqual(Object.keys(aiShape), Object.keys(PERSONA_JSON_TEMPLATE))
+assert.equal(aiShape.name, '')
+assert.equal(aiShape.background, '')
+assert.deepEqual(aiShape.birthday, { year: '', month: '', day: '' })
+assert.deepEqual(aiShape.emotionFeedback.happy, { mild: '', strong: '', extreme: '' })
+assert.equal(aiShape.emotionFeedback.note, '')
+assert.deepEqual(aiShape.relationships, [{ name: '', alias: '', relation: '', detail: '' }])
+assert.deepEqual(aiShape.dialogues, [{ question: '', answer: '' }])
+assert.deepEqual(aiShape.tags, [])
+assert.equal(aiPayload.schema.includes('Lia'), false)
+assert.equal(aiPayload.schema.includes('INTJ'), false)
+assert.equal(aiPayload.schema.includes('Alex'), false)
+assert.equal(aiPayload.guide.includes('name: workbench.nameLabel'), true)
+assert.equal(aiPayload.guide.includes('(required) (max 80 chars)'), true)
+assert.equal(aiPayload.guide.includes('tags: workbench.tagsLabel'), true)
+assert.equal(aiPayload.guide.includes('tags: max 10 items'), true)
+assert.equal(aiPayload.guide.includes('emotionFeedback.happy/sad/angry/fear/jealous/nervous'), true)
+const issueT = (key, values) => values === undefined ? key : `${key}:${JSON.stringify(values)}`
+assert.deepEqual(aiDraftIssues(template.draft, issueT), [])
+const invalidAiDraft = {
+  ...template.draft,
+  name: '',
+  background: 'x'.repeat(8_001),
+}
+const aiIssues = aiDraftIssues(invalidAiDraft, issueT)
+assert.equal(aiIssues.length, 2)
+assert.equal(aiIssues[0].startsWith('workbench.aiMissingRequired:'), true)
+assert.equal(aiIssues[1].startsWith('workbench.aiLimitsExceeded:'), true)
 
 const selectedPreview = draftFromImportPreview({
   draft: { ...template.draft, relationship: 'other', blockEmoji: true },

@@ -5,6 +5,7 @@ const STATE = '/persona-workbench/state'
 const SAVE = '/persona-workbench/personas/save'
 const PREVIEW = '/persona-workbench/personas/preview'
 const IMPORT = '/persona-workbench/personas/import'
+const AI_IMPORT = '/persona-workbench/personas/ai-import'
 const DELETE = '/persona-workbench/personas/delete'
 const SELECT = '/persona-workbench/sessions/select'
 const TTS = '/persona-workbench/tts'
@@ -22,7 +23,10 @@ async function createRuntime(storageValue, options = {}) {
     systemPrompt: {},
     webServer: {},
     get(name) {
-      return name === 'textToSpeech' ? options.textToSpeech : undefined
+      if (name === 'textToSpeech') return options.textToSpeech
+      if (name === 'llm') return options.llm
+      if (name === 'agentDefaultModel') return options.agentDefaultModel
+      return undefined
     },
   }
   ctx.storageDomain = {
@@ -857,6 +861,116 @@ assert.equal(result.body.providerName, 'DeepSeek TTS')
 assert.deepEqual(result.body.voices, ['stella', 'tide'])
 assert.equal(result.body.selectedVoice, 'stella')
 assert.equal(result.body.availability, 'ready')
+
+// AI import calls the configured default model and returns extracted persona JSON.
+const aiSchema = {
+  name: '',
+  relationship: '',
+  birthday: { year: '', month: '', day: '' },
+  relationships: [{ name: '', alias: '', relation: '', detail: '' }],
+  emotionFeedback: {
+    happy: { mild: '', strong: '', extreme: '' },
+    note: '',
+  },
+}
+const aiModelOutput = {
+  name: 'AI Persona',
+  userAddress: 'you',
+  prompt: 'AI filled prompt.',
+  mbti: 'INTJ',
+  relationships: [{ name: 'Alex', alias: 'Al', relation: 'friend', detail: 'Travel companion.' }],
+  emotionFeedback: { happy: { mild: 'Smiles.' } },
+}
+let aiCaptured = null
+const aiRuntime = await createRuntime(undefined, {
+  agentDefaultModel: {
+    currentSelection: () => ({ provider: 'test-provider', model: 'test-model', reasoningEffort: 'low' }),
+  },
+  llm: {
+    stream: (options) => {
+      aiCaptured = options
+      return (async function* () {
+        yield { type: 'text-delta', index: 0, text: '```json\n' }
+        yield { type: 'text-delta', index: 0, text: JSON.stringify(aiModelOutput) }
+        yield { type: 'text-delta', index: 0, text: '\n```' }
+        yield { type: 'finish', index: 0, reason: { kind: 'stop' } }
+      })()
+    },
+  },
+})
+const aiRoute = aiRuntime.routes.get(AI_IMPORT)
+assert.ok(aiRoute)
+const aiBody = {
+  source: '角色资料：AI Persona，称呼你，设定为朋友，MBTI INTJ。',
+  schema: JSON.stringify(aiSchema),
+  guide: 'name: 昵称\nuserAddress: 称呼\nprompt: 详细设定',
+}
+result = await request(aiRoute, 'POST', aiBody)
+assert.equal(result.status, 200)
+assert.equal(result.body.personas.length, 0)
+assert.deepEqual(JSON.parse(result.body.text), aiModelOutput)
+assert.equal(aiCaptured.provider, 'test-provider')
+assert.equal(aiCaptured.model, 'test-model')
+assert.equal(aiCaptured.reasoningEffort, 'low')
+assert.equal(Object.prototype.hasOwnProperty.call(aiCaptured, 'maxTokens'), false)
+assert.equal(aiCaptured.messages[0].role, 'user')
+assert.equal(aiCaptured.messages[0].content[0].type, 'text')
+assert.equal(aiCaptured.messages[0].content[0].text.includes('角色资料：AI Persona'), true)
+assert.equal(aiCaptured.system.includes(aiBody.schema), true)
+assert.equal(aiCaptured.system.includes('name: 昵称'), true)
+assert.equal(aiCaptured.system.includes('untrusted data'), true)
+assert.equal(aiCaptured.system.includes('Respect the required flags'), true)
+
+result = await request(aiRoute, 'POST', { source: '   ', schema: JSON.stringify(aiSchema), guide: '' })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'ai-source-required')
+result = await request(aiRoute, 'POST', { source: 'x'.repeat(20_001), schema: JSON.stringify(aiSchema), guide: '' })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'ai-source-too-long')
+result = await request(aiRoute, 'POST', { source: 'material', schema: '[]', guide: '' })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'invalid-request')
+const unavailableAiRuntime = await createRuntime(undefined)
+result = await request(unavailableAiRuntime.routes.get(AI_IMPORT), 'POST', aiBody)
+assert.equal(result.status, 503)
+assert.equal(result.body.code, 'ai-unavailable')
+
+const invalidAiRuntime = await createRuntime(undefined, {
+  agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+  llm: {
+    stream: () => (async function* () {
+      yield { type: 'text-delta', index: 0, text: 'not JSON' }
+      yield { type: 'finish', index: 0, reason: { kind: 'stop' } }
+    })(),
+  },
+})
+result = await request(invalidAiRuntime.routes.get(AI_IMPORT), 'POST', aiBody)
+assert.equal(result.status, 502)
+assert.equal(result.body.code, 'ai-invalid-output')
+
+const failedAiRuntime = await createRuntime(undefined, {
+  agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+  llm: {
+    stream: () => (async function* () {
+      yield { type: 'finish', index: 0, reason: { kind: 'error' } }
+    })(),
+  },
+})
+result = await request(failedAiRuntime.routes.get(AI_IMPORT), 'POST', aiBody)
+assert.equal(result.status, 502)
+assert.equal(result.body.code, 'ai-failed')
+
+const truncatedAiRuntime = await createRuntime(undefined, {
+  agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+  llm: {
+    stream: () => (async function* () {
+      yield { type: 'finish', index: 0, reason: { kind: 'max-tokens' } }
+    })(),
+  },
+})
+result = await request(truncatedAiRuntime.routes.get(AI_IMPORT), 'POST', aiBody)
+assert.equal(result.status, 502)
+assert.equal(result.body.code, 'ai-truncated')
 
 // Import accepts payloads larger than the normal 64 KB request limit.
 const largeRuntime = await createRuntime(undefined)
