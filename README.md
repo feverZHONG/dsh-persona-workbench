@@ -2,7 +2,7 @@
 
 DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维护人设，在会话输入框上方快速切换；每个会话同一时间只应用一个人设，上下文压缩后仍然生效。界面采用扁平化设计。
 
-> **v1.16.0（2026-12-15）适配 DSH 0.3.0-rc.2**：新增 AI 补全/润色当前人设：按字段生成建议，先预览、逐字段接受，已有内容默认不覆盖。
+> **v1.17.0（2026-12-15）适配 DSH 0.3.0-rc.2**：新增角色卡兼容：支持 SillyTavern / TavernAI 角色卡 JSON、PNG 导入映射预览，以及标准 V2 JSON/PNG 导出。
 
 ## 功能
 
@@ -12,7 +12,8 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维�
 - **会话绑定**：每个会话只有一个选择；保存后，使用该人设的会话下一步自动使用新内容；删除人设时清理选择。
 - **动态上下文**：Host 通过 `ctx.systemPrompt.context()` 注入当前人设，不修改历史；DSH 压缩移除快照后自动重新注入；`{{...}}` 不做模板变量解析。
 - **编辑保护与同步**：切换主面板保留草稿，离开/刷新前提示；保存带 `revision` 校验；跨标签页用 BroadcastChannel 同步；正在编辑的人设被删除时保留为新人设草稿。
-- **导入导出**：**导入资料** 解析 JSON/Markdown/TXT 后先预览；**导入备份/导出 JSON** 用于批量迁移；**JSON 模板** 可下载单人人设模板。
+- **导入导出**：**导入资料** 解析 JSON/Markdown/TXT 和角色卡后先预览；**导入备份/导出 JSON** 用于批量迁移；**JSON 模板** 可下载单人人设模板。
+- **角色卡兼容**：支持 SillyTavern / TavernAI 角色卡 V2 JSON 与 PNG（读取 `chara` / `ccv3` 文本块，兼容 V1/V3 的公共字段），导入时按字段映射预览；编辑页可导出标准 V2 JSON 或带 `chara` 数据块的 PNG，完整人设写入 `extensions.dsh-persona-workbench` 以便回导。
 - **AI 一键导入**：粘贴角色资料或一次追加多个 JSON / Markdown / TXT 文件，用当前 DSH 默认模型填入新草稿。只保留与角色相关的设定，来源、作者、模板提示等无关内容会被过滤；明确的细节优先进入高级设置的对应字段，其余整理进详细设定，且不会把已填入高级设置的内容重复写入详细设定。当前草稿有未保存修改或结果缺少必填/超限时先提示确认。不会自动保存。
 - **AI 补全与润色**：在当前编辑草稿上按字段生成建议，可补全空白字段或生成/润色指定字段；先预览，逐字段勾选、修改或放弃，已有内容的字段默认不勾选，不会自动保存。关系网络、情绪反馈矩阵、对话和标签等结构化内容也支持。
 - **权限与网络**：本地接口仅允许 owner 访问；除 AI 一键导入和 AI 补全/润色调用默认模型外，其余功能不访问外部网络。
@@ -23,8 +24,9 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维�
 2. 在会话输入框上方的 **角色人设** 下拉框选择人设；选 **未选择** 清除。
 3. 编辑后保存，点击 **预览注入内容** 查看最终上下文。所有导入（含 AI）都需手动保存。
 4. 标题栏 **AI 一键导入**：粘贴角色资料或追加多个文件，点击 **AI 填写**；检查并确认后填入新草稿。
-5. 标题栏 **导入资料**：选择文件后逐字段检查，再应用到新草稿；**从模板新建…**、**复制人设**、搜索和收藏用于快速整理。
+5. 标题栏 **导入资料**：选择 JSON / Markdown / TXT 或角色卡 JSON / PNG 后逐字段检查，再应用到新草稿；**从模板新建…**、**复制人设**、搜索和收藏用于快速整理。
 6. 编辑页右上角 **AI 补全**：补全空白字段，或选择某个字段生成/润色建议；预览后勾选要应用的内容，再保存草稿。
+7. 编辑页右上角 **导出角色卡…**：导出标准 V2 JSON 或 PNG 角色卡；使用当前草稿，不要求先保存。
 
 ## AI 一键导入
 
@@ -42,6 +44,14 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维�
 - 只生成正文设定相关字段（含关系网络、情绪反馈、对话、标签等），不会改动头像、角色声音、收藏和屏蔽开关；结构化字段可继续在预览中编辑。
 - 调用当前 DSH 默认模型，沿用与 AI 一键导入相同的模型选择、120 秒超时、取消和本地化错误处理；当前草稿与补充要求会发送给该模型。
 
+## 角色卡兼容
+
+- **导入**：**导入资料** 支持 SillyTavern / TavernAI 角色卡 V2 JSON 与 PNG（读取 `chara` / `ccv3` 文本块，兼容 V1/V3 的公共字段），并继续支持普通 JSON/Markdown/TXT。结果先进入字段映射预览，可逐项勾选或放弃。
+- 卡片映射：`name` -> 昵称，`description` + `system_prompt` -> 详细设定，`personality` -> 核心性格，`scenario` -> 角色背景，`mes_example` -> 对话示例，`tags` -> 标签；PNG 卡片图片在大小限制内作为头像。
+- `first_mes`、`alternate_greetings`、`character_book`、`post_history_instructions` 暂不映射，会在预览中列出。`first_mes` 对应已移除的“开场白”，不会重新作为独立字段加入。
+- **导出**：编辑页右上角 **导出角色卡…** 可导出标准 V2 JSON 或带 `chara` 数据块的 PNG。标准字段供其他应用读取；完整人设同时写入 `extensions.dsh-persona-workbench`，重新导入可保留 DSH 专有字段。PNG 使用角色头像或生成占位图。
+- 导出使用当前编辑草稿，不要求先保存，也不会修改已保存的人设。
+
 ## 导入格式
 
 - 文件导入先进入预览，可逐字段修改或忽略，再生成新的未保存草稿；不会自动保存或修改已保存人设。
@@ -52,7 +62,7 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维�
 ## 技术信息
 
 - **Host**（`index.js`）：入口只负责注册动态上下文与路由；领域模型/校验在 `lib/domain.js`，存储与 CRUD 在 `lib/store.js`，HTTP 工具在 `lib/http.js`，AI 导入与字段补全在 `lib/ai-import.js`，TTS 音色在 `lib/tts.js`。
-- **Client**（`client.js`）：由 `client-src/` 的各功能段生成到单个浏览器模块；包含数据模型、解析器、AI 导入与补全、语言包、store、组件、表单字段（`editor-fields.js`）、编辑页和注册入口；React 由宿主提供。
+- **Client**（`client.js`）：由 `client-src/` 的各功能段生成到单个浏览器模块；包含数据模型、解析器、角色卡解析与导出（`character-card.js`）、AI 导入与补全、语言包、store、组件、表单字段（`editor-fields.js`）、编辑页和注册入口；React 由宿主提供。
 - **共享契约**（`shared/contract.js`）：字段限制、导入导出格式版本和 AI 输入上限只维护一份；Host 直接导入，Client 构建时内联。
 - 人设与会话选择保存在本地，重启后保留；字段长度、列表数量、图片大小等由 Host 校验，超限时保存会返回对应错误。
 
@@ -72,7 +82,7 @@ node test/client.test.mjs
 node test/host.test.mjs
 ```
 
-修改 `client-src/` 后必须重新生成 `client.js`；`node scripts/build-client.mjs --check` 可检查生成物是否过期。Host 测试覆盖 CRUD、字段校验、动态上下文、导入、权限、持久化与 AI 路由；Client 测试覆盖解析、预览、AI 字段结构与预检、AI 补全建议合并与校验，构建测试确保 `client.js` 与源码一致。发布使用 `dsh-plugin-delivery` skill 的 `validate`、`release`、`publish` 子命令。
+修改 `client-src/` 后必须重新生成 `client.js`；`node scripts/build-client.mjs --check` 可检查生成物是否过期。Host 测试覆盖 CRUD、字段校验、动态上下文、导入、权限、持久化与 AI 路由；Client 测试覆盖解析、预览、AI 字段结构与预检、AI 补全建议合并与校验、角色卡字段映射与 PNG 读写，构建测试确保 `client.js` 与源码一致。发布使用 `dsh-plugin-delivery` skill 的 `validate`、`release`、`publish` 子命令。
 
 ## 参考与许可
 
@@ -81,4 +91,4 @@ node test/host.test.mjs
 
 ---
 
-*DSH 角色人设工作台 · v1.16.0 · [feverZHONG](https://github.com/feverZHONG)*
+*DSH 角色人设工作台 · v1.17.0 · [feverZHONG](https://github.com/feverZHONG)*

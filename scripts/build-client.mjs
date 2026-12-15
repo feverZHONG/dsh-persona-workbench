@@ -13,6 +13,7 @@ const SECTIONS = [
   'model.js',
   'parsers.js',
   'ai-import.js',
+  'character-card.js',
   'templates.js',
   'locale.js',
   'errors.js',

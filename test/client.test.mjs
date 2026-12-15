@@ -32,6 +32,16 @@ const {
   parseAiImportResponse,
   parseProfileJson,
   parseProfileText,
+  parseCharacterCardJsonText,
+  parseCharacterCardPng,
+  characterCardToImport,
+  buildCharacterCard,
+  insertCharacterCardPngText,
+  stripCharacterCardPngChunks,
+  dataUrlPngBytes,
+  characterCardFileName,
+  parseCardExampleDialogues,
+  crc32,
   draftFromImportPreview,
   createWorkbenchStore,
 } = module.__test
@@ -250,6 +260,104 @@ assert.deepEqual(storyPreview.birthday, { year: '1995', month: '04', day: '23' }
 assert.equal(storyPreview.emotionFeedback.happy.mild, 'Hums.')
 assert.equal(storyPreview.emotionFeedback.note, 'Preview note.')
 assert.deepEqual(storyPreview.relationships, [{ name: 'Alex', alias: 'Al', relation: 'friend', detail: 'Travel companion.' }])
+
+const cardV2Value = {
+  spec: 'chara_card_v2',
+  spec_version: '2.0',
+  data: {
+    name: 'Card Knight',
+    description: 'A wandering knight.',
+    personality: 'Stoic and kind.',
+    scenario: 'A ruined kingdom.',
+    first_mes: 'Well met.',
+    mes_example: '<START>\n{{user}}: Who are you?\n{{char}}: A knight.',
+    creator_notes: 'Author notes.',
+    system_prompt: 'Stay in character.',
+    post_history_instructions: 'Remain active.',
+    tags: ['knight', 'kind'],
+  },
+}
+const cardV2 = parseCharacterCardJsonText(JSON.stringify(cardV2Value))
+assert.equal(cardV2.spec, 'chara_card_v2')
+const mappedCard = characterCardToImport(cardV2)
+assert.equal(mappedCard.draft.name, 'Card Knight')
+assert.equal(mappedCard.draft.prompt, 'A wandering knight.\n\nStay in character.')
+assert.equal(mappedCard.draft.personalityCore, 'Stoic and kind.')
+assert.equal(mappedCard.draft.background, 'A ruined kingdom.')
+assert.deepEqual(mappedCard.draft.dialogues, [{ question: 'Who are you?', answer: 'A knight.' }])
+assert.equal(mappedCard.draft.tagsText, 'knight, kind')
+assert.deepEqual(mappedCard.ignoredFields, ['first_mes', 'post_history_instructions'])
+assert.equal(parseCharacterCardJsonText(JSON.stringify({
+  name: 'V1 Card',
+  description: 'Old style card.',
+  personality: 'Kind.',
+  scenario: 'A town.',
+  first_mes: 'Hello.',
+  mes_example: '',
+})).spec, 'chara_card_v1')
+assert.equal(parseCharacterCardJsonText(JSON.stringify({ name: 'Lia', prompt: 'Not a card.' })), null)
+assert.equal(parseCharacterCardJsonText('not JSON'), null)
+assert.deepEqual(
+  parseCardExampleDialogues('<START>\n{{user}}: Hello\n{{char}}: Hi\n<START>\n{{user}}: Bye\n{{char}}: Farewell'),
+  [{ question: 'Hello', answer: 'Hi' }, { question: 'Bye', answer: 'Farewell' }],
+)
+assert.deepEqual(
+  parseCardExampleDialogues('<START>\n- **{{user}}**: Hello\n- **{{char}}**: Hi'),
+  [{ question: 'Hello', answer: 'Hi' }],
+)
+assert.equal(characterCardFileName('A/B:C*D?', 'json'), 'A_B_C_D_.json')
+assert.equal(characterCardFileName('  ', 'png'), 'persona.png')
+assert.equal(crc32(new TextEncoder().encode('IEND')), 0xae426082)
+
+const sourcePng = new Uint8Array(Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==',
+  'base64',
+))
+const sourcePngDataUrl = `data:image/png;base64,${Buffer.from(sourcePng).toString('base64')}`
+const exportedCard = buildCharacterCard(template.draft)
+assert.equal(exportedCard.spec, 'chara_card_v2')
+assert.equal(exportedCard.data.description.includes('Appearance:'), true)
+assert.equal(exportedCard.data.description.includes('Relationship network:'), true)
+assert.equal(exportedCard.data.description.includes('Emotional feedback:'), true)
+assert.equal(exportedCard.data.personality.includes('Surface personality:'), true)
+assert.equal(exportedCard.data.personality.includes('Core personality:'), true)
+assert.equal(exportedCard.data.scenario, template.draft.background)
+assert.equal(exportedCard.data.system_prompt, template.draft.prompt)
+assert.equal(exportedCard.data.first_mes, '')
+assert.equal(exportedCard.data.mes_example.startsWith('<START>\n{{user}}:'), true)
+assert.deepEqual(exportedCard.data.tags, ['example', 'friendly'])
+assert.equal(exportedCard.data.extensions['dsh-persona-workbench'].persona.prompt, template.draft.prompt)
+assert.equal(exportedCard.name, template.draft.name)
+assert.equal(exportedCard.description, exportedCard.data.description)
+const roundTripCard = characterCardToImport(exportedCard)
+assert.deepEqual(roundTripCard.draft, template.draft)
+const cardWithAvatar = buildCharacterCard({ ...template.draft, avatar: sourcePngDataUrl })
+assert.equal(characterCardToImport(cardWithAvatar).draft.avatar, sourcePngDataUrl)
+const originalPlaceholderCard = parseCharacterCardJsonText(JSON.stringify({
+  spec: 'chara_card_v2',
+  data: { name: 'Placeholder', system_prompt: '{{original}} Keep style.' },
+}))
+assert.equal(characterCardToImport(originalPlaceholderCard).draft.prompt, 'Keep style.')
+
+const pngCard = buildCharacterCard(template.draft, { includeAvatar: false })
+assert.equal(pngCard.data.extensions['dsh-persona-workbench'].persona.avatar, undefined)
+assert.equal(characterCardToImport(pngCard, { avatarDataUrl: sourcePngDataUrl }).draft.avatar, sourcePngDataUrl)
+const pngWithCard = insertCharacterCardPngText(sourcePng, exportedCard)
+const parsedPng = await parseCharacterCardPng(pngWithCard)
+assert.equal(parsedPng.spec, 'chara_card_v2')
+assert.equal(parsedPng.data.name, template.draft.name)
+assert.deepEqual(stripCharacterCardPngChunks(pngWithCard), sourcePng)
+const replacementCard = buildCharacterCard({ ...template.draft, name: 'Second Card' })
+const pngWithSecondCard = insertCharacterCardPngText(pngWithCard, replacementCard)
+assert.equal((await parseCharacterCardPng(pngWithSecondCard)).data.name, 'Second Card')
+assert.deepEqual(stripCharacterCardPngChunks(pngWithSecondCard), sourcePng)
+assert.deepEqual(dataUrlPngBytes(sourcePngDataUrl), sourcePng)
+assert.equal(dataUrlPngBytes('data:image/png;base64,AAAA'), null)
+await assert.rejects(parseCharacterCardPng(sourcePng), error => error.code === 'character-card-invalid')
+assert.throws(
+  () => parseCharacterCardJsonText(JSON.stringify({ spec: 'chara_card_v2', data: [] })),
+  error => error.code === 'character-card-invalid',
+)
 
 const aliases = parseProfileJson(JSON.stringify({
   角色名字: '莉娅',

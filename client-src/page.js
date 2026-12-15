@@ -650,7 +650,7 @@
         setLeaveTarget(null)
         const lowerName = file.name.toLowerCase()
         const extension = lowerName.includes('.') ? lowerName.slice(lowerName.lastIndexOf('.') + 1) : ''
-        if (!['json', 'md', 'markdown', 'txt'].includes(extension)) {
+        if (!['json', 'md', 'markdown', 'txt', 'png'].includes(extension)) {
           setActionError(errorWithCode('profile-unsupported'))
           return
         }
@@ -660,8 +660,32 @@
         }
         setBusy('import-profile')
         try {
-          const text = await readProfileFileText(file)
-          const result = extension === 'json' ? parseProfileJson(text) : parseProfileText(text)
+          let result
+          let ignoredFields = []
+          let cardSpec = null
+          if (extension === 'png') {
+            const bytes = new Uint8Array(await file.arrayBuffer())
+            const card = await parseCharacterCardPng(bytes)
+            const avatarBytes = stripCharacterCardPngChunks(bytes)
+            const avatarDataUrl = avatarBytes.length <= AVATAR_MAX_BYTES ? pngBytesToDataUrl(avatarBytes) : ''
+            result = characterCardToImport(card, { avatarDataUrl })
+            ignoredFields = result.ignoredFields
+            cardSpec = result.cardSpec
+          } else {
+            const text = await readProfileFileText(file)
+            if (extension === 'json') {
+              const card = parseCharacterCardJsonText(text)
+              if (card !== null) {
+                result = characterCardToImport(card)
+                ignoredFields = result.ignoredFields
+                cardSpec = result.cardSpec
+              } else {
+                result = parseProfileJson(text)
+              }
+            } else {
+              result = parseProfileText(text)
+            }
+          }
           const included = {}
           const knownFields = new Set(IMPORT_FIELD_DEFS.map(definition => definition.field))
           for (const field of result.filledFields) {
@@ -681,6 +705,8 @@
               relationships: Array.isArray(result.draft.relationships) ? result.draft.relationships.map(item => ({ ...item })) : [],
             },
             included,
+            ignoredFields,
+            cardSpec,
           })
           setPreviewReplaceConfirm(false)
           setConfirmDelete(false)
@@ -908,7 +934,7 @@
             if (!['json', 'md', 'markdown', 'txt'].includes(extension)) {
               setAiFilesFeedback({
                 tone: 'error',
-                message: t('workbench.aiImportFileRejected', { file: file.name, reason: t('error.profileUnsupported') }),
+                message: t('workbench.aiImportFileRejected', { file: file.name, reason: t('error.aiFilesUnsupported') }),
               })
               return
             }
@@ -1239,6 +1265,98 @@
         setNotice(t('workbench.exported', { count: personas.length }))
       }
 
+      const downloadBlob = (blob, fileName) => {
+        const url = URL.createObjectURL(blob)
+        const anchor = document.createElement('a')
+        anchor.href = url
+        anchor.download = fileName
+        document.body.appendChild(anchor)
+        anchor.click()
+        anchor.remove()
+        window.setTimeout(() => URL.revokeObjectURL(url), 0)
+      }
+
+      const createCharacterCardPngBytes = async (sourceDraft) => {
+        const avatarPng = dataUrlPngBytes(sourceDraft.avatar)
+        if (avatarPng !== null) return avatarPng
+        const canvas = document.createElement('canvas')
+        const context = canvas.getContext('2d')
+        if (context === null) throw errorWithCode('generic')
+        let drawn = false
+        if (typeof sourceDraft.avatar === 'string' && sourceDraft.avatar.length > 0) {
+          const image = new Image()
+          try {
+            await new Promise((resolve, reject) => {
+              image.onload = resolve
+              image.onerror = () => reject(errorWithCode('avatar-invalid'))
+              image.src = sourceDraft.avatar
+            })
+            const maxDimension = 1024
+            const scale = Math.min(1, maxDimension / Math.max(1, image.naturalWidth, image.naturalHeight))
+            canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+            canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+            context.drawImage(image, 0, 0, canvas.width, canvas.height)
+            drawn = true
+          } catch {
+            drawn = false
+          }
+        }
+        if (!drawn) {
+          canvas.width = 400
+          canvas.height = 600
+          context.fillStyle = '#1f2937'
+          context.fillRect(0, 0, canvas.width, canvas.height)
+          const name = typeof sourceDraft.name === 'string' ? sourceDraft.name.trim() : ''
+          const initial = Array.from(name)[0] ?? '?'
+          context.fillStyle = '#e5e7eb'
+          context.textAlign = 'center'
+          context.textBaseline = 'middle'
+          context.font = 'bold 160px sans-serif'
+          context.fillText(initial.toUpperCase(), canvas.width / 2, canvas.height * 0.46)
+          context.font = '28px sans-serif'
+          context.fillStyle = '#9ca3af'
+          context.fillText(name.slice(0, 24), canvas.width / 2, canvas.height * 0.7)
+        }
+        const blob = await new Promise((resolve, reject) => {
+          canvas.toBlob(result => {
+            if (result === null) reject(errorWithCode('generic'))
+            else resolve(result)
+          }, 'image/png')
+        })
+        return new Uint8Array(await blob.arrayBuffer())
+      }
+
+      const handleExportCharacterCard = async (format) => {
+        if (busy !== null || pending > 0) return
+        const name = draft.name.trim()
+        if (name.length === 0) {
+          setActionError(errorWithCode('name-required'))
+          return
+        }
+        setBusy('card-export')
+        setActionError(null)
+        setNotice(null)
+        try {
+          if (format === 'png') {
+            const card = buildCharacterCard(draft, { includeAvatar: false })
+            const baseBytes = await createCharacterCardPngBytes(draft)
+            const pngBytes = insertCharacterCardPngText(baseBytes, card)
+            downloadBlob(new Blob([pngBytes], { type: 'image/png' }), characterCardFileName(name, 'png'))
+          } else {
+            const card = buildCharacterCard(draft, { includeAvatar: true })
+            downloadBlob(
+              new Blob([`${JSON.stringify(card, null, 2)}\n`], { type: 'application/json' }),
+              characterCardFileName(name, 'json'),
+            )
+          }
+          setNotice(t('workbench.exportedCard'))
+        } catch (error) {
+          setActionError(error && typeof error.code === 'string' ? error : errorWithCode('generic'))
+        } finally {
+          setBusy(null)
+        }
+      }
+
       const handleDuplicate = () => {
         if (busy !== null || pending > 0 || creating || selected === undefined) return
         const baseName = draft.name.trim().length > 0 ? draft.name.trim() : selected.name
@@ -1380,7 +1498,7 @@
           h('input', {
             ref: profileInputRef,
             type: 'file',
-            accept: 'application/json,.json,.md,.markdown,.txt,text/plain,text/markdown',
+            accept: 'application/json,.json,.md,.markdown,.txt,.png,text/plain,text/markdown,image/png',
             style: { display: 'none' },
             disabled: headerDisabled,
             onChange: (event) => { void handleProfileFile(event) },
@@ -1595,6 +1713,7 @@
           const recognizedCount = Object.keys(importPreview.included).length
           const fieldDefinitions = IMPORT_FIELD_DEFS.filter(definition =>
             Object.prototype.hasOwnProperty.call(importPreview.included, definition.field))
+          const ignoredFields = Array.isArray(importPreview.ignoredFields) ? importPreview.ignoredFields : []
           const missingRequired = IMPORT_FIELD_DEFS
             .filter(definition => definition.required === true
               && (typeof previewSelectedDraft[definition.field] !== 'string'
@@ -1612,6 +1731,12 @@
                 h('span', { className: 'pw-importPreviewFile' }, t('workbench.importPreviewFile', { name: importPreview.fileName }))),
               h('span', { className: 'pw-importPreviewCount' }, t('workbench.importPreviewCount', { count: recognizedCount, selected: selectedCount }))),
             h('p', { className: 'pw-hint' }, t('workbench.importPreviewHint')),
+            importPreview.cardSpec !== null && importPreview.cardSpec !== undefined
+              ? h('p', { className: 'pw-hint' }, t('workbench.importPreviewCard'))
+              : null,
+            ignoredFields.length > 0
+              ? h('p', { className: 'pw-hint' }, t('workbench.importPreviewIgnored', { fields: ignoredFields.join(', ') }))
+              : null,
             missingRequired.length > 0
               ? h('div', { className: 'pw-callout' },
                 h('p', null, t('workbench.importPreviewMissing', { fields: missingRequired.join(', ') })))
@@ -2044,6 +2169,21 @@
                   title: t('workbench.aiAssistTitle'),
                   onClick: openAiAssist,
                 }, t('workbench.aiAssist')),
+                h('select', {
+                  className: 'pw-select',
+                  defaultValue: '',
+                  disabled: locked || draft.name.trim().length === 0,
+                  title: t('workbench.exportCard'),
+                  'aria-label': t('workbench.exportCard'),
+                  onChange: (event) => {
+                    const format = event.target.value
+                    event.target.value = ''
+                    if (format === 'json' || format === 'png') void handleExportCharacterCard(format)
+                  },
+                },
+                h('option', { value: '' }, t('workbench.exportCard')),
+                h('option', { value: 'json' }, t('workbench.exportCardJson')),
+                h('option', { value: 'png' }, t('workbench.exportCardPng'))),
                 dirty ? h('span', { className: 'pw-dirty' }, t('workbench.dirty')) : null)),
             editorChildren)
         } else {
