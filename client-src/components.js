@@ -286,10 +286,9 @@
             return h('div', { key: index, className: 'pw-relationshipRow' },
               h('div', { className: 'pw-relationshipColumn' },
                 h('label', { htmlFor: `${idPrefix}-name-${index}` }, t('workbench.relationshipNetworkName')),
-                h('input', {
+                h(AutoTextarea, {
                   id: `${idPrefix}-name-${index}`,
-                  className: 'pw-input',
-                  type: 'text',
+                  className: 'pw-textarea',
                   disabled,
                   value: name,
                   maxLength: LIMITS.relationshipFieldLength,
@@ -298,10 +297,9 @@
                 })),
               h('div', { className: 'pw-relationshipColumn' },
                 h('label', { htmlFor: `${idPrefix}-alias-${index}` }, t('workbench.relationshipNetworkAlias')),
-                h('input', {
+                h(AutoTextarea, {
                   id: `${idPrefix}-alias-${index}`,
-                  className: 'pw-input',
-                  type: 'text',
+                  className: 'pw-textarea',
                   disabled,
                   value: alias,
                   maxLength: LIMITS.relationshipFieldLength,
@@ -310,10 +308,9 @@
                 })),
               h('div', { className: 'pw-relationshipColumn' },
                 h('label', { htmlFor: `${idPrefix}-relation-${index}` }, t('workbench.relationshipNetworkRelation')),
-                h('input', {
+                h(AutoTextarea, {
                   id: `${idPrefix}-relation-${index}`,
-                  className: 'pw-input',
-                  type: 'text',
+                  className: 'pw-textarea',
                   disabled,
                   value: relation,
                   maxLength: LIMITS.relationshipFieldLength,
