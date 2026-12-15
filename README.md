@@ -2,7 +2,7 @@
 
 DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维护人设，在会话输入框上方快速切换；每个会话同一时间只应用一个人设，上下文压缩后仍然生效。界面采用扁平化设计。
 
-> **v1.21.2（2026-12-16）适配 DSH 0.3.0-rc.2**：重写 README，按角色人设工作台的使用路径整理功能、分组、格式与开发说明；功能与数据格式不变。
+> **v1.21.3（2026-12-16）适配 DSH 0.3.0-rc.2**：移除已归档的姊妹仓库链接，只保留可用参考；功能与数据格式不变。
 >
 > 备份格式 v11 · 角色卡扩展 v3 · 版本历史保留最近 10 个快照
 
@@ -190,18 +190,6 @@ Host 测试覆盖 CRUD、字段校验、同名角色与原出处、动态上下�
 
 - [liya-persona-authoring](https://github.com/feverZHONG/liya-persona-authoring)
 - [角色设定模板 v1.2](https://www.bilibili.com/read/cv47543229/)
-
-## 姊妹仓库
-
-同族的其它 DSH 插件（各一个独立仓库）：
-
-- [dsh-liya-skin](https://github.com/feverZHONG/dsh-liya-skin) —— 皮肤：壁纸（缩略图选择 + 透明度滑条）+ 星月皮肤层（星带 / 星轨 / 标题栏徽标），素材自备
-- [dsh-liya-ui](https://github.com/feverZHONG/dsh-liya-ui) —— UI 润色：统一加大圆角，radius 可在原生设置页调（4–48）
-- [dsh-character-emote](https://github.com/feverZHONG/dsh-character-emote) —— 角色立绘表情：多角色 + 流式情绪自动判定 + 拖拽缩放，素材自备
-- [dsh-liya-workspace](https://github.com/feverZHONG/dsh-liya-workspace) —— 工作区档案速览：FILE-MAP 摘要 / memory·records·diary 统计 / 最近日记
-- [dsh-liya-archives](https://github.com/feverZHONG/dsh-liya-archives) —— 归档会话抽屉：侧边栏「已归档 (n)」入口，一键恢复 / 复制为新会话 / 移回侧边栏
-- [dsh-chess-xq](https://github.com/feverZHONG/dsh-chess-xq) —— 天界象棋：中国象棋人机对战，可悔棋 / 存档 / 调难度
-- [dsh-dist-manager](https://github.com/feverZHONG/dsh-dist-manager) —— 插件分发目录（dist/）管理：自动归档旧版本 + WebUI 管理页
 
 ## 许可
 
