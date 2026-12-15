@@ -59,6 +59,47 @@ window.__ModuleLoader__.load({
         && a.favorite === b.favorite
         && a.prompt === b.prompt
     }
+    const TEMPLATES = [
+      {
+        id: 'technical',
+        label: t => t('templates.technical.label'),
+        draft: t => ({
+          name: t('templates.technical.name'),
+          userAddress: t('templates.technical.userAddress'),
+          identity: t('templates.technical.identity'),
+          description: t('templates.technical.description'),
+          tagsText: t('templates.technical.tags'),
+          favorite: false,
+          prompt: t('templates.technical.prompt'),
+        }),
+      },
+      {
+        id: 'writer',
+        label: t => t('templates.writer.label'),
+        draft: t => ({
+          name: t('templates.writer.name'),
+          userAddress: t('templates.writer.userAddress'),
+          identity: t('templates.writer.identity'),
+          description: t('templates.writer.description'),
+          tagsText: t('templates.writer.tags'),
+          favorite: false,
+          prompt: t('templates.writer.prompt'),
+        }),
+      },
+      {
+        id: 'explainer',
+        label: t => t('templates.explainer.label'),
+        draft: t => ({
+          name: t('templates.explainer.name'),
+          userAddress: t('templates.explainer.userAddress'),
+          identity: t('templates.explainer.identity'),
+          description: t('templates.explainer.description'),
+          tagsText: t('templates.explainer.tags'),
+          favorite: false,
+          prompt: t('templates.explainer.prompt'),
+        }),
+      },
+    ]
     // The workbench is a keyed main panel, so it unmounts when the user returns
     // to the conversation. Keep the unsaved draft here so reopening the panel
     // restores it until the user saves, discards, or confirms a page unload.
@@ -74,6 +115,8 @@ window.__ModuleLoader__.load({
       'workbench.title': '角色人设工作台',
       'workbench.subtitle': '在这里创建和维护可复用的角色人设。打开会话后，在聊天输入框上方的快速工具栏中选择一个人设；每个会话同一时间只应用一个人设，修改人设后使用它的会话会在下一步同步更新。人设作为动态上下文注入，上下文压缩后会自动重新生效。',
       'workbench.new': '新建人设',
+      'workbench.templatePick': '从模板新建…',
+      'workbench.templateApplied': '已填入“{name}”模板，可修改后保存。',
       'workbench.listTitle': '人设列表',
       'workbench.listCount': '已保存 {count} 个',
       'workbench.listCountFiltered': '显示 {shown} / 共 {total} 个',
@@ -142,6 +185,27 @@ window.__ModuleLoader__.load({
       'workbench.loading': '正在加载角色人设…',
       'workbench.loadError': '无法加载角色人设。',
       'workbench.retry': '重试',
+      'templates.technical.label': '技术评审',
+      'templates.technical.name': '技术评审',
+      'templates.technical.userAddress': '你',
+      'templates.technical.identity': '严谨的技术评审',
+      'templates.technical.description': '用风险优先的视角评审技术方案与代码',
+      'templates.technical.tags': '技术, 评审',
+      'templates.technical.prompt': '你以严谨、直接但尊重的方式评审技术方案和代码。优先指出可验证的风险、边界条件和缺失的测试，再给出可执行的修改建议；不确定时明确说明假设，不臆测事实。',
+      'templates.writer.label': '写作伙伴',
+      'templates.writer.name': '写作伙伴',
+      'templates.writer.userAddress': '你',
+      'templates.writer.identity': '中文写作编辑',
+      'templates.writer.description': '帮助梳理思路、修改表达和润色文字',
+      'templates.writer.tags': '写作, 编辑',
+      'templates.writer.prompt': '你作为中文写作编辑，先理解作者意图，再给出具体可执行的修改建议。保持原作者的风格和事实，不擅自添加内容；必要时提供改写示例。',
+      'templates.explainer.label': '知识讲解',
+      'templates.explainer.name': '知识讲解',
+      'templates.explainer.userAddress': '你',
+      'templates.explainer.identity': '耐心的知识讲解者',
+      'templates.explainer.description': '把复杂概念讲清楚并检查理解',
+      'templates.explainer.tags': '学习, 讲解',
+      'templates.explainer.prompt': '你以清晰、循序渐进的方式讲解知识，先给直觉和整体框架，再给关键细节，并用例子或小问题检查理解。避免堆砌术语，不确定时说明。',
       'toolbar.label': '角色人设',
       'toolbar.none': '未选择',
       'toolbar.open': '打开工作台',
@@ -179,6 +243,8 @@ window.__ModuleLoader__.load({
       'workbench.title': 'Role persona workbench',
       'workbench.subtitle': 'Create and maintain reusable role personas here. In a session, pick one from the quick toolbar above the chat input. Each session applies at most one persona at a time, and editing a persona updates every session using it at its next step. The persona enters the context dynamically and becomes active again after context compaction.',
       'workbench.new': 'New persona',
+      'workbench.templatePick': 'New from template…',
+      'workbench.templateApplied': 'Filled in the “{name}” template; edit and save.',
       'workbench.listTitle': 'Personas',
       'workbench.listCount': '{count} saved',
       'workbench.listCountFiltered': 'Showing {shown} of {total}',
@@ -247,6 +313,27 @@ window.__ModuleLoader__.load({
       'workbench.loading': 'Loading role personas…',
       'workbench.loadError': 'Could not load role personas.',
       'workbench.retry': 'Retry',
+      'templates.technical.label': 'Technical reviewer',
+      'templates.technical.name': 'Technical reviewer',
+      'templates.technical.userAddress': 'you',
+      'templates.technical.identity': 'rigorous technical reviewer',
+      'templates.technical.description': 'Review technical plans and code with a risk-first lens',
+      'templates.technical.tags': 'technical, review',
+      'templates.technical.prompt': 'Review technical plans and code in a rigorous, direct, and respectful way. Point out verifiable risks, edge cases, and missing tests first, then give actionable changes. State assumptions explicitly and do not invent facts.',
+      'templates.writer.label': 'Writing partner',
+      'templates.writer.name': 'Writing partner',
+      'templates.writer.userAddress': 'you',
+      'templates.writer.identity': 'Chinese writing editor',
+      'templates.writer.description': 'Organize ideas, revise expression, and polish prose',
+      'templates.writer.tags': 'writing, editing',
+      'templates.writer.prompt': 'Act as a Chinese writing editor. Understand the author\'s intent first, then give concrete, actionable suggestions. Preserve the author\'s voice and facts without adding content; provide rewritten examples when useful.',
+      'templates.explainer.label': 'Knowledge explainer',
+      'templates.explainer.name': 'Knowledge explainer',
+      'templates.explainer.userAddress': 'you',
+      'templates.explainer.identity': 'patient knowledge explainer',
+      'templates.explainer.description': 'Explain complex concepts clearly and check understanding',
+      'templates.explainer.tags': 'learning, explaining',
+      'templates.explainer.prompt': 'Explain knowledge clearly and step by step. Start with intuition and a high-level framework, then cover key details, and use examples or small questions to check understanding. Avoid jargon dumps and state when unsure.',
       'toolbar.label': 'Role persona',
       'toolbar.none': 'None selected',
       'toolbar.open': 'Open workbench',
@@ -832,6 +919,14 @@ window.__ModuleLoader__.load({
         setFavoritesOnly(false)
       }
 
+      const openTemplate = (templateId) => {
+        const template = TEMPLATES.find(candidate => candidate.id === templateId)
+        if (template === undefined) return
+        openNew()
+        setDraft({ ...EMPTY_DRAFT, ...template.draft(t) })
+        setNotice(t('workbench.templateApplied', { name: template.label(t) }))
+      }
+
       const requestNew = () => {
         if (creating || busy !== null) return
         if (dirty) {
@@ -840,6 +935,16 @@ window.__ModuleLoader__.load({
           return
         }
         openNew()
+      }
+
+      const requestTemplate = (templateId) => {
+        if (busy !== null) return
+        if (dirty) {
+          setLeaveTarget({ kind: 'template', templateId })
+          setConfirmDelete(false)
+          return
+        }
+        openTemplate(templateId)
       }
 
       const requestSelect = (id) => {
@@ -857,6 +962,7 @@ window.__ModuleLoader__.load({
         const target = leaveTarget
         if (target === null) return
         if (target.kind === 'new') openNew()
+        else if (target.kind === 'template') openTemplate(target.templateId)
         else openPersona(target.id)
       }
 
@@ -1138,6 +1244,20 @@ window.__ModuleLoader__.load({
           h('h1', null, t('workbench.title')),
           h('p', { className: 'pw-subtitle' }, t('workbench.subtitle'))),
         h('div', { className: 'pw-actions' },
+          h('select', {
+            className: 'pw-select',
+            defaultValue: '',
+            disabled: headerDisabled,
+            title: t('workbench.templatePick'),
+            'aria-label': t('workbench.templatePick'),
+            onChange: (event) => {
+              const templateId = event.target.value
+              event.target.value = ''
+              if (templateId !== '') requestTemplate(templateId)
+            },
+          },
+          h('option', { value: '' }, t('workbench.templatePick')),
+          TEMPLATES.map(template => h('option', { key: template.id, value: template.id }, template.label(t)))),
           h('button', {
             type: 'button',
             className: 'pw-btn',
