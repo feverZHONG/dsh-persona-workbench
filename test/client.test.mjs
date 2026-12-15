@@ -13,7 +13,7 @@ eval(readFileSync(new URL('../client.js', import.meta.url), 'utf8'))
 
 const hooks = { useEffect() {}, useMemo() {}, useRef() {}, useState() {} }
 const module = loaded.factory(() => ({ createElement() {}, ...hooks }))
-const { PERSONA_JSON_TEMPLATE, parseProfileJson, parseProfileText } = module.__test
+const { PERSONA_JSON_TEMPLATE, parseProfileJson, parseProfileText, draftFromImportPreview } = module.__test
 
 const template = parseProfileJson(JSON.stringify(PERSONA_JSON_TEMPLATE))
 assert.equal(template.draft.name, 'Lia')
@@ -25,6 +25,24 @@ assert.equal(template.draft.tagsText, 'example, friendly')
 assert.equal(template.draft.dialogues.length, 1)
 assert.ok(template.draft.prompt.length > 0)
 assert.ok(template.filledCount > 0)
+assert.ok(template.filledFields.includes('tagsText'))
+
+const selectedPreview = draftFromImportPreview({
+  draft: { ...template.draft, relationship: 'other', blockEmoji: true },
+  included: {
+    name: true,
+    tagsText: true,
+    relationship: false,
+    prompt: false,
+    blockEmoji: true,
+  },
+})
+assert.equal(selectedPreview.name, 'Lia')
+assert.equal(selectedPreview.tagsText, 'example, friendly')
+assert.equal(selectedPreview.relationship, '')
+assert.equal(selectedPreview.prompt, '')
+assert.equal(selectedPreview.blockEmoji, true)
+assert.equal(selectedPreview.gender, 'undisclosed')
 
 const aliases = parseProfileJson(JSON.stringify({
   角色名字: '莉娅',

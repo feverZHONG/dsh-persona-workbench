@@ -368,7 +368,7 @@ window.__ModuleLoader__.load({
         const tags = normalizeProfileTags(fields.tags)
         if (tags.length > 0) {
           partial.tagsText = tagsToText(tags)
-          filled.add('tags')
+          filled.add('tagsText')
         }
       }
       if ('dialogues' in fields) {
@@ -517,6 +517,85 @@ window.__ModuleLoader__.load({
           return new TextDecoder('utf-8').decode(buffer).replace(/^\uFEFF/, '')
         }
       }
+    }
+
+    const IMPORT_FIELD_DEFS = [
+      { field: 'name', label: 'workbench.nameLabel', kind: 'text', required: true, maxLength: LIMITS.name },
+      { field: 'userAddress', label: 'workbench.userAddressLabel', kind: 'text', required: true, maxLength: LIMITS.userAddress },
+      { field: 'prompt', label: 'workbench.promptLabel', kind: 'textarea', required: true, maxLength: LIMITS.prompt, tall: true },
+      { field: 'avatar', label: 'workbench.avatarLabel', kind: 'avatar' },
+      {
+        field: 'gender',
+        label: 'workbench.genderLabel',
+        kind: 'select',
+        options: [
+          ['male', 'workbench.genderMale'],
+          ['female', 'workbench.genderFemale'],
+          ['undisclosed', 'workbench.genderUndisclosed'],
+        ],
+      },
+      {
+        field: 'characterType',
+        label: 'workbench.characterTypeLabel',
+        kind: 'select',
+        options: [
+          ['', 'workbench.characterTypeUnset'],
+          ['original', 'workbench.characterTypeOriginal'],
+          ['fanwork', 'workbench.characterTypeFanwork'],
+          ['idol', 'workbench.characterTypeIdol'],
+          ['historical', 'workbench.characterTypeHistorical'],
+          ['ai-tool', 'workbench.characterTypeAiTool'],
+          ['other', 'workbench.characterTypeOther'],
+        ],
+      },
+      { field: 'identity', label: 'workbench.identityLabel', kind: 'text', maxLength: LIMITS.identity },
+      { field: 'description', label: 'workbench.descriptionLabel', kind: 'text', maxLength: LIMITS.description },
+      {
+        field: 'relationship',
+        label: 'workbench.relationshipLabel',
+        kind: 'select',
+        options: [
+          ['', 'workbench.relationshipUnset'],
+          ['lover', 'workbench.relationshipLover'],
+          ['friend', 'workbench.relationshipFriend'],
+          ['family', 'workbench.relationshipFamily'],
+          ['pet', 'workbench.relationshipPet'],
+          ['other', 'workbench.relationshipOther'],
+        ],
+      },
+      { field: 'selfAddress', label: 'workbench.selfAddressLabel', kind: 'text', maxLength: LIMITS.selfAddress },
+      { field: 'deviceAddress', label: 'workbench.deviceAddressLabel', kind: 'text', maxLength: LIMITS.deviceAddress },
+      { field: 'greeting', label: 'workbench.greetingLabel', kind: 'textarea', maxLength: LIMITS.greeting },
+      { field: 'dialogues', label: 'workbench.dialoguesLabel', kind: 'dialogues' },
+      { field: 'voice', label: 'workbench.voiceLabel', kind: 'text', maxLength: LIMITS.voice },
+      { field: 'blockEmoji', label: 'workbench.blockEmojiLabel', kind: 'boolean' },
+      { field: 'blockTime', label: 'workbench.blockTimeLabel', kind: 'boolean' },
+      { field: 'tagsText', label: 'workbench.tagsLabel', kind: 'text' },
+      { field: 'favorite', label: 'workbench.favoriteLabel', kind: 'boolean' },
+    ]
+
+    function draftFromImportPreview(preview) {
+      const draft = { ...EMPTY_DRAFT }
+      if (preview === null || typeof preview !== 'object' || preview.included === null || typeof preview.included !== 'object') {
+        return draft
+      }
+      for (const [field, included] of Object.entries(preview.included)) {
+        if (included !== true) continue
+        if (field === 'dialogues') {
+          draft.dialogues = preview.draft !== null
+            && typeof preview.draft === 'object'
+            && Array.isArray(preview.draft.dialogues)
+            ? preview.draft.dialogues.map(item => ({ ...item }))
+            : []
+        } else if (field === 'blockEmoji' || field === 'blockTime' || field === 'favorite') {
+          draft[field] = true
+        } else if (Object.prototype.hasOwnProperty.call(EMPTY_DRAFT, field)) {
+          draft[field] = preview.draft !== null && typeof preview.draft === 'object'
+            ? preview.draft[field]
+            : undefined
+        }
+      }
+      return draft
     }
 
     const TEMPLATES = [
@@ -681,6 +760,16 @@ window.__ModuleLoader__.load({
       'workbench.importProfileBusy': '解析中…',
       'workbench.importProfileTitle': '从 JSON / Markdown / TXT 文件生成新草稿',
       'workbench.profileImported': '已从文件生成草稿，填入 {count} 项；请检查后保存。',
+      'workbench.importPreviewTitle': '导入预览',
+      'workbench.importPreviewFile': '文件：{name}',
+      'workbench.importPreviewHint': '检查识别结果。取消勾选可忽略字段；应用后会新建一个未保存草稿，不会修改已保存的人设。',
+      'workbench.importPreviewCount': '已识别 {count} 个字段，已选择 {selected} 个',
+      'workbench.importPreviewApply': '应用到编辑表单',
+      'workbench.importPreviewCancel': '取消',
+      'workbench.importPreviewMissing': '仍缺少必填字段：{fields}。应用后请补全。',
+      'workbench.importPreviewDirty': '当前有未保存修改。应用导入会替换当前草稿，已保存的人设不会被修改。',
+      'workbench.importPreviewReplace': '替换当前草稿并应用',
+      'workbench.importPreviewBack': '返回预览',
       'workbench.jsonTemplate': 'JSON 模板',
       'workbench.jsonTemplateTitle': '下载单个人设的 JSON 模板（用于“导入资料”）',
       'workbench.jsonTemplateDownloaded': '已下载 JSON 模板。',
@@ -703,9 +792,7 @@ window.__ModuleLoader__.load({
       'workbench.dirty': '有未保存的修改',
       'workbench.leaveTitle': '当前有未保存的修改。',
       'workbench.leaveBody': '放弃这些修改并切换？',
-      'workbench.leaveProfileBody': '放弃这些修改并从文件生成新草稿？',
       'workbench.leaveDiscard': '放弃并切换',
-      'workbench.leaveProfileDiscard': '放弃并导入',
       'workbench.leaveStay': '继续编辑',
       'workbench.usage': '已选择该人设的会话：{count}',
       'workbench.saved': '已保存“{name}”。使用该人设的会话会在下一步同步更新。',
@@ -895,6 +982,16 @@ window.__ModuleLoader__.load({
       'workbench.importProfileBusy': 'Reading…',
       'workbench.importProfileTitle': 'Generate a new draft from a JSON, Markdown, or TXT file',
       'workbench.profileImported': 'Generated a draft from the file and filled {count} field(s). Review and save.',
+      'workbench.importPreviewTitle': 'Import preview',
+      'workbench.importPreviewFile': 'File: {name}',
+      'workbench.importPreviewHint': 'Review the recognized fields. Uncheck any field to ignore it. Applying creates a new unsaved draft and does not modify saved personas.',
+      'workbench.importPreviewCount': 'Recognized {count} field(s), selected {selected}.',
+      'workbench.importPreviewApply': 'Apply to editor',
+      'workbench.importPreviewCancel': 'Cancel',
+      'workbench.importPreviewMissing': 'Still missing required fields: {fields}. Fill them in after applying.',
+      'workbench.importPreviewDirty': 'You have unsaved changes. Applying the import replaces the current draft; saved personas are not changed.',
+      'workbench.importPreviewReplace': 'Replace draft and apply',
+      'workbench.importPreviewBack': 'Back to preview',
       'workbench.jsonTemplate': 'JSON template',
       'workbench.jsonTemplateTitle': 'Download the single-persona JSON template (for Import profile)',
       'workbench.jsonTemplateDownloaded': 'JSON template downloaded.',
@@ -917,9 +1014,7 @@ window.__ModuleLoader__.load({
       'workbench.dirty': 'Unsaved changes',
       'workbench.leaveTitle': 'You have unsaved changes.',
       'workbench.leaveBody': 'Discard them and switch?',
-      'workbench.leaveProfileBody': 'Discard them and generate a new draft from the file?',
       'workbench.leaveDiscard': 'Discard and switch',
-      'workbench.leaveProfileDiscard': 'Discard and import',
       'workbench.leaveStay': 'Keep editing',
       'workbench.usage': 'Sessions that selected this persona: {count}',
       'workbench.saved': 'Saved “{name}”. Sessions using it update on their next step.',
@@ -1313,6 +1408,15 @@ window.__ModuleLoader__.load({
 .pw-dialogueColumn { display:flex; flex:1 1 160px; flex-direction:column; gap:4px; min-width:140px; }
 .pw-dialogueColumn label { display:block; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; font-weight:500; }
 .pw-dialogueRemove { flex:none; }
+.pw-importPreviewFile { display:block; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; overflow-wrap:anywhere; }
+.pw-importPreview .pw-editorHeader { flex-wrap:wrap; }
+.pw-importPreviewCount { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-importFields { display:flex; flex-direction:column; gap:14px; }
+.pw-importField { display:flex; flex-direction:column; gap:8px; padding-top:14px; border-top:1px solid var(--dsw-alias-border-l1); }
+.pw-importField:first-child { padding-top:0; border-top:0; }
+.pw-importField .pw-check { color:var(--dsw-alias-label-primary); font-size:13px; line-height:20px; font-weight:500; }
+.pw-importFieldName { color:inherit; }
+.pw-importDialogues { display:flex; flex-direction:column; gap:8px; }
 `
 
     function PersonaGlyph({ size }) {
@@ -1421,6 +1525,101 @@ window.__ModuleLoader__.load({
         h('div', { className: 'pw-toolbarInner', role: 'group', 'aria-label': t('toolbar.label') }, children))
     }
 
+    function ImportPreviewField(props) {
+      const { definition, draft, included, locked, t, onToggle, onChange, onDialogueChange, onAddDialogue, onRemoveDialogue } = props
+      const label = t(definition.label)
+      const requiredMark = definition.required === true
+        ? h('span', { className: 'pw-required', title: t('workbench.required'), 'aria-hidden': true }, '*')
+        : null
+      const disabled = locked || !included
+      const head = h('label', { className: definition.kind === 'boolean' ? 'pw-check' : 'pw-check pw-importInclude' },
+        h('input', {
+          type: 'checkbox',
+          checked: included,
+          disabled: locked,
+          onChange: () => onToggle(definition.field),
+        }),
+        h('span', { className: 'pw-importFieldName' }, label, requiredMark))
+      if (definition.kind === 'boolean') {
+        return h('div', { className: 'pw-importField pw-importFieldBoolean' }, head)
+      }
+      let control = null
+      if (definition.kind === 'text') {
+        control = h('input', {
+          className: 'pw-input',
+          type: 'text',
+          value: typeof draft[definition.field] === 'string' ? draft[definition.field] : '',
+          maxLength: definition.maxLength,
+          disabled,
+          'aria-label': label,
+          onChange: (event) => onChange(definition.field, event.target.value),
+        })
+      } else if (definition.kind === 'textarea') {
+        control = h('textarea', {
+          className: definition.tall === true ? 'pw-textarea' : 'pw-textarea pw-textareaShort',
+          value: typeof draft[definition.field] === 'string' ? draft[definition.field] : '',
+          maxLength: definition.maxLength,
+          disabled,
+          'aria-label': label,
+          onChange: (event) => onChange(definition.field, event.target.value),
+        })
+      } else if (definition.kind === 'select') {
+        control = h('select', {
+          className: 'pw-input',
+          value: typeof draft[definition.field] === 'string' ? draft[definition.field] : '',
+          disabled,
+          'aria-label': label,
+          onChange: (event) => onChange(definition.field, event.target.value),
+        }, definition.options.map(([value, labelKey]) => h('option', { key: value, value }, t(labelKey))))
+      } else if (definition.kind === 'avatar') {
+        control = h('div', { className: 'pw-avatarRow' },
+          typeof draft.avatar === 'string' && draft.avatar.length > 0
+            ? h('img', { className: 'pw-avatarImage', src: draft.avatar, alt: label })
+            : null)
+      } else if (definition.kind === 'dialogues') {
+        const dialogues = Array.isArray(draft.dialogues) ? draft.dialogues : []
+        control = h('div', { className: 'pw-importDialogues' },
+          h('div', { className: 'pw-dialogueList' },
+            dialogues.map((dialogue, index) => h('div', { key: index, className: 'pw-dialogueRow' },
+              h('div', { className: 'pw-dialogueColumn' },
+                h('label', { htmlFor: `pw-import-dialogue-q-${index}` }, `Q${index + 1}`),
+                h('textarea', {
+                  id: `pw-import-dialogue-q-${index}`,
+                  className: 'pw-textarea pw-textareaShort',
+                  disabled,
+                  value: dialogue.question,
+                  maxLength: LIMITS.dialogueLength,
+                  onChange: (event) => onDialogueChange(index, 'question', event.target.value),
+                })),
+              h('div', { className: 'pw-dialogueColumn' },
+                h('label', { htmlFor: `pw-import-dialogue-a-${index}` }, `A${index + 1}`),
+                h('textarea', {
+                  id: `pw-import-dialogue-a-${index}`,
+                  className: 'pw-textarea pw-textareaShort',
+                  disabled,
+                  value: dialogue.answer,
+                  maxLength: LIMITS.dialogueLength,
+                  onChange: (event) => onDialogueChange(index, 'answer', event.target.value),
+                })),
+              h('button', {
+                type: 'button',
+                className: 'pw-btn pw-btnDanger pw-dialogueRemove',
+                disabled,
+                onClick: () => onRemoveDialogue(index),
+              }, t('workbench.removeDialogue'))))),
+          h('div', { className: 'pw-actions' },
+            h('button', {
+              type: 'button',
+              className: 'pw-btn',
+              disabled: disabled || dialogues.length >= LIMITS.dialogueCount,
+              onClick: onAddDialogue,
+            }, t('workbench.addDialogue'))))
+      }
+      return h('div', { className: 'pw-importField' },
+        head,
+        control)
+    }
+
     function PersonaWorkbenchPage(props) {
       const { usePersonaWorkbench, savePersona, previewPersona, importPersonas, deletePersona, retryLoad, clearFocusPersona, t } = props
       const state = usePersonaWorkbench(snapshot => snapshot)
@@ -1438,6 +1637,8 @@ window.__ModuleLoader__.load({
       const [query, setQuery] = useState('')
       const [favoritesOnly, setFavoritesOnly] = useState(false)
       const [voiceCatalog, setVoiceCatalog] = useState({ status: 'loading', providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' })
+      const [importPreview, setImportPreview] = useState(null)
+      const [previewReplaceConfirm, setPreviewReplaceConfirm] = useState(false)
       const confirmCancelRef = useRef(null)
       const deleteButtonRef = useRef(null)
       const fileInputRef = useRef(null)
@@ -1645,24 +1846,6 @@ window.__ModuleLoader__.load({
         setNotice(t('workbench.templateApplied', { name: template.label(t) }))
       }
 
-      const openImportedDraft = (result) => {
-        const importedDraft = result.draft
-        setCreating(true)
-        setSelectedId(null)
-        setDraft({
-          ...EMPTY_DRAFT,
-          ...importedDraft,
-          dialogues: Array.isArray(importedDraft.dialogues) ? importedDraft.dialogues.map(item => ({ ...item })) : [],
-        })
-        setBaseRevision(null)
-        setLeaveTarget(null)
-        setConfirmDelete(false)
-        setActionError(null)
-        setQuery('')
-        setFavoritesOnly(false)
-        setNotice(t('workbench.profileImported', { count: result.filledCount }))
-      }
-
       const requestNew = () => {
         if (creating || busy !== null) return
         if (dirty) {
@@ -1699,7 +1882,6 @@ window.__ModuleLoader__.load({
         if (target === null) return
         if (target.kind === 'new') openNew()
         else if (target.kind === 'template') openTemplate(target.templateId)
-        else if (target.kind === 'profile') openImportedDraft(target)
         else openPersona(target.id)
       }
 
@@ -1951,16 +2133,119 @@ window.__ModuleLoader__.load({
         try {
           const text = await readProfileFileText(file)
           const result = extension === 'json' ? parseProfileJson(text) : parseProfileText(text)
-          if (dirty) {
-            setLeaveTarget({ kind: 'profile', draft: result.draft, filledCount: result.filledCount })
-            return
+          const included = {}
+          const knownFields = new Set(IMPORT_FIELD_DEFS.map(definition => definition.field))
+          for (const field of result.filledFields) {
+            const property = field === 'tags' ? 'tagsText' : field
+            if (knownFields.has(property)) included[property] = true
           }
-          openImportedDraft(result)
+          if (Object.keys(included).length === 0) throw errorWithCode('profile-invalid')
+          setImportPreview({
+            fileName: file.name,
+            draft: {
+              ...result.draft,
+              dialogues: Array.isArray(result.draft.dialogues) ? result.draft.dialogues.map(item => ({ ...item })) : [],
+            },
+            included,
+          })
+          setPreviewReplaceConfirm(false)
+          setConfirmDelete(false)
         } catch (error) {
           setActionError(error && typeof error.code === 'string' ? error : errorWithCode('profile-invalid'))
         } finally {
           setBusy(null)
         }
+      }
+
+      const updateImportPreviewField = (field, value) => {
+        setImportPreview(current => current === null
+          ? current
+          : ({ ...current, draft: { ...current.draft, [field]: value } }))
+      }
+
+      const updateImportDialogue = (index, key, value) => {
+        setImportPreview(current => {
+          if (current === null) return current
+          return {
+            ...current,
+            draft: {
+              ...current.draft,
+              dialogues: current.draft.dialogues.map((item, itemIndex) => itemIndex === index
+                ? { ...item, [key]: value }
+                : item),
+            },
+          }
+        })
+      }
+
+      const addImportDialogue = () => {
+        setImportPreview(current => current === null
+          ? current
+          : ({
+            ...current,
+            draft: {
+              ...current.draft,
+              dialogues: [...current.draft.dialogues, { question: '', answer: '' }],
+            },
+          }))
+      }
+
+      const removeImportDialogue = (index) => {
+        setImportPreview(current => current === null
+          ? current
+          : ({
+            ...current,
+            draft: {
+              ...current.draft,
+              dialogues: current.draft.dialogues.filter((_, itemIndex) => itemIndex !== index),
+            },
+          }))
+      }
+
+      const toggleImportField = (field) => {
+        setImportPreview(current => current === null
+          ? current
+          : ({
+            ...current,
+            included: { ...current.included, [field]: !current.included[field] },
+          }))
+      }
+
+      const cancelImportPreview = () => {
+        setImportPreview(null)
+        setPreviewReplaceConfirm(false)
+      }
+
+      const finishImportPreview = () => {
+        if (importPreview === null) return
+        const selected = draftFromImportPreview(importPreview)
+        const count = Object.values(importPreview.included).filter(Boolean).length
+        setCreating(true)
+        setSelectedId(null)
+        setDraft(selected)
+        setBaseRevision(null)
+        setImportPreview(null)
+        setPreviewReplaceConfirm(false)
+        setLeaveTarget(null)
+        setConfirmDelete(false)
+        setActionError(null)
+        setQuery('')
+        setFavoritesOnly(false)
+        setNotice(t('workbench.profileImported', { count }))
+      }
+
+      const applyImportPreview = () => {
+        if (importPreview === null || busy !== null || pending > 0) return
+        if (Object.values(importPreview.included).every(included => included !== true)) return
+        if (dirty) {
+          setPreviewReplaceConfirm(true)
+          return
+        }
+        finishImportPreview()
+      }
+
+      const confirmReplaceImport = () => {
+        if (previewReplaceConfirm) finishImportPreview()
       }
 
       const handleJsonTemplateDownload = () => {
@@ -2086,7 +2371,7 @@ window.__ModuleLoader__.load({
         setConfirmDelete(false)
       }
 
-      const headerDisabled = status !== 'ready' || busy !== null || pending > 0
+      const headerDisabled = status !== 'ready' || busy !== null || pending > 0 || importPreview !== null
       const header = h('header', { className: 'pw-heading' },
         h('div', { className: 'pw-headingText' },
           h('h1', null, t('workbench.title')),
@@ -2194,7 +2479,7 @@ window.__ModuleLoader__.load({
               type: 'button',
               className: isSelected ? 'pw-row pw-rowActive' : 'pw-row',
               'aria-pressed': isSelected,
-              disabled: busy !== null || pending > 0,
+              disabled: busy !== null || pending > 0 || importPreview !== null,
               onClick: () => { requestSelect(persona.id) },
             },
             h('span', { className: 'pw-rowTitle', title: persona.name },
@@ -2237,7 +2522,79 @@ window.__ModuleLoader__.load({
           listChildren)
 
         let editor
-        if (creating || selected !== undefined) {
+        if (importPreview !== null) {
+          const previewLocked = busy !== null || pending > 0 || previewReplaceConfirm
+          const previewSelectedDraft = draftFromImportPreview(importPreview)
+          const selectedCount = Object.values(importPreview.included).filter(included => included === true).length
+          const recognizedCount = Object.keys(importPreview.included).length
+          const fieldDefinitions = IMPORT_FIELD_DEFS.filter(definition =>
+            Object.prototype.hasOwnProperty.call(importPreview.included, definition.field))
+          const missingRequired = IMPORT_FIELD_DEFS
+            .filter(definition => definition.required === true
+              && (typeof previewSelectedDraft[definition.field] !== 'string'
+                || previewSelectedDraft[definition.field].trim().length === 0))
+            .map(definition => t(definition.label))
+          const applyDisabled = previewLocked || selectedCount === 0
+
+          editor = h('section', {
+            className: 'pw-card pw-editor pw-importPreview',
+            'aria-label': t('workbench.importPreviewTitle'),
+          },
+            h('div', { className: 'pw-editorHeader' },
+              h('div', null,
+                h('h2', null, t('workbench.importPreviewTitle')),
+                h('span', { className: 'pw-importPreviewFile' }, t('workbench.importPreviewFile', { name: importPreview.fileName }))),
+              h('span', { className: 'pw-importPreviewCount' }, t('workbench.importPreviewCount', { count: recognizedCount, selected: selectedCount }))),
+            h('p', { className: 'pw-hint' }, t('workbench.importPreviewHint')),
+            missingRequired.length > 0
+              ? h('div', { className: 'pw-callout' },
+                h('p', null, t('workbench.importPreviewMissing', { fields: missingRequired.join(', ') })))
+              : null,
+            h('div', { className: 'pw-importFields' },
+              fieldDefinitions.map(definition => h(ImportPreviewField, {
+                key: definition.field,
+                definition,
+                draft: importPreview.draft,
+                included: importPreview.included[definition.field] === true,
+                locked: previewLocked,
+                t,
+                onToggle: toggleImportField,
+                onChange: updateImportPreviewField,
+                onDialogueChange: updateImportDialogue,
+                onAddDialogue: addImportDialogue,
+                onRemoveDialogue: removeImportDialogue,
+              }))),
+            previewReplaceConfirm
+              ? h('div', { className: 'pw-callout', role: 'group', 'aria-label': t('workbench.importPreviewDirty') },
+                h('p', null, t('workbench.importPreviewDirty')),
+                h('div', { className: 'pw-actions' },
+                  h('button', {
+                    type: 'button',
+                    className: 'pw-btn pw-btnPrimary',
+                    disabled: busy !== null || pending > 0,
+                    onClick: confirmReplaceImport,
+                  }, t('workbench.importPreviewReplace')),
+                  h('button', {
+                    type: 'button',
+                    className: 'pw-btn',
+                    disabled: busy !== null || pending > 0,
+                    onClick: () => { setPreviewReplaceConfirm(false) },
+                  }, t('workbench.importPreviewBack'))))
+              : h('div', { className: 'pw-actions' },
+                h('button', {
+                  type: 'button',
+                  className: 'pw-btn pw-btnPrimary',
+                  disabled: applyDisabled,
+                  onClick: applyImportPreview,
+                }, t('workbench.importPreviewApply')),
+                h('button', {
+                  type: 'button',
+                  className: 'pw-btn',
+                  disabled: busy !== null || pending > 0,
+                  onClick: cancelImportPreview,
+                }, t('workbench.importPreviewCancel')))
+          )
+        } else if (creating || selected !== undefined) {
           const title = creating ? t('workbench.newTitle') : t('workbench.editTitle')
           const locked = busy !== null || pending > 0
           const requiredFieldsReady = draft.name.trim().length > 0
@@ -2262,9 +2619,9 @@ window.__ModuleLoader__.load({
             editorChildren.push(h('div', { key: 'leave', className: 'pw-callout' },
               h('div', null,
                 h('strong', null, t('workbench.leaveTitle')),
-                h('p', null, t(leaveTarget.kind === 'profile' ? 'workbench.leaveProfileBody' : 'workbench.leaveBody'))),
+                h('p', null, t('workbench.leaveBody'))),
               h('div', { className: 'pw-actions' },
-                h('button', { type: 'button', className: 'pw-btn pw-btnPrimary', onClick: applyLeave }, t(leaveTarget.kind === 'profile' ? 'workbench.leaveProfileDiscard' : 'workbench.leaveDiscard')),
+                h('button', { type: 'button', className: 'pw-btn pw-btnPrimary', onClick: applyLeave }, t('workbench.leaveDiscard')),
                 h('button', { type: 'button', className: 'pw-btn', onClick: () => { setLeaveTarget(null) } }, t('workbench.leaveStay')))))
           }
 
@@ -2963,6 +3320,7 @@ window.__ModuleLoader__.load({
         parseProfileJson,
         parseProfileText,
         buildImportedDraft,
+        draftFromImportPreview,
       },
     }
   },
