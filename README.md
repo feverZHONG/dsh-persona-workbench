@@ -2,7 +2,7 @@
 
 DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维护人设，在会话输入框上方快速切换；每个会话同一时间只应用一个人设，上下文压缩后仍然生效。界面采用扁平化设计。
 
-> **v1.15.1（2026-12-15）适配 DSH 0.3.0-rc.2**：AI 一键导入同步当前字段，并忽略已移除的角色类型、设备称呼、开场白、对外简介、星座和 MBTI，避免写入详细设定。
+> **v1.15.2（2026-12-15）适配 DSH 0.3.0-rc.2**：精简 AI 一键导入的界面说明，只保留模型填写、字段整理、草稿和发送范围等关键信息。
 
 ## 功能
 
@@ -72,4 +72,4 @@ node test/host.test.mjs
 
 ---
 
-*DSH 角色人设工作台 · v1.15.1 · [feverZHONG](https://github.com/feverZHONG)*
+*DSH 角色人设工作台 · v1.15.2 · [feverZHONG](https://github.com/feverZHONG)*
