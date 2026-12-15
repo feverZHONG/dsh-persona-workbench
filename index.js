@@ -599,12 +599,12 @@ function zodiacForBirthday(birthday) {
   if (month === 3) return day <= 20 ? 'pisces' : 'aries'
   if (month === 4) return day <= 19 ? 'aries' : 'taurus'
   if (month === 5) return day <= 20 ? 'taurus' : 'gemini'
-  if (month === 6) return day <= 21 ? 'gemini' : 'cancer'
+  if (month === 6) return day <= 20 ? 'gemini' : 'cancer'
   if (month === 7) return day <= 22 ? 'cancer' : 'leo'
   if (month === 8) return day <= 22 ? 'leo' : 'virgo'
   if (month === 9) return day <= 22 ? 'virgo' : 'libra'
-  if (month === 10) return day <= 23 ? 'libra' : 'scorpio'
-  if (month === 11) return day <= 22 ? 'scorpio' : 'sagittarius'
+  if (month === 10) return day <= 22 ? 'libra' : 'scorpio'
+  if (month === 11) return day <= 21 ? 'scorpio' : 'sagittarius'
   return day <= 21 ? 'sagittarius' : 'capricorn'
 }
 
@@ -975,14 +975,51 @@ async function runAiImport(ctx, body, signal) {
     options.reasoningEffort = selection.reasoningEffort
   }
   if (signal !== undefined) options.signal = signal
-  let text = ''
+  const parts = new Map()
+  let finished = false
+  const partFor = (index, type) => {
+    let part = parts.get(index)
+    if (part === undefined) {
+      part = { type, text: '', block: null }
+      parts.set(index, part)
+    }
+    return part
+  }
   try {
     for await (const chunk of llm.stream(options)) {
       if (signal?.aborted) throw new ApiError(499, 'ai-cancelled', 'AI import was cancelled.')
       if (!isRecord(chunk)) continue
-      if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
-        text += chunk.text
-      } else if (chunk.type === 'finish') {
+      if (finished) {
+        if (chunk.type === 'finish') {
+          throw new ApiError(502, 'ai-invalid-output', 'The AI response contained more than one finish event.')
+        }
+        continue
+      }
+      if (chunk.type === 'block-start') {
+        if (typeof chunk.index === 'number') {
+          partFor(chunk.index, typeof chunk.blockType === 'string' ? chunk.blockType : '')
+        }
+        continue
+      }
+      if (chunk.type === 'text-delta') {
+        if (typeof chunk.index === 'number' && typeof chunk.text === 'string') {
+          const part = partFor(chunk.index, 'text')
+          if (part.block === null && part.type === 'text') part.text += chunk.text
+        }
+        continue
+      }
+      if (chunk.type === 'block-end') {
+        if (typeof chunk.index === 'number' && isRecord(chunk.block)) {
+          const part = partFor(chunk.index, typeof chunk.block.type === 'string' ? chunk.block.type : '')
+          if (part.block === null) {
+            part.block = chunk.block
+            part.type = typeof chunk.block.type === 'string' ? chunk.block.type : part.type
+          }
+        }
+        continue
+      }
+      if (chunk.type === 'finish') {
+        finished = true
         const kind = isRecord(chunk.reason) && typeof chunk.reason.kind === 'string' ? chunk.reason.kind : ''
         if (kind === 'error' || kind === 'aborted') {
           throw new ApiError(502, 'ai-failed', 'The AI model call failed.')
@@ -990,7 +1027,7 @@ async function runAiImport(ctx, body, signal) {
         if (kind === 'max-tokens') {
           throw new ApiError(502, 'ai-truncated', 'The AI response was truncated before valid JSON was complete.')
         }
-        if (kind !== '' && kind !== 'stop' && kind !== 'tool-calls') {
+        if (kind !== 'stop') {
           throw new ApiError(502, 'ai-invalid-output', 'The AI response did not complete normally.')
         }
       }
@@ -1002,6 +1039,17 @@ async function runAiImport(ctx, body, signal) {
     throw new ApiError(502, 'ai-failed', 'The AI model call failed.')
   }
   if (signal?.aborted) throw new ApiError(499, 'ai-cancelled', 'AI import was cancelled.')
+  if (!finished) {
+    throw new ApiError(502, 'ai-invalid-output', 'The AI response ended without a finish reason.')
+  }
+  let text = ''
+  for (const part of parts.values()) {
+    if (part.block !== null) {
+      if (part.block.type === 'text' && typeof part.block.text === 'string') text += part.block.text
+    } else if (part.type === 'text') {
+      text += part.text
+    }
+  }
   const json = extractAiJson(text)
   if (json === null) throw new ApiError(502, 'ai-invalid-output', 'The AI response could not be parsed as persona JSON.')
   return { text: json }

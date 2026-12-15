@@ -13,7 +13,20 @@ eval(readFileSync(new URL('../client.js', import.meta.url), 'utf8'))
 
 const hooks = { useEffect() {}, useMemo() {}, useRef() {}, useState() {} }
 const module = loaded.factory(() => ({ createElement() {}, ...hooks }))
-const { PERSONA_JSON_TEMPLATE, buildAiImportPayload, aiDraftIssues, parseProfileJson, parseProfileText, draftFromImportPreview } = module.__test
+const {
+  PERSONA_JSON_TEMPLATE,
+  buildAiImportPayload,
+  aiDraftIssues,
+  resolveDraftBaseline,
+  dialogueError,
+  relationshipNetworkError,
+  zodiacForBirthday,
+  parseAiImportResponse,
+  parseProfileJson,
+  parseProfileText,
+  draftFromImportPreview,
+  createWorkbenchStore,
+} = module.__test
 
 const template = parseProfileJson(JSON.stringify(PERSONA_JSON_TEMPLATE))
 assert.equal(template.draft.name, 'Lia')
@@ -291,5 +304,131 @@ const fourPartRelationship = parseProfileText(`# 关系测试
 assert.deepEqual(fourPartRelationship.draft.relationships, [
   { name: '甲', alias: '甲甲', relation: '朋友', detail: '详细说明' },
 ])
+
+const unknownSection = parseProfileText(`# 莉娅
+
+## 角色简介
+来自星海的记录官。
+
+## 性格
+温柔、好奇。
+`)
+assert.equal(unknownSection.draft.description, '来自星海的记录官。')
+assert.equal(unknownSection.draft.prompt.includes('## 性格'), true)
+assert.equal(unknownSection.draft.prompt.includes('温柔、好奇。'), true)
+
+const untitledSections = parseProfileText(`## 角色简介
+来自星海的记录官。
+
+## 性格
+温柔、好奇。
+`)
+assert.equal(untitledSections.draft.name, '')
+assert.equal(untitledSections.draft.description, '来自星海的记录官。')
+assert.equal(untitledSections.draft.prompt.includes('## 性格'), true)
+
+const chineseDialogues = parseProfileJson(JSON.stringify({
+  name: '中文对话',
+  userAddress: '你',
+  prompt: '测试。',
+  对话风格: [{ 问题: '你好', 回答: '你好呀。' }],
+}))
+assert.deepEqual(chineseDialogues.draft.dialogues, [{ question: '你好', answer: '你好呀。' }])
+
+const englishLabels = parseProfileJson(JSON.stringify({
+  name: 'English labels',
+  userAddress: 'you',
+  'Persona details': 'Persona prompt.',
+  'Public summary': 'Public description.',
+  'Character background': 'Background text.',
+  'Character voice': 'stella',
+}))
+assert.equal(englishLabels.draft.prompt, 'Persona prompt.')
+assert.equal(englishLabels.draft.description, 'Public description.')
+assert.equal(englishLabels.draft.background, 'Background text.')
+assert.equal(englishLabels.draft.voice, 'stella')
+
+assert.equal(zodiacForBirthday({ month: '06', day: '20' }), 'gemini')
+assert.equal(zodiacForBirthday({ month: '06', day: '21' }), 'cancer')
+assert.equal(zodiacForBirthday({ month: '10', day: '22' }), 'libra')
+assert.equal(zodiacForBirthday({ month: '10', day: '23' }), 'scorpio')
+assert.equal(zodiacForBirthday({ month: '11', day: '21' }), 'scorpio')
+assert.equal(zodiacForBirthday({ month: '11', day: '22' }), 'sagittarius')
+
+const externalBaseline = { ...template.draft, prompt: 'External update.' }
+const localEdit = { ...template.draft, background: 'Local edit.' }
+assert.deepEqual(resolveDraftBaseline(template.draft, externalBaseline, template.draft), {
+  baseline: template.draft,
+  clean: true,
+})
+assert.deepEqual(resolveDraftBaseline(externalBaseline, externalBaseline, template.draft), {
+  baseline: externalBaseline,
+  clean: true,
+})
+assert.equal(resolveDraftBaseline(localEdit, externalBaseline, template.draft).clean, false)
+
+assert.equal(dialogueError([]), null)
+assert.equal(dialogueError([{ question: 'Q', answer: 'A' }]), null)
+assert.equal(dialogueError([{ question: 'Q', answer: '' }]), 'dialogue-incomplete')
+assert.equal(dialogueError([{ question: 'Q', answer: 'x'.repeat(1_001) }]), 'dialogue-too-long')
+assert.equal(dialogueError(Array.from({ length: 21 }, (_, index) => ({ question: `Q${index}`, answer: `A${index}` }))), 'dialogues-too-many')
+
+assert.equal(relationshipNetworkError([]), null)
+assert.equal(relationshipNetworkError([{ name: 'Alex', relation: 'friend', detail: 'Trip.' }]), null)
+assert.equal(relationshipNetworkError([{ name: 'Alex' }]), 'relationship-network-incomplete')
+assert.equal(relationshipNetworkError([{ name: 'Alex', relation: 'friend', detail: 'x'.repeat(1_001) }]), 'relationship-network-too-long')
+const manyRelationships = Array.from({ length: 21 }, (_, index) => ({ name: `N${index}`, relation: 'friend', detail: '' }))
+assert.equal(relationshipNetworkError(manyRelationships), 'relationships-too-many')
+const parsedMany = parseProfileJson(JSON.stringify({
+  name: 'Many',
+  userAddress: 'you',
+  prompt: 'P',
+  relationships: manyRelationships,
+}))
+assert.equal(parsedMany.draft.relationships.length, 21)
+
+assert.equal(parseAiImportResponse(JSON.stringify(PERSONA_JSON_TEMPLATE)).draft.name, 'Lia')
+assert.throws(
+  () => parseAiImportResponse('{}'),
+  error => error.code === 'ai-empty',
+)
+assert.throws(
+  () => parseAiImportResponse('not json'),
+  error => error.code === 'ai-invalid-output',
+)
+
+const originalFetch = globalThis.fetch
+let releaseStaleRefresh
+const savedStorePersonas = [{ id: 'saved', name: 'Saved', userAddress: 'you', prompt: 'P' }]
+globalThis.fetch = async (url, init) => {
+  if (init && init.method === 'POST') {
+    return {
+      ok: true,
+      status: 200,
+      async json() { return { personas: savedStorePersonas, selections: {}, savedPersonaId: 'saved' } },
+    }
+  }
+  return await new Promise(resolve => {
+    releaseStaleRefresh = () => resolve({
+      ok: true,
+      status: 200,
+      async json() { return { personas: [], selections: {} } },
+    })
+  })
+}
+try {
+  const store = createWorkbenchStore()
+  const refreshPromise = store.refresh()
+  const savePromise = store.savePersona({ name: 'Saved' })
+  await savePromise
+  assert.equal(store.source.getSnapshot().personas.length, 1)
+  releaseStaleRefresh()
+  await refreshPromise
+  assert.equal(store.source.getSnapshot().personas.length, 1)
+  assert.equal(store.source.getSnapshot().personas[0].name, 'Saved')
+  store.dispose()
+} finally {
+  globalThis.fetch = originalFetch
+}
 
 console.log('client tests passed')

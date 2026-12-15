@@ -150,12 +150,12 @@ window.__ModuleLoader__.load({
       if (month === 3) return day <= 20 ? 'pisces' : 'aries'
       if (month === 4) return day <= 19 ? 'aries' : 'taurus'
       if (month === 5) return day <= 20 ? 'taurus' : 'gemini'
-      if (month === 6) return day <= 21 ? 'gemini' : 'cancer'
+      if (month === 6) return day <= 20 ? 'gemini' : 'cancer'
       if (month === 7) return day <= 22 ? 'cancer' : 'leo'
       if (month === 8) return day <= 22 ? 'leo' : 'virgo'
       if (month === 9) return day <= 22 ? 'virgo' : 'libra'
-      if (month === 10) return day <= 23 ? 'libra' : 'scorpio'
-      if (month === 11) return day <= 22 ? 'scorpio' : 'sagittarius'
+      if (month === 10) return day <= 22 ? 'libra' : 'scorpio'
+      if (month === 11) return day <= 21 ? 'scorpio' : 'sagittarius'
       return day <= 21 ? 'sagittarius' : 'capricorn'
     }
     function relationshipsFromPersona(relationships) {
@@ -186,16 +186,42 @@ window.__ModuleLoader__.load({
       }
       return true
     }
-    function relationshipNetworkIncomplete(relationships) {
-      if (!Array.isArray(relationships)) return false
-      return relationships.some(item => {
+    function relationshipNetworkError(relationships) {
+      if (!Array.isArray(relationships)) return 'relationships-invalid'
+      let count = 0
+      for (const item of relationships) {
+        if (item === null || typeof item !== 'object' || Array.isArray(item)) return 'relationships-invalid'
         const name = typeof item.name === 'string' ? item.name.trim() : ''
         const alias = typeof item.alias === 'string' ? item.alias.trim() : ''
         const relation = typeof item.relation === 'string' ? item.relation.trim() : ''
         const detail = typeof item.detail === 'string' ? item.detail.trim() : ''
-        return (name.length > 0 || alias.length > 0 || relation.length > 0 || detail.length > 0)
-          && (name.length === 0 || relation.length === 0)
-      })
+        if (name.length === 0 && alias.length === 0 && relation.length === 0 && detail.length === 0) continue
+        if (name.length === 0 || relation.length === 0) return 'relationship-network-incomplete'
+        if (name.length > LIMITS.relationshipFieldLength || alias.length > LIMITS.relationshipFieldLength
+          || relation.length > LIMITS.relationshipFieldLength || detail.length > LIMITS.relationshipDetailLength) {
+          return 'relationship-network-too-long'
+        }
+        count += 1
+        if (count > LIMITS.relationshipCount) return 'relationships-too-many'
+      }
+      return null
+    }
+    function dialogueError(dialogues) {
+      if (!Array.isArray(dialogues)) return 'invalid-request'
+      let count = 0
+      for (const item of dialogues) {
+        if (item === null || typeof item !== 'object' || Array.isArray(item)) return 'invalid-request'
+        if (item.question !== undefined && item.question !== null && typeof item.question !== 'string') return 'invalid-request'
+        if (item.answer !== undefined && item.answer !== null && typeof item.answer !== 'string') return 'invalid-request'
+        const question = typeof item.question === 'string' ? item.question.trim() : ''
+        const answer = typeof item.answer === 'string' ? item.answer.trim() : ''
+        if (question.length === 0 && answer.length === 0) continue
+        if (question.length === 0 || answer.length === 0) return 'dialogue-incomplete'
+        if (question.length > LIMITS.dialogueLength || answer.length > LIMITS.dialogueLength) return 'dialogue-too-long'
+        count += 1
+        if (count > LIMITS.dialogueCount) return 'dialogues-too-many'
+      }
+      return null
     }
     function emptyEmotionFeedback() {
       return {
@@ -380,6 +406,10 @@ window.__ModuleLoader__.load({
         && a.favorite === b.favorite
         && a.prompt === b.prompt
     }
+    function resolveDraftBaseline(draft, selectedBaseline, previousBaseline) {
+      if (sameDraft(draft, selectedBaseline)) return { baseline: selectedBaseline, clean: true }
+      return { baseline: previousBaseline, clean: sameDraft(draft, previousBaseline) }
+    }
 
     const PERSONA_JSON_TEMPLATE = {
       name: 'Lia',
@@ -452,15 +482,15 @@ window.__ModuleLoader__.load({
       name: ['name', 'nickname', '角色名字', '角色名', '名字', '昵称', '名称'],
       avatar: ['avatar', 'image', '角色头像', '头像', '形象'],
       gender: ['gender', 'sex', '角色性别', '性别'],
-      description: ['description', 'summary', 'intro', 'introduction', 'about', '角色简介', '简介', '角色介绍', '介绍', '对外简介'],
-      prompt: ['prompt', 'settings', 'details', '角色设定', '设定', '详细设定', '人设', '人设内容', '角色描述'],
+      description: ['description', 'summary', 'intro', 'introduction', 'about', 'Public summary', '角色简介', '简介', '角色介绍', '介绍', '对外简介'],
+      prompt: ['prompt', 'settings', 'details', 'Persona details', '角色设定', '设定', '详细设定', '人设', '人设内容', '角色描述'],
       relationship: ['relationship', 'relation', '角色关系', '关系', '与用户关系', '和用户的关系'],
-      voice: ['voice', 'voiceId', '角色声音', '声音', '音色', '语音'],
+      voice: ['voice', 'voiceId', 'Character voice', '角色声音', '声音', '音色', '语音'],
       characterType: ['characterType', 'character_type', 'type', 'category', '角色类型', '类型', '角色分类'],
       birthday: ['birthday', 'birthDate', '出生日期', '生日', '出生年月日'],
       zodiac: ['zodiac', '星座', '星象'],
       mbti: ['mbti', 'MBTI', '人格类型'],
-      background: ['background', '角色背景', '背景', '背景故事', '人物背景', '角色经历', '经历'],
+      background: ['background', 'Character background', '角色背景', '背景', '背景故事', '人物背景', '角色经历', '经历'],
       speechStyle: ['speechStyle', 'speakingStyle', '说话风格', '语言风格', '口癖', '语气风格'],
       emotionFeedback: ['emotionFeedback', 'emotionalFeedback', '情绪反馈', '情绪表现', '情感反馈'],
       relationships: ['relationships', 'relationshipNetwork', '人物关系', '关系网络', '关系网', '人际关系'],
@@ -606,10 +636,18 @@ window.__ModuleLoader__.load({
         if (item === null || typeof item !== 'object' || Array.isArray(item)) continue
         const question = typeof item.question === 'string'
           ? item.question.trim()
-          : typeof item.q === 'string' ? item.q.trim() : ''
+          : typeof item.q === 'string'
+            ? item.q.trim()
+            : typeof item['问题'] === 'string'
+              ? item['问题'].trim()
+              : typeof item['问'] === 'string' ? item['问'].trim() : ''
         const answer = typeof item.answer === 'string'
           ? item.answer.trim()
-          : typeof item.a === 'string' ? item.a.trim() : ''
+          : typeof item.a === 'string'
+            ? item.a.trim()
+            : typeof item['回答'] === 'string'
+              ? item['回答'].trim()
+              : typeof item['答'] === 'string' ? item['答'].trim() : ''
         if (question.length > 0 && answer.length > 0) rows.push({ question, answer })
       }
       return rows
@@ -623,7 +661,6 @@ window.__ModuleLoader__.load({
         const relation = typeof relationRaw === 'string' ? relationRaw.trim() : ''
         const detail = typeof detailRaw === 'string' ? detailRaw.trim() : ''
         if (name.length === 0 || relation.length === 0) return
-        if (rows.length >= LIMITS.relationshipCount) return
         rows.push({ name, alias, relation, detail })
       }
       if (Array.isArray(value)) {
@@ -827,6 +864,8 @@ window.__ModuleLoader__.load({
     function parseProfileText(text) {
       const fields = {}
       const preamble = []
+      const leadingPreamble = []
+      let firstFieldSeen = false
       let currentField = null
       let currentLines = []
       const singleLineFields = new Set(['name', 'userAddress', 'selfAddress', 'deviceAddress', 'identity', 'description', 'gender', 'relationship', 'characterType', 'voice', 'blockEmoji', 'blockTime', 'favorite'])
@@ -843,7 +882,10 @@ window.__ModuleLoader__.load({
         const trimmed = rawLine.trim()
         if (trimmed.length === 0) {
           if (currentField !== null) currentLines.push('')
-          else preamble.push('')
+          else {
+            preamble.push('')
+            if (!firstFieldSeen) leadingPreamble.push('')
+          }
           continue
         }
         const headingMatch = /^(#{1,6})\s+(.*)$/.exec(trimmed)
@@ -864,6 +906,12 @@ window.__ModuleLoader__.load({
           const field = PROFILE_FIELD_ALIASES.get(normalizeProfileKey(candidate))
           if (field !== undefined) labelField = field
         }
+        if (labelField === null && headingMatch !== null) {
+          flush()
+          preamble.push(rawLine)
+          if (!firstFieldSeen) leadingPreamble.push(rawLine)
+          continue
+        }
         if (labelField !== null && currentField === 'relationships'
           && (bulleted || /[；;|｜]/.test(candidate))) {
           labelField = null
@@ -872,24 +920,31 @@ window.__ModuleLoader__.load({
         if (labelField !== null) {
           flush()
           currentField = labelField
+          firstFieldSeen = true
           if (rest.length > 0) currentLines.push(rest)
           continue
         }
         if (currentField !== null) currentLines.push(rawLine.replace(/\s+$/, ''))
-        else preamble.push(rawLine)
+        else {
+          preamble.push(rawLine)
+          if (!firstFieldSeen) leadingPreamble.push(rawLine)
+        }
       }
       flush()
       let fallbackLines = preamble.slice()
       const existingName = Array.isArray(fields.name) ? fields.name.join(' ').trim() : ''
-      if (existingName.length === 0 && preamble.length > 0) {
-        const firstLine = preamble.find(line => line.trim().length > 0)
+      if (existingName.length === 0 && leadingPreamble.length > 0) {
+        const firstLine = leadingPreamble.find(line => line.trim().length > 0)
         if (firstLine !== undefined) {
           const headingMatch = /^(#{1,6})\s+(.*)$/.exec(firstLine.trim())
-          if (headingMatch !== null) {
+          if (headingMatch !== null && headingMatch[1] === '#') {
             const candidate = headingMatch[2].replace(/[*_`]/g, '').trim()
             if (candidate.length > 0 && candidate.length <= LIMITS.name) {
               fields.name = [candidate]
-              fallbackLines = preamble.filter(line => line !== firstLine)
+              const firstIndex = preamble.indexOf(firstLine)
+              if (firstIndex !== -1) {
+                fallbackLines = [...preamble.slice(0, firstIndex), ...preamble.slice(firstIndex + 1)]
+              }
             }
           }
         }
@@ -907,6 +962,15 @@ window.__ModuleLoader__.load({
       }
       const fallback = fallbackLines.filter(line => line.trim().length > 0).join('\n').trim()
       return buildImportedDraft(rawFields, fallback)
+    }
+
+    function parseAiImportResponse(text) {
+      try {
+        return parseProfileJson(text)
+      } catch (error) {
+        if (error && error.code === 'profile-invalid') throw errorWithCode('ai-empty')
+        throw errorWithCode('ai-invalid-output')
+      }
     }
 
     async function readProfileFileText(file) {
@@ -1183,6 +1247,7 @@ window.__ModuleLoader__.load({
       creating: false,
       draft: { ...EMPTY_DRAFT },
       baseRevision: null,
+      dirty: false,
     }
     const workbenchAiMemory = { source: '' }
 
@@ -1934,6 +1999,8 @@ window.__ModuleLoader__.load({
         emit()
       }
       let loadPromise = null
+      let mutationEpoch = 0
+      let refreshSequence = 0
       let channel = null
       let channelListener = null
       if (typeof BroadcastChannel === 'function') {
@@ -1970,12 +2037,15 @@ window.__ModuleLoader__.load({
 
       function load() {
         if (loadPromise !== null) return loadPromise
+        const epoch = mutationEpoch
         update({ status: 'loading', error: null })
         loadPromise = (async () => {
           try {
             const payload = await readState()
+            if (epoch !== mutationEpoch) return
             update({ status: 'ready', ...payload, error: null })
           } catch (error) {
+            if (epoch !== mutationEpoch) return
             update({ status: 'error', error })
           } finally {
             loadPromise = null
@@ -1985,8 +2055,11 @@ window.__ModuleLoader__.load({
       }
 
       async function refresh() {
+        const epoch = mutationEpoch
+        const sequence = ++refreshSequence
         try {
           const payload = await readState()
+          if (epoch !== mutationEpoch || sequence !== refreshSequence) return
           update({ status: 'ready', ...payload, error: null })
         } catch {
           // Keep the last good snapshot; the next focus or explicit retry reads again.
@@ -2002,6 +2075,7 @@ window.__ModuleLoader__.load({
             body: JSON.stringify(body),
           })
           const nextState = { personas: payload.personas, selections: payload.selections }
+          mutationEpoch += 1
           update({ status: 'ready', ...nextState, error: null })
           if (channel !== null) channel.postMessage({ type: 'changed' })
           return payload
@@ -2671,7 +2745,7 @@ window.__ModuleLoader__.load({
     }
 
     function PersonaWorkbenchPage(props) {
-      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, importPersonas, deletePersona, retryLoad, clearFocusPersona, t } = props
+      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, t } = props
       const state = usePersonaWorkbench(snapshot => snapshot)
       const { status, personas, selections, pending, focusPersonaId } = state
       const [selectedId, setSelectedId] = useState(workbenchDraftMemory.selectedId)
@@ -2700,6 +2774,7 @@ window.__ModuleLoader__.load({
       const aiTriggerRef = useRef(null)
       const aiSourceRef = useRef(null)
       const aiConfirmRef = useRef(null)
+      const aiStopRef = useRef(null)
       const aiFocusTriggerRef = useRef(false)
 
       const selected = creating || selectedId === null
@@ -2711,17 +2786,20 @@ window.__ModuleLoader__.load({
       const dirty = !sameDraft(draft, baseline)
       const dirtyRef = useRef(false)
       dirtyRef.current = dirty
+      const lastBaselineRef = useRef(workbenchDraftMemory.dirty === false ? draft : baseline)
       const aiPanelOpen = aiImport !== null
       const aiPendingActive = aiImport !== null && aiImport.pending !== null
       const aiBusyState = busy === 'ai-import'
 
-      // Keep unsaved work across main-panel navigation and protect it from a page unload.
+      // Keep unsaved work across main-panel navigation; the plugin-level unload guard
+      // below the component also protects this remembered draft.
       useEffect(() => {
         workbenchDraftMemory.selectedId = selectedId
         workbenchDraftMemory.creating = creating
         workbenchDraftMemory.draft = draft
         workbenchDraftMemory.baseRevision = baseRevision
-      }, [selectedId, creating, draft, baseRevision])
+        workbenchDraftMemory.dirty = dirty
+      }, [selectedId, creating, draft, baseRevision, dirty])
 
       useEffect(() => () => {
         const controller = aiAbortRef.current
@@ -2741,7 +2819,11 @@ window.__ModuleLoader__.load({
           if (aiConfirmRef.current !== null) aiConfirmRef.current.focus()
           return
         }
-        if (!aiBusyState && aiSourceRef.current !== null) aiSourceRef.current.focus()
+        if (aiBusyState) {
+          if (aiStopRef.current !== null) aiStopRef.current.focus()
+          return
+        }
+        if (aiSourceRef.current !== null) aiSourceRef.current.focus()
       }, [aiPanelOpen, aiPendingActive, aiBusyState])
 
       useEffect(() => {
@@ -2773,16 +2855,6 @@ window.__ModuleLoader__.load({
         void loadVoices()
         return () => { cancelled = true }
       }, [])
-
-      useEffect(() => {
-        if (!dirty) return
-        const onBeforeUnload = (event) => {
-          event.preventDefault()
-          event.returnValue = ''
-        }
-        window.addEventListener('beforeunload', onBeforeUnload)
-        return () => { window.removeEventListener('beforeunload', onBeforeUnload) }
-      }, [dirty])
 
       const usage = useMemo(() => {
         const counts = new Map()
@@ -2840,13 +2912,18 @@ window.__ModuleLoader__.load({
       }, [personas, query, favoritesOnly, t])
 
       // Keep the selected persona draft in sync with edits made in another tab
-      // or from the toolbar, unless this editor already has unsaved changes.
+      // or from the toolbar, unless the draft differs from its previous baseline.
       useEffect(() => {
-        if (creating || selected === undefined || dirtyRef.current) return
+        const currentBaseline = creating || selected === undefined ? EMPTY_DRAFT : draftFromPersona(selected)
+        const resolved = resolveDraftBaseline(draft, currentBaseline, lastBaselineRef.current)
+        lastBaselineRef.current = resolved.baseline
+        if (creating || selected === undefined || !resolved.clean) return
         const next = draftFromPersona(selected)
-        setDraft(current => sameDraft(current, next) ? current : next)
-        setBaseRevision(selected.revision)
-      }, [creating, selected])
+        if (!sameDraft(draft, next)) setDraft(next)
+        if (baseRevision !== selected.revision) setBaseRevision(selected.revision)
+        lastBaselineRef.current = next
+        workbenchDraftMemory.dirty = false
+      }, [creating, selected, draft, baseRevision])
 
       // A toolbar action may ask the workbench to open the persona selected in
       // that session. An unsaved draft always wins over that navigation intent.
@@ -2854,8 +2931,8 @@ window.__ModuleLoader__.load({
         if (status !== 'ready' || focusPersonaId === null) return
         clearFocusPersona()
         if (!creating && focusPersonaId === selectedId) return
-        if (creating) {
-          if (dirtyRef.current) setNotice(t('workbench.focusKeptDraft'))
+        if (creating && dirtyRef.current) {
+          setNotice(t('workbench.focusKeptDraft'))
           return
         }
         if (dirtyRef.current) {
@@ -3030,8 +3107,14 @@ window.__ModuleLoader__.load({
           setActionError(errorWithCode(birthdayIssue))
           return
         }
-        if (relationshipNetworkIncomplete(draft.relationships)) {
-          setActionError(errorWithCode('relationship-network-incomplete'))
+        const relationshipIssue = relationshipNetworkError(draft.relationships)
+        if (relationshipIssue !== null) {
+          setActionError(errorWithCode(relationshipIssue))
+          return
+        }
+        const dialogueIssue = dialogueError(draft.dialogues)
+        if (dialogueIssue !== null) {
+          setActionError(errorWithCode(dialogueIssue))
           return
         }
         const tags = parseTagsText(draft.tagsText)
@@ -3093,8 +3176,10 @@ window.__ModuleLoader__.load({
           workbenchDraftMemory.creating = false
           workbenchDraftMemory.draft = savedDraft
           workbenchDraftMemory.baseRevision = saved.revision
+          workbenchDraftMemory.dirty = false
           setNotice(t('workbench.saved', { name: saved.name }))
         } catch (error) {
+          if (error && error.code === 'conflict') await refreshPersonas()
           setActionError(error)
         } finally {
           setBusy(null)
@@ -3126,8 +3211,14 @@ window.__ModuleLoader__.load({
           setActionError(errorWithCode(birthdayIssue))
           return
         }
-        if (relationshipNetworkIncomplete(draft.relationships)) {
-          setActionError(errorWithCode('relationship-network-incomplete'))
+        const relationshipIssue = relationshipNetworkError(draft.relationships)
+        if (relationshipIssue !== null) {
+          setActionError(errorWithCode(relationshipIssue))
+          return
+        }
+        const dialogueIssue = dialogueError(draft.dialogues)
+        if (dialogueIssue !== null) {
+          setActionError(errorWithCode(dialogueIssue))
           return
         }
         setPreviewText(null)
@@ -3456,22 +3547,16 @@ window.__ModuleLoader__.load({
           if (response === null || response === undefined || typeof response.text !== 'string' || response.text.length === 0) {
             throw errorWithCode('ai-invalid-output')
           }
-          let parsed
-          try {
-            parsed = parseProfileJson(response.text)
-          } catch {
-            throw errorWithCode('ai-invalid-output')
-          }
-          if (parsed.filledFields.length === 0) throw errorWithCode('ai-empty')
+          const parsed = parseAiImportResponse(response.text)
           const issues = aiDraftIssues(parsed.draft, t)
-          if (dirty || issues.length > 0) {
+          if (dirtyRef.current || issues.length > 0) {
             setAiImport(current => current === null ? current : { ...current, error: null, pending: { ...parsed, issues } })
           } else {
             applyAiImportDraft(parsed)
           }
         } catch (error) {
           if (controller.signal.aborted) {
-            if (timedOut) {
+            if (timedOut && aiAbortRef.current === controller) {
               setAiImport(current => current === null ? current : { ...current, error: errorWithCode('ai-timeout') })
             }
             return
@@ -3606,6 +3691,7 @@ window.__ModuleLoader__.load({
             workbenchDraftMemory.creating = false
             workbenchDraftMemory.draft = { ...EMPTY_DRAFT }
             workbenchDraftMemory.baseRevision = null
+            workbenchDraftMemory.dirty = false
           } else {
             const next = payload.personas[0]
             const nextDraft = draftFromPersona(next)
@@ -3617,6 +3703,7 @@ window.__ModuleLoader__.load({
             workbenchDraftMemory.creating = false
             workbenchDraftMemory.draft = nextDraft
             workbenchDraftMemory.baseRevision = next.revision
+            workbenchDraftMemory.dirty = false
           }
           setNotice(t('workbench.deleted', { name }))
         } catch (error) {
@@ -3849,6 +3936,7 @@ window.__ModuleLoader__.load({
                     onClick: () => { void startAiImport() },
                   }, aiBusy ? t('workbench.aiImporting') : t('workbench.aiImportStart')),
                   h('button', {
+                    ref: aiStopRef,
                     type: 'button',
                     className: 'pw-btn',
                     onClick: aiBusy ? stopAiImport : closeAiImport,
@@ -4726,6 +4814,15 @@ window.__ModuleLoader__.load({
       const store = createWorkbenchStore()
       void store.load()
       ctx.effect(() => () => { store.dispose() }, 'persona-workbench: dispose browser state')
+      ctx.effect(() => {
+        const onBeforeUnload = (event) => {
+          if (!workbenchDraftMemory.dirty) return
+          event.preventDefault()
+          event.returnValue = ''
+        }
+        window.addEventListener('beforeunload', onBeforeUnload)
+        return () => { window.removeEventListener('beforeunload', onBeforeUnload) }
+      }, 'persona-workbench: warn on unsaved draft')
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'persona-workbench: dictionaries')
       const t = ctx.locale.bind(NS)
 
@@ -4774,6 +4871,7 @@ window.__ModuleLoader__.load({
           importPersonas: store.importPersonas,
           deletePersona: store.deletePersona,
           retryLoad: store.load,
+          refreshPersonas: store.refresh,
           clearFocusPersona: store.clearFocusPersona,
         }),
       }, PersonaWorkbenchPage))
@@ -4802,9 +4900,15 @@ window.__ModuleLoader__.load({
         PERSONA_JSON_TEMPLATE,
         buildAiImportPayload,
         aiDraftIssues,
+        resolveDraftBaseline,
+        dialogueError,
+        relationshipNetworkError,
+        zodiacForBirthday,
+        parseAiImportResponse,
         parseProfileJson,
         parseProfileText,
         draftFromImportPreview,
+        createWorkbenchStore,
       },
     }
   },

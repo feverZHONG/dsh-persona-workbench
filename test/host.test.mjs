@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
 import { apply } from '../index.js'
 
 const STATE = '/persona-workbench/state'
@@ -637,6 +638,26 @@ result = await request(storyRuntime.routes.get(PREVIEW), 'POST', {
 assert.equal(result.status, 200)
 assert.equal(result.body.text, storyText)
 
+const zodiacRuntime = await createRuntime(undefined)
+const zodiacCases = [
+  ['June 20', { year: '1995', month: '06', day: '20' }, 'gemini'],
+  ['June 21', { year: '1995', month: '06', day: '21' }, 'cancer'],
+  ['October 22', { year: '1995', month: '10', day: '22' }, 'libra'],
+  ['October 23', { year: '1995', month: '10', day: '23' }, 'scorpio'],
+  ['November 21', { year: '1995', month: '11', day: '21' }, 'scorpio'],
+  ['November 22', { year: '1995', month: '11', day: '22' }, 'sagittarius'],
+]
+for (const [label, birthday, expected] of zodiacCases) {
+  result = await request(zodiacRuntime.routes.get(SAVE), 'POST', {
+    name: `Zodiac ${label}`,
+    userAddress: 'you',
+    prompt: 'Zodiac boundary test.',
+    birthday,
+  })
+  assert.equal(result.status, 200, label)
+  assert.equal(result.body.personas.find(persona => persona.name === `Zodiac ${label}`).zodiac, expected, label)
+}
+
 const storyInvalidCases = [
   [{ birthday: { year: '1995' } }, 'birthday-incomplete'],
   [{ birthday: { year: '1999', month: '02', day: '29' } }, 'birthday-invalid'],
@@ -973,6 +994,103 @@ const truncatedAiRuntime = await createRuntime(undefined, {
 result = await request(truncatedAiRuntime.routes.get(AI_IMPORT), 'POST', aiBody)
 assert.equal(result.status, 502)
 assert.equal(result.body.code, 'ai-truncated')
+
+const blockEndAiRuntime = await createRuntime(undefined, {
+  agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+  llm: {
+    stream: () => (async function* () {
+      yield { type: 'block-start', index: 0, blockType: 'text' }
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: JSON.stringify(aiModelOutput) } }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    })(),
+  },
+})
+result = await request(blockEndAiRuntime.routes.get(AI_IMPORT), 'POST', aiBody)
+assert.equal(result.status, 200)
+assert.deepEqual(JSON.parse(result.body.text), aiModelOutput)
+
+const mixedAiRuntime = await createRuntime(undefined, {
+  agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+  llm: {
+    stream: () => (async function* () {
+      yield { type: 'block-start', index: 0, blockType: 'text' }
+      yield { type: 'text-delta', index: 0, text: '{"name":"wrong"' }
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: JSON.stringify(aiModelOutput) } }
+      yield { type: 'text-delta', index: 0, text: ', "ignored":true}' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    })(),
+  },
+})
+result = await request(mixedAiRuntime.routes.get(AI_IMPORT), 'POST', aiBody)
+assert.equal(result.status, 200)
+assert.deepEqual(JSON.parse(result.body.text), aiModelOutput)
+
+const unfinishedAiRuntime = await createRuntime(undefined, {
+  agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+  llm: {
+    stream: () => (async function* () {
+      yield { type: 'text-delta', index: 0, text: JSON.stringify(aiModelOutput) }
+    })(),
+  },
+})
+result = await request(unfinishedAiRuntime.routes.get(AI_IMPORT), 'POST', aiBody)
+assert.equal(result.status, 502)
+assert.equal(result.body.code, 'ai-invalid-output')
+
+const postFinishAiRuntime = await createRuntime(undefined, {
+  agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+  llm: {
+    stream: () => (async function* () {
+      yield { type: 'text-delta', index: 0, text: JSON.stringify(aiModelOutput) }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+      yield { type: 'text-delta', index: 0, text: 'trailing garbage' }
+    })(),
+  },
+})
+result = await request(postFinishAiRuntime.routes.get(AI_IMPORT), 'POST', aiBody)
+assert.equal(result.status, 200)
+assert.deepEqual(JSON.parse(result.body.text), aiModelOutput)
+
+let markStreamStarted
+const streamStarted = new Promise(resolve => { markStreamStarted = resolve })
+let abortSignal
+const abortAiRuntime = await createRuntime(undefined, {
+  agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+  llm: {
+    stream: (options) => {
+      abortSignal = options.signal
+      return (async function* () {
+        markStreamStarted()
+        yield { type: 'text-delta', index: 0, text: '{}' }
+        await new Promise(resolve => {
+          if (options.signal.aborted) resolve()
+          else options.signal.addEventListener('abort', resolve, { once: true })
+        })
+        yield { type: 'finish', reason: { kind: 'aborted' } }
+      })()
+    },
+  },
+})
+const abortReq = {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(aiBody)) },
+  resume() {},
+}
+let abortResponseEnded = false
+const abortRes = new EventEmitter()
+abortRes.statusCode = 0
+abortRes.writableEnded = false
+abortRes.setHeader = () => {}
+abortRes.end = () => { abortResponseEnded = true; abortRes.writableEnded = true }
+const aborted = abortAiRuntime.routes.get(AI_IMPORT).handler(abortReq, abortRes, { principal: { kind: 'owner' } })
+await streamStarted
+assert.ok(abortSignal)
+assert.equal(abortSignal.aborted, false)
+abortRes.emit('close')
+await aborted
+assert.equal(abortSignal.aborted, true)
+assert.equal(abortResponseEnded, false)
 
 // Import accepts payloads larger than the normal 64 KB request limit.
 const largeRuntime = await createRuntime(undefined)
