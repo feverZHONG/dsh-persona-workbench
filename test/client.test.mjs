@@ -803,6 +803,33 @@ const historyT = key => key
 assert.equal(personaOptionLabel({ name: 'Echo', origin: 'Work A' }), 'Echo · Work A')
 assert.equal(personaOptionLabel({ name: 'Echo', origin: '   ' }), 'Echo')
 assert.equal(personaOptionLabel({ name: 'Echo' }), 'Echo')
+assert.equal(
+  personaOptionLabel(
+    { id: 'aaaaaaaa-1111', name: 'Echo', origin: 'Work A' },
+    [{ id: 'aaaaaaaa-1111', name: 'Echo', origin: 'Work A' }],
+  ),
+  'Echo · Work A',
+)
+assert.equal(
+  personaOptionLabel(
+    { id: 'aaaaaaaa-1111', name: 'Echo', origin: 'Work A' },
+    [
+      { id: 'aaaaaaaa-1111', name: 'Echo', origin: 'Work A' },
+      { id: 'bbbbbbbb-2222', name: 'Echo', origin: 'Work A' },
+    ],
+  ),
+  'Echo · Work A · #aaaaaaaa',
+)
+assert.equal(
+  personaOptionLabel(
+    { id: 'aaaaaaaa-1111', name: 'Echo', origin: 'Work A' },
+    [
+      { id: 'aaaaaaaa-1111', name: 'Echo', origin: 'Work A' },
+      { id: 'bbbbbbbb-2222', name: 'Echo', origin: 'Work B' },
+    ],
+  ),
+  'Echo · Work A',
+)
 const currentHistoryDraft = {
   ...template.draft,
   origin: 'New Work',

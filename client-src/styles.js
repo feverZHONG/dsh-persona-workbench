@@ -29,6 +29,7 @@
 .pw-rowStar { color:var(--dsw-alias-state-warn-primary); }
 .pw-rowMeta { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
 .pw-rowOrigin { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-label-secondary); font-size:11px; line-height:16px; }
+.pw-rowId { color:var(--dsw-alias-label-secondary); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:11px; line-height:16px; }
 .pw-rowTags { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-brand-primary); font-size:11px; line-height:16px; }
 .pw-rowUsage { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
 .pw-editor { display:flex; flex-direction:column; gap:16px; padding:20px; min-width:0; }

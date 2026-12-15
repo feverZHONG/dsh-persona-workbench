@@ -191,6 +191,19 @@ assert.equal(duplicateReviewer.name, 'reviewer')
 assert.equal(duplicateReviewer.origin, 'Another Work')
 result = await request(deleteRoute, 'POST', { id: duplicateReviewer.id })
 assert.equal(result.status, 200)
+result = await request(saveRoute, 'POST', {
+  name: 'reviewer',
+  origin: 'Another Work',
+  userAddress: 'colleague',
+  identity: 'duplicate reviewer with source',
+  prompt: 'Duplicate name and source',
+})
+assert.equal(result.status, 200)
+const sameOriginDuplicate = result.body.personas.find(persona => persona.id === result.body.savedPersonaId)
+assert.equal(sameOriginDuplicate.name, 'reviewer')
+assert.equal(sameOriginDuplicate.origin, 'Another Work')
+result = await request(deleteRoute, 'POST', { id: sameOriginDuplicate.id })
+assert.equal(result.status, 200)
 
 result = await request(selectRoute, 'POST', { sessionId: 's1', personaId: reviewer.id })
 assert.equal(result.status, 200)

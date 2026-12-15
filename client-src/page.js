@@ -515,7 +515,7 @@
           workbenchDraftMemory.draft = savedDraft
           workbenchDraftMemory.baseRevision = saved.revision
           workbenchDraftMemory.dirty = false
-          setNotice(t('workbench.saved', { name: personaOptionLabel(saved) }))
+          setNotice(t('workbench.saved', { name: personaOptionLabel(saved, payload.personas) }))
         } catch (error) {
           if (error && error.code === 'conflict') await refreshPersonas()
           setActionError(error)
@@ -1526,7 +1526,7 @@
 
       const handleDeleteConfirm = async () => {
         if (selected === undefined || busy !== null) return
-        const name = personaOptionLabel(selected)
+        const name = personaOptionLabel(selected, personas)
         setBusy('delete')
         setActionError(null)
         setNotice(null)
@@ -1680,6 +1680,7 @@
             const tags = Array.isArray(persona.tags) ? persona.tags : []
             const tagSummary = tags.slice(0, 3).join(' · ') + (tags.length > 3 ? ' …' : '')
             const count = usage.get(persona.id) || 0
+            const labelDuplicated = personaOptionLabel(persona, personas) !== personaOptionLabel(persona)
             return h('button', {
               key: persona.id,
               type: 'button',
@@ -1688,7 +1689,7 @@
               disabled: busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null || history !== null,
               onClick: () => { requestSelect(persona.id) },
             },
-            h('span', { className: 'pw-rowTitle', title: personaOptionLabel(persona) },
+            h('span', { className: 'pw-rowTitle', title: personaOptionLabel(persona, personas) },
               typeof persona.avatar === 'string' && persona.avatar.length > 0
                 ? h('img', { className: 'pw-rowAvatarInline', src: persona.avatar, alt: '', 'aria-hidden': true })
                 : null,
@@ -1696,6 +1697,9 @@
               persona.name),
             typeof persona.origin === 'string' && persona.origin.length > 0
               ? h('span', { className: 'pw-rowOrigin', title: persona.origin }, t('workbench.originRow', { origin: persona.origin }))
+              : null,
+            labelDuplicated
+              ? h('span', { className: 'pw-rowId', title: persona.id }, `#${persona.id.slice(0, 8)}`)
               : null,
             h('span', { className: 'pw-rowMeta', title: summary }, summary),
             tags.length > 0 ? h('span', { className: 'pw-rowTags', title: tags.join(', ') }, tagSummary) : null,
@@ -2159,6 +2163,14 @@
             && draft.prompt.trim().length > 0
           const canSave = !locked && dirty && requiredFieldsReady
           const canPreview = !locked && requiredFieldsReady
+          const draftName = draft.name.trim().toLowerCase()
+          const draftOrigin = draft.origin.trim().toLowerCase()
+          const duplicateIdentity = draftName.length > 0 && personas.some(persona => {
+            if (!creating && selected !== undefined && persona.id === selected.id) return false
+            const name = typeof persona.name === 'string' ? persona.name.trim().toLowerCase() : ''
+            const origin = typeof persona.origin === 'string' ? persona.origin.trim().toLowerCase() : ''
+            return name === draftName && origin === draftOrigin
+          })
           const editorChildren = []
           const clearFieldMessages = () => {
             setNotice(null)
@@ -2182,6 +2194,11 @@
 
           if (notice !== null) {
             editorChildren.push(h('div', { key: 'notice', className: 'pw-notice', role: 'status' }, notice))
+          }
+
+          if (duplicateIdentity) {
+            editorChildren.push(h('div', { key: 'duplicateIdentity', className: 'pw-callout', role: 'status' },
+              h('p', null, t('workbench.duplicateIdentity'))))
           }
 
           const {
@@ -2317,7 +2334,7 @@
                 cancelDelete()
               },
             },
-              h('p', null, t('workbench.deleteConfirm', { name: personaOptionLabel(selected) })),
+              h('p', null, t('workbench.deleteConfirm', { name: personaOptionLabel(selected, personas) })),
               dirty ? h('p', null, t('workbench.deleteConfirmDirty')) : null,
               h('div', { className: 'pw-actions' },
                 h('button', {

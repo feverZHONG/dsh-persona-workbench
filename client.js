@@ -424,10 +424,22 @@ function estimateContextTokens(text) {
     function tagsToText(tags) {
       return Array.isArray(tags) ? tags.join(', ') : ''
     }
-    function personaOptionLabel(persona) {
+    function personaOptionBaseLabel(persona) {
       const name = typeof persona.name === 'string' ? persona.name : ''
       const origin = typeof persona.origin === 'string' ? persona.origin.trim() : ''
       return origin.length > 0 ? `${name} · ${origin}` : name
+    }
+    function personaOptionLabel(persona, personas) {
+      const base = personaOptionBaseLabel(persona)
+      if (!Array.isArray(personas)) return base
+      let duplicates = 0
+      for (const candidate of personas) {
+        if (candidate === null || typeof candidate !== 'object') continue
+        if (personaOptionBaseLabel(candidate) === base) duplicates += 1
+      }
+      if (duplicates <= 1) return base
+      const id = typeof persona.id === 'string' ? persona.id : ''
+      return id.length > 0 ? `${base} · #${id.slice(0, 8)}` : `${base} · #`
     }
     function uniqueCopyName(baseName, personas, suffix) {
       const taken = new Set(personas.map(persona => persona.name.toLowerCase()))
@@ -2582,6 +2594,7 @@ function estimateContextTokens(text) {
       'workbench.originPlaceholder': '例如：作品、系列或来源',
       'workbench.originHint': '可选。用于区分同名角色；填写角色来自的作品、系列或来源。',
       'workbench.originRow': '原出处：{origin}',
+      'workbench.duplicateIdentity': '已存在同名且同出处的角色；列表和下拉框会用短 ID 区分。建议修改名称或原出处。',
       'workbench.userAddressLabel': '称呼',
       'workbench.userAddressPlaceholder': '例如：老师、老板、你',
       'workbench.userAddressHint': '必填。角色会这样称呼你；上下文会要求只使用这个称呼。',
@@ -3015,6 +3028,7 @@ function estimateContextTokens(text) {
       'workbench.originPlaceholder': 'For example: a work, series, or source',
       'workbench.originHint': 'Optional. Distinguishes personas with the same name; enter the work, series, or source.',
       'workbench.originRow': 'Source: {origin}',
+      'workbench.duplicateIdentity': 'A persona with the same name and source already exists; the list and selector use a short ID to tell them apart. Consider changing the name or source.',
       'workbench.userAddressLabel': 'Form of address',
       'workbench.userAddressPlaceholder': 'For example: teacher, boss, or you',
       'workbench.userAddressHint': 'Required. How the persona addresses you; the context requires this form only.',
@@ -3719,6 +3733,7 @@ function estimateContextTokens(text) {
 .pw-rowStar { color:var(--dsw-alias-state-warn-primary); }
 .pw-rowMeta { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
 .pw-rowOrigin { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-label-secondary); font-size:11px; line-height:16px; }
+.pw-rowId { color:var(--dsw-alias-label-secondary); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:11px; line-height:16px; }
 .pw-rowTags { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-brand-primary); font-size:11px; line-height:16px; }
 .pw-rowUsage { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
 .pw-editor { display:flex; flex-direction:column; gap:16px; padding:20px; min-width:0; }
@@ -4001,11 +4016,11 @@ function estimateContextTokens(text) {
           disabled,
           'aria-busy': disabled,
           'aria-label': t('toolbar.label'),
-          title: active === undefined ? t('toolbar.none') : personaOptionLabel(active),
+          title: active === undefined ? t('toolbar.none') : personaOptionLabel(active, state.personas),
           onChange: (event) => { applySelection(event.target.value === '' ? null : event.target.value) },
         },
         h('option', { value: '' }, t('toolbar.none')),
-        state.personas.map(persona => h('option', { key: persona.id, value: persona.id }, personaOptionLabel(persona)))))
+        state.personas.map(persona => h('option', { key: persona.id, value: persona.id }, personaOptionLabel(persona, state.personas)))))
         if (disabled) {
           children.push(h('span', { key: 'switching', className: 'pw-toolbarStatus', role: 'status' }, t('toolbar.switching')))
         }
@@ -5913,7 +5928,7 @@ function estimateContextTokens(text) {
           workbenchDraftMemory.draft = savedDraft
           workbenchDraftMemory.baseRevision = saved.revision
           workbenchDraftMemory.dirty = false
-          setNotice(t('workbench.saved', { name: personaOptionLabel(saved) }))
+          setNotice(t('workbench.saved', { name: personaOptionLabel(saved, payload.personas) }))
         } catch (error) {
           if (error && error.code === 'conflict') await refreshPersonas()
           setActionError(error)
@@ -6924,7 +6939,7 @@ function estimateContextTokens(text) {
 
       const handleDeleteConfirm = async () => {
         if (selected === undefined || busy !== null) return
-        const name = personaOptionLabel(selected)
+        const name = personaOptionLabel(selected, personas)
         setBusy('delete')
         setActionError(null)
         setNotice(null)
@@ -7078,6 +7093,7 @@ function estimateContextTokens(text) {
             const tags = Array.isArray(persona.tags) ? persona.tags : []
             const tagSummary = tags.slice(0, 3).join(' · ') + (tags.length > 3 ? ' …' : '')
             const count = usage.get(persona.id) || 0
+            const labelDuplicated = personaOptionLabel(persona, personas) !== personaOptionLabel(persona)
             return h('button', {
               key: persona.id,
               type: 'button',
@@ -7086,7 +7102,7 @@ function estimateContextTokens(text) {
               disabled: busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null || history !== null,
               onClick: () => { requestSelect(persona.id) },
             },
-            h('span', { className: 'pw-rowTitle', title: personaOptionLabel(persona) },
+            h('span', { className: 'pw-rowTitle', title: personaOptionLabel(persona, personas) },
               typeof persona.avatar === 'string' && persona.avatar.length > 0
                 ? h('img', { className: 'pw-rowAvatarInline', src: persona.avatar, alt: '', 'aria-hidden': true })
                 : null,
@@ -7094,6 +7110,9 @@ function estimateContextTokens(text) {
               persona.name),
             typeof persona.origin === 'string' && persona.origin.length > 0
               ? h('span', { className: 'pw-rowOrigin', title: persona.origin }, t('workbench.originRow', { origin: persona.origin }))
+              : null,
+            labelDuplicated
+              ? h('span', { className: 'pw-rowId', title: persona.id }, `#${persona.id.slice(0, 8)}`)
               : null,
             h('span', { className: 'pw-rowMeta', title: summary }, summary),
             tags.length > 0 ? h('span', { className: 'pw-rowTags', title: tags.join(', ') }, tagSummary) : null,
@@ -7557,6 +7576,14 @@ function estimateContextTokens(text) {
             && draft.prompt.trim().length > 0
           const canSave = !locked && dirty && requiredFieldsReady
           const canPreview = !locked && requiredFieldsReady
+          const draftName = draft.name.trim().toLowerCase()
+          const draftOrigin = draft.origin.trim().toLowerCase()
+          const duplicateIdentity = draftName.length > 0 && personas.some(persona => {
+            if (!creating && selected !== undefined && persona.id === selected.id) return false
+            const name = typeof persona.name === 'string' ? persona.name.trim().toLowerCase() : ''
+            const origin = typeof persona.origin === 'string' ? persona.origin.trim().toLowerCase() : ''
+            return name === draftName && origin === draftOrigin
+          })
           const editorChildren = []
           const clearFieldMessages = () => {
             setNotice(null)
@@ -7580,6 +7607,11 @@ function estimateContextTokens(text) {
 
           if (notice !== null) {
             editorChildren.push(h('div', { key: 'notice', className: 'pw-notice', role: 'status' }, notice))
+          }
+
+          if (duplicateIdentity) {
+            editorChildren.push(h('div', { key: 'duplicateIdentity', className: 'pw-callout', role: 'status' },
+              h('p', null, t('workbench.duplicateIdentity'))))
           }
 
           const {
@@ -7715,7 +7747,7 @@ function estimateContextTokens(text) {
                 cancelDelete()
               },
             },
-              h('p', null, t('workbench.deleteConfirm', { name: personaOptionLabel(selected) })),
+              h('p', null, t('workbench.deleteConfirm', { name: personaOptionLabel(selected, personas) })),
               dirty ? h('p', null, t('workbench.deleteConfirmDirty')) : null,
               h('div', { className: 'pw-actions' },
                 h('button', {

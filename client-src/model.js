@@ -272,10 +272,22 @@
     function tagsToText(tags) {
       return Array.isArray(tags) ? tags.join(', ') : ''
     }
-    function personaOptionLabel(persona) {
+    function personaOptionBaseLabel(persona) {
       const name = typeof persona.name === 'string' ? persona.name : ''
       const origin = typeof persona.origin === 'string' ? persona.origin.trim() : ''
       return origin.length > 0 ? `${name} · ${origin}` : name
+    }
+    function personaOptionLabel(persona, personas) {
+      const base = personaOptionBaseLabel(persona)
+      if (!Array.isArray(personas)) return base
+      let duplicates = 0
+      for (const candidate of personas) {
+        if (candidate === null || typeof candidate !== 'object') continue
+        if (personaOptionBaseLabel(candidate) === base) duplicates += 1
+      }
+      if (duplicates <= 1) return base
+      const id = typeof persona.id === 'string' ? persona.id : ''
+      return id.length > 0 ? `${base} · #${id.slice(0, 8)}` : `${base} · #`
     }
     function uniqueCopyName(baseName, personas, suffix) {
       const taken = new Set(personas.map(persona => persona.name.toLowerCase()))
