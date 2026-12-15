@@ -129,6 +129,12 @@
           body: JSON.stringify(input),
           signal,
         }),
+        personaHistory: (id, signal) => request(`${BASE}/personas/history`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({ id }),
+          signal,
+        }),
         importPersonas: (input) => mutate(`${BASE}/personas/import`, input),
         deletePersona: (id) => mutate(`${BASE}/personas/delete`, { id }),
         selectPersona: (sessionId, personaId) => mutate(`${BASE}/sessions/select`, { sessionId, personaId }),

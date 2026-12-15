@@ -158,6 +158,12 @@ export async function apply(ctx) {
     const savedPersonaId = await store.savePersona(parseSaveBody(body))
     return { savedPersonaId }
   })
+  registerPostRoute(ROUTES.history, async (body) => {
+    if (typeof body.id !== 'string' || body.id.length === 0 || body.id.length > 200) {
+      throw new ApiError(400, 'invalid-request', 'Persona id is required.')
+    }
+    return store.personaHistory(body.id)
+  }, { includeState: false })
   registerPostRoute(ROUTES.preview, async (body) => {
     const fields = parsePersonaFields(body)
     const addressDetails = parsePersonaAddressDetails(body)

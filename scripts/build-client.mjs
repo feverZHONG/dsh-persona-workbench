@@ -16,6 +16,7 @@ const SECTIONS = [
   'character-card.js',
   'context-usage.js',
   'speech.js',
+  'history.js',
   'templates.js',
   'locale.js',
   'errors.js',

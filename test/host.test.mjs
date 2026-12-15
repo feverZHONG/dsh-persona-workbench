@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { apply } from '../index.js'
 import { assistantSpeechText } from '../lib/read-aloud.js'
+import { HISTORY_LIMIT } from '../shared/contract.js'
 
 const STATE = '/persona-workbench/state'
 const SAVE = '/persona-workbench/personas/save'
@@ -9,6 +10,7 @@ const PREVIEW = '/persona-workbench/personas/preview'
 const IMPORT = '/persona-workbench/personas/import'
 const AI_IMPORT = '/persona-workbench/personas/ai-import'
 const AI_ASSIST = '/persona-workbench/personas/ai-assist'
+const HISTORY = '/persona-workbench/personas/history'
 const DELETE = '/persona-workbench/personas/delete'
 const SELECT = '/persona-workbench/sessions/select'
 const TTS = '/persona-workbench/tts'
@@ -1583,5 +1585,96 @@ result = await request(noPersistenceRuntime.routes.get(TTS_READ), 'POST', {
 })
 assert.equal(result.status, 503)
 assert.equal(result.body.code, 'read-unavailable')
+
+const historyRuntime = await createRuntime(undefined)
+const historySaveRoute = historyRuntime.routes.get(SAVE)
+const historyRoute = historyRuntime.routes.get(HISTORY)
+assert.ok(historySaveRoute && historyRoute)
+const avatarOne = 'data:image/png;base64,AAAA'
+const avatarTwo = 'data:image/png;base64,BBBB'
+result = await request(historySaveRoute, 'POST', {
+  name: 'History Persona',
+  userAddress: 'you',
+  prompt: 'First prompt.',
+  avatar: avatarOne,
+  voice: 'stella',
+  contextGroups: { appearance: false },
+})
+assert.equal(result.status, 200)
+const historyPersona = result.body.personas.find(persona => persona.name === 'History Persona')
+assert.equal(Object.prototype.hasOwnProperty.call(historyPersona, 'history'), false)
+const historyPersonaId = historyPersona.id
+const firstUpdatedAt = historyPersona.updatedAt
+result = await request(historyRoute, 'POST', { id: historyPersonaId })
+assert.equal(result.status, 200)
+assert.equal(result.body.personaId, historyPersonaId)
+assert.equal(result.body.revision, 1)
+assert.equal(result.body.personas, undefined)
+assert.deepEqual(result.body.history, [])
+
+result = await request(historySaveRoute, 'POST', {
+  id: historyPersonaId,
+  expectedRevision: 1,
+  name: 'History Persona',
+  userAddress: 'you',
+  prompt: 'Second prompt.',
+  avatar: avatarTwo,
+  voice: 'tide',
+  contextGroups: { appearance: true },
+})
+assert.equal(result.status, 200)
+const updatedHistoryPersona = result.body.personas.find(persona => persona.id === historyPersonaId)
+assert.equal(updatedHistoryPersona.revision, 2)
+assert.equal(Object.prototype.hasOwnProperty.call(updatedHistoryPersona, 'history'), false)
+result = await request(historyRoute, 'POST', { id: historyPersonaId })
+assert.equal(result.status, 200)
+assert.equal(result.body.revision, 2)
+assert.equal(result.body.history.length, 1)
+const firstHistoryEntry = result.body.history[0]
+assert.equal(firstHistoryEntry.revision, 1)
+assert.equal(firstHistoryEntry.savedAt, firstUpdatedAt)
+assert.equal(firstHistoryEntry.fields.prompt, 'First prompt.')
+assert.equal(firstHistoryEntry.fields.avatar, undefined)
+assert.equal(firstHistoryEntry.fields.id, undefined)
+assert.equal(firstHistoryEntry.fields.revision, undefined)
+assert.equal(firstHistoryEntry.fields.history, undefined)
+assert.equal(firstHistoryEntry.fields.voice, 'stella')
+assert.equal(firstHistoryEntry.fields.contextGroups.appearance, false)
+
+let historyRevision = 2
+for (let index = 0; index < HISTORY_LIMIT + 2; index += 1) {
+  result = await request(historySaveRoute, 'POST', {
+    id: historyPersonaId,
+    expectedRevision: historyRevision,
+    name: 'History Persona',
+    userAddress: 'you',
+    prompt: `Loop prompt ${index}.`,
+    avatar: avatarTwo,
+  })
+  assert.equal(result.status, 200)
+  historyRevision = result.body.personas.find(persona => persona.id === historyPersonaId).revision
+}
+result = await request(historyRoute, 'POST', { id: historyPersonaId })
+assert.equal(result.status, 200)
+assert.equal(result.body.revision, historyRevision)
+assert.equal(result.body.history.length, HISTORY_LIMIT)
+assert.deepEqual(
+  result.body.history.map(entry => entry.revision),
+  Array.from({ length: HISTORY_LIMIT }, (_, index) => historyRevision - HISTORY_LIMIT + index),
+)
+assert.equal(result.body.history.every(entry => entry.fields.avatar === undefined), true)
+
+const reopenedHistoryRuntime = await createRuntime(historyRuntime.stored)
+result = await request(reopenedHistoryRuntime.routes.get(HISTORY), 'POST', { id: historyPersonaId })
+assert.equal(result.status, 200)
+assert.equal(result.body.revision, historyRevision)
+assert.equal(result.body.history.length, HISTORY_LIMIT)
+
+result = await request(historyRoute, 'POST', {})
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'invalid-request')
+result = await request(historyRoute, 'POST', { id: 'missing-persona' })
+assert.equal(result.status, 404)
+assert.equal(result.body.code, 'persona-not-found')
 
 console.log('host tests passed')

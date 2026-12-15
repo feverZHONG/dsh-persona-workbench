@@ -1,5 +1,5 @@
     function PersonaWorkbenchPage(props) {
-      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, t } = props
+      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, personaHistory, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, t } = props
       const state = usePersonaWorkbench(snapshot => snapshot)
       const { status, personas, selections, pending, focusPersonaId } = state
       const [selectedId, setSelectedId] = useState(workbenchDraftMemory.selectedId)
@@ -19,6 +19,9 @@
       const [previewReplaceConfirm, setPreviewReplaceConfirm] = useState(false)
       const [aiImport, setAiImport] = useState(null)
       const [aiAssist, setAiAssist] = useState(null)
+      const [history, setHistory] = useState(null)
+      const [historyRevision, setHistoryRevision] = useState(null)
+      const [historyRestoreConfirm, setHistoryRestoreConfirm] = useState(false)
       const [aiFilesBusy, setAiFilesBusy] = useState(false)
       const [aiFilesFeedback, setAiFilesFeedback] = useState(null)
       const confirmCancelRef = useRef(null)
@@ -38,6 +41,10 @@
       const aiAssistApplyRef = useRef(null)
       const aiAssistStopRef = useRef(null)
       const aiAssistFocusTriggerRef = useRef(false)
+      const historyAbortRef = useRef(null)
+      const historyTriggerRef = useRef(null)
+      const historyCloseRef = useRef(null)
+      const historyOpenRef = useRef(false)
       const aiConfirmRef = useRef(null)
       const aiStopRef = useRef(null)
       const aiFocusTriggerRef = useRef(false)
@@ -77,6 +84,9 @@
         const assistController = aiAssistAbortRef.current
         aiAssistAbortRef.current = null
         if (assistController !== null) assistController.abort()
+        const historyController = historyAbortRef.current
+        historyAbortRef.current = null
+        if (historyController !== null) historyController.abort()
       }, [])
 
       useEffect(() => {
@@ -120,6 +130,28 @@
         }
         if (aiAssistInstructionRef.current !== null) aiAssistInstructionRef.current.focus()
       }, [aiAssistOpen, aiAssistPendingActive, aiAssistBusyState])
+
+      useEffect(() => {
+        const open = history !== null
+        if (open && !historyOpenRef.current) {
+          historyOpenRef.current = true
+          if (historyCloseRef.current !== null) historyCloseRef.current.focus()
+        } else if (!open && historyOpenRef.current) {
+          historyOpenRef.current = false
+          if (historyTriggerRef.current !== null) historyTriggerRef.current.focus()
+        }
+      }, [history])
+
+      useEffect(() => {
+        if (history === null) return
+        if (!creating && selected !== undefined && selected.id === history.personaId) return
+        const controller = historyAbortRef.current
+        historyAbortRef.current = null
+        if (controller !== null) controller.abort()
+        setHistory(null)
+        setHistoryRevision(null)
+        setHistoryRestoreConfirm(false)
+      }, [creating, selected, history])
 
       useEffect(() => {
         setPreviewText(null)
@@ -811,7 +843,7 @@
       }
 
       const openAiImport = () => {
-        if (busy !== null || pending > 0 || importPreview !== null || aiAssist !== null) return
+        if (busy !== null || pending > 0 || importPreview !== null || aiAssist !== null || history !== null) return
         aiFileReadSeqRef.current += 1
         setAiFilesBusy(false)
         setAiFilesFeedback(null)
@@ -1007,7 +1039,7 @@
       }
 
       const openAiAssist = () => {
-        if (busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null) return
+        if (busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null || history !== null) return
         const blanks = aiAssistBlankFields(draft)
         const fallbackField = AI_ASSIST_DEFS.find(definition => definition.field === 'prompt')?.field
           ?? AI_ASSIST_DEFS[0]?.field
@@ -1040,6 +1072,103 @@
         aiAssistAbortRef.current = null
         if (controller !== null) controller.abort()
         if (busy === 'ai-assist') setBusy(null)
+      }
+
+      const stopHistory = () => {
+        const controller = historyAbortRef.current
+        historyAbortRef.current = null
+        if (controller !== null) controller.abort()
+      }
+
+      const closeHistory = () => {
+        stopHistory()
+        setHistory(null)
+        setHistoryRevision(null)
+        setHistoryRestoreConfirm(false)
+      }
+
+      const loadHistory = async (personaId, persona) => {
+        const controller = new AbortController()
+        historyAbortRef.current = controller
+        try {
+          const payload = await personaHistory(personaId, controller.signal)
+          if (historyAbortRef.current !== controller) return
+          const entries = Array.isArray(payload.history)
+            ? payload.history
+              .filter(entry => entry !== null && typeof entry === 'object' && Number.isInteger(entry.revision))
+              .sort((left, right) => left.revision - right.revision)
+            : []
+          setHistory({
+            status: 'ready',
+            personaId: typeof payload.personaId === 'string' ? payload.personaId : personaId,
+            revision: Number.isInteger(payload.revision) ? payload.revision : persona.revision,
+            updatedAt: typeof payload.updatedAt === 'string' ? payload.updatedAt : persona.updatedAt,
+            entries,
+            error: null,
+          })
+          setHistoryRevision(entries.length > 0 ? entries[entries.length - 1].revision : null)
+        } catch (error) {
+          if (controller.signal.aborted) return
+          if (historyAbortRef.current !== controller) return
+          setHistory({
+            status: 'error',
+            personaId,
+            revision: persona.revision,
+            updatedAt: persona.updatedAt,
+            entries: [],
+            error,
+          })
+        } finally {
+          if (historyAbortRef.current === controller) historyAbortRef.current = null
+        }
+      }
+
+      const openHistory = () => {
+        if (creating || selected === undefined || busy !== null || pending > 0) return
+        if (importPreview !== null || aiImport !== null || aiAssist !== null || history !== null) return
+        stopHistory()
+        setActionError(null)
+        setNotice(null)
+        setLeaveTarget(null)
+        setConfirmDelete(false)
+        setPreviewText(null)
+        setHistoryRestoreConfirm(false)
+        setHistoryRevision(null)
+        setHistory({
+          status: 'loading',
+          personaId: selected.id,
+          revision: selected.revision,
+          updatedAt: selected.updatedAt,
+          entries: [],
+          error: null,
+        })
+        void loadHistory(selected.id, selected)
+      }
+
+      const reloadHistory = () => {
+        if (creating || selected === undefined || history === null) return
+        if (selected.id !== history.personaId) return
+        stopHistory()
+        setHistoryRestoreConfirm(false)
+        setHistoryRevision(null)
+        setHistory({
+          ...history,
+          status: 'loading',
+          entries: [],
+          error: null,
+        })
+        void loadHistory(history.personaId, selected)
+      }
+
+      const restoreHistoryEntry = (entry) => {
+        if (creating || selected === undefined || history === null) return
+        if (selected.id !== history.personaId) return
+        setDraft(historyDraftFromEntry(entry, draft))
+        setBaseRevision(selected.revision)
+        setHistoryRestoreConfirm(false)
+        setPreviewText(null)
+        closeHistory()
+        setNotice(t('workbench.historyRestored', { revision: entry.revision }))
       }
 
       const returnToAiAssistConfig = () => {
@@ -1436,7 +1565,7 @@
         setConfirmDelete(false)
       }
 
-      const headerDisabled = status !== 'ready' || busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null
+      const headerDisabled = status !== 'ready' || busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null || history !== null
       const header = h('header', { className: 'pw-heading' },
         h('div', { className: 'pw-headingText' },
           h('h1', null, t('workbench.title')),
@@ -1552,7 +1681,7 @@
               type: 'button',
               className: isSelected ? 'pw-row pw-rowActive' : 'pw-row',
               'aria-pressed': isSelected,
-              disabled: busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null,
+              disabled: busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null || history !== null,
               onClick: () => { requestSelect(persona.id) },
             },
             h('span', { className: 'pw-rowTitle', title: persona.name },
@@ -1972,6 +2101,49 @@
                       onClick: closeAiAssist,
                     }, t('workbench.cancel')))))
           )
+        } else if (history !== null && !creating && selected !== undefined && selected.id === history.personaId) {
+          const historyEntries = Array.isArray(history.entries)
+            ? [...history.entries]
+              .filter(entry => entry !== null && typeof entry === 'object' && Number.isInteger(entry.revision))
+              .sort((left, right) => left.revision - right.revision)
+            : []
+          const selectedHistoryEntry = historyRevision === null
+            ? undefined
+            : historyEntries.find(entry => entry.revision === historyRevision)
+          const historyRows = history.status === 'ready' && selectedHistoryEntry !== undefined
+            ? historyDiff(selectedHistoryEntry, baseline, t)
+            : []
+          editor = h(PersonaHistoryPanel, {
+            history,
+            entries: historyEntries,
+            selectedEntry: selectedHistoryEntry,
+            diffs: historyRows,
+            currentRevision: selected.revision,
+            currentUpdatedAt: selected.updatedAt,
+            dirty,
+            restoreConfirm: historyRestoreConfirm,
+            t,
+            closeRef: historyCloseRef,
+            onClose: closeHistory,
+            onRetry: reloadHistory,
+            onSelect: (revision) => {
+              setHistoryRevision(revision)
+              setHistoryRestoreConfirm(false)
+            },
+            onRestore: () => {
+              if (selectedHistoryEntry === undefined) return
+              if (dirty) {
+                setHistoryRestoreConfirm(true)
+                return
+              }
+              restoreHistoryEntry(selectedHistoryEntry)
+            },
+            onConfirmRestore: () => {
+              if (selectedHistoryEntry === undefined) return
+              restoreHistoryEntry(selectedHistoryEntry)
+            },
+            onCancelRestore: () => { setHistoryRestoreConfirm(false) },
+          })
         } else if (creating || selected !== undefined) {
           const title = creating ? t('workbench.newTitle') : t('workbench.editTitle')
           const locked = busy !== null || pending > 0
@@ -2202,6 +2374,16 @@
             h('div', { className: 'pw-editorHeader' },
               h('h2', null, title),
               h('div', { className: 'pw-editorHeaderMeta' },
+                !creating
+                  ? h('button', {
+                    ref: historyTriggerRef,
+                    type: 'button',
+                    className: 'pw-btn',
+                    disabled: locked,
+                    title: t('workbench.historyTitle'),
+                    onClick: openHistory,
+                  }, t('workbench.history'))
+                  : null,
                 h('button', {
                   ref: aiAssistTriggerRef,
                   type: 'button',

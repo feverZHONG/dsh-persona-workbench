@@ -52,6 +52,7 @@ const EXPORT_VERSION = 10
 const IMPORT_FORMAT = EXPORT_FORMAT
 const IMPORT_VERSION = EXPORT_VERSION
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024
+const HISTORY_LIMIT = 10
 const AI_SOURCE_MAX = 20_000
 const AI_TIMEOUT_MS = 120_000
 const AI_ASSIST_INSTRUCTION_MAX = 500
@@ -2346,6 +2347,138 @@ function estimateContextTokens(text) {
       return snapshot
     }
 
+    const HISTORY_FIELD_DEFS = IMPORT_FIELD_DEFS.filter(definition => definition.field !== 'avatar')
+
+    function historyDraftFromEntry(entry, currentDraft) {
+      const fields = entry !== null && typeof entry === 'object'
+        && entry.fields !== null && typeof entry.fields === 'object' && !Array.isArray(entry.fields)
+        ? entry.fields
+        : {}
+      return draftFromPersona({
+        ...fields,
+        name: typeof fields.name === 'string' ? fields.name : '',
+        prompt: typeof fields.prompt === 'string' ? fields.prompt : '',
+        avatar: currentDraft !== null && typeof currentDraft === 'object'
+          && typeof currentDraft.avatar === 'string'
+          ? currentDraft.avatar
+          : '',
+      })
+    }
+
+    function historyBirthdayText(value) {
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) return ''
+      const year = typeof value.year === 'string' ? value.year : ''
+      const month = typeof value.month === 'string' ? value.month : ''
+      const day = typeof value.day === 'string' ? value.day : ''
+      if (month.length === 0 || day.length === 0) return ''
+      return year.length > 0 ? `${year}-${month}-${day}` : `${month}-${day}`
+    }
+
+    function historyFieldEqual(definition, left, right) {
+      if (definition.kind === 'birthday') return sameBirthday(left, right)
+      if (definition.kind === 'relationships') return sameRelationships(left, right)
+      if (definition.kind === 'dialogues') return sameDialogues(left, right)
+      if (definition.kind === 'emotion') return sameEmotionFeedback(left, right)
+      if (definition.kind === 'contextGroups') return sameContextGroups(left, right)
+      return left === right
+    }
+
+    function historyFieldDisplay(definition, value, t) {
+      const empty = t('workbench.historyEmpty')
+      if (definition.kind === 'boolean') {
+        return value === true ? t('workbench.historyYes') : t('workbench.historyNo')
+      }
+      if (definition.kind === 'birthday') {
+        const text = historyBirthdayText(value)
+        return text.length > 0 ? text : empty
+      }
+      if (definition.kind === 'combo') {
+        const text = optionDisplayText(
+          typeof value === 'string' ? value : '',
+          definition.options ?? [],
+          t,
+        )
+        return text.length > 0 ? text : empty
+      }
+      if (definition.kind === 'relationships') {
+        const lines = relationshipsFromPersona(value)
+          .filter(item => item.name.length > 0 || item.relation.length > 0)
+          .map(item => {
+            const alias = item.alias.length > 0 ? ` (${item.alias})` : ''
+            const relation = item.relation.length > 0
+              ? optionDisplayText(item.relation, RELATIONSHIP_OPTIONS, t)
+              : ''
+            const detail = item.detail.length > 0 ? `: ${item.detail}` : ''
+            return `${item.name}${alias}${relation.length > 0 ? ` — ${relation}` : ''}${detail}`
+          })
+        return lines.length > 0 ? lines.join('\n') : empty
+      }
+      if (definition.kind === 'dialogues') {
+        const items = dialoguesFromPersona(value)
+          .filter(item => item.question.length > 0 || item.answer.length > 0)
+        const lines = items.map(item =>
+          `${t('workbench.historyDialogueQuestion')}${item.question}\n${t('workbench.historyDialogueAnswer')}${item.answer}`)
+        return lines.length > 0 ? lines.join('\n\n') : empty
+      }
+      if (definition.kind === 'emotion') {
+        const lines = []
+        if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+          for (const [emotion, labelKey] of EMOTION_OPTIONS) {
+            const tiers = value[emotion]
+            if (tiers === null || typeof tiers !== 'object' || Array.isArray(tiers)) continue
+            for (const [tier, tierLabelKey] of EMOTION_TIER_OPTIONS) {
+              const text = tiers[tier]
+              if (typeof text === 'string' && text.trim().length > 0) {
+                lines.push(`${t(labelKey)} · ${t(tierLabelKey)}: ${text}`)
+              }
+            }
+          }
+          if (typeof value.note === 'string' && value.note.trim().length > 0) {
+            lines.push(`${t('workbench.emotionFeedbackNoteLabel')}: ${value.note}`)
+          }
+        }
+        return lines.length > 0 ? lines.join('\n') : empty
+      }
+      if (definition.kind === 'contextGroups') {
+        const groups = normalizeContextGroups(value)
+        const active = CONTEXT_GROUPS
+          .filter(key => groups[key] !== false)
+          .map(key => t(`workbench.contextGroup.${key}`))
+        return active.length > 0 ? active.join(t('workbench.historyListSeparator')) : empty
+      }
+      if (typeof value === 'string') return value.length > 0 ? value : empty
+      if (typeof value === 'boolean') return value ? t('workbench.historyYes') : t('workbench.historyNo')
+      if (value === null || value === undefined) return empty
+      try {
+        return JSON.stringify(value, null, 2) || empty
+      } catch {
+        return empty
+      }
+    }
+
+    function historyDiff(entry, currentDraft, t) {
+      const past = historyDraftFromEntry(entry, currentDraft)
+      const rows = []
+      for (const definition of HISTORY_FIELD_DEFS) {
+        const field = definition.field
+        if (historyFieldEqual(definition, past[field], currentDraft[field])) continue
+        rows.push({
+          field,
+          label: t(definition.label),
+          before: historyFieldDisplay(definition, past[field], t),
+          after: historyFieldDisplay(definition, currentDraft[field], t),
+        })
+      }
+      return rows
+    }
+
+    function historyTimeText(value) {
+      if (typeof value !== 'string') return ''
+      const date = new Date(value)
+      if (Number.isNaN(date.getTime())) return value
+      return date.toLocaleString()
+    }
+
     const TEMPLATES = [
       {
         id: 'technical',
@@ -2577,6 +2710,35 @@ function estimateContextTokens(text) {
       'workbench.contextGroup.instructions': '详细设定',
       'workbench.contextGroup.addresses': '称呼与自称',
       'workbench.contextGroup.guards': '屏蔽规则',
+      'workbench.history': '版本历史',
+      'workbench.historyTitle': '版本历史',
+      'workbench.historyHint': '每次保存会保留上一个版本，最多保留最近 {limit} 个历史版本。头像不参与版本快照，恢复时保留当前头像。',
+      'workbench.historyLoading': '正在加载版本历史…',
+      'workbench.historyClose': '关闭',
+      'workbench.historyCurrentVersion': '当前版本 {version}',
+      'workbench.historyCurrentMeta': '当前版本 {version} · {time}',
+      'workbench.historyRevision': 'v{revision}',
+      'workbench.historyEmptyTitle': '还没有历史版本',
+      'workbench.historyEmptyBody': '再次保存这个角色后，当前保存的版本会出现在这里。',
+      'workbench.historyListLabel': '历史版本列表',
+      'workbench.historyDetailLabel': '版本差异',
+      'workbench.historySelectHint': '选择一个历史版本，查看它与当前保存版本的差异。',
+      'workbench.historyCompareTitle': '版本 v{revision} 与当前版本 v{current} 的差异',
+      'workbench.historyNoDiff': '这个版本与当前保存的版本内容相同。',
+      'workbench.historyDraftNote': '当前草稿有未保存修改；差异基于已保存的当前版本。',
+      'workbench.historyBefore': '此版本',
+      'workbench.historyAfter': '当前版本',
+      'workbench.historyEmpty': '（空）',
+      'workbench.historyYes': '是',
+      'workbench.historyNo': '否',
+      'workbench.historyRestore': '载入此版本到草稿',
+      'workbench.historyRestoreDirty': '当前草稿有未保存修改。载入这个历史版本会替换它们，头像会保留。继续吗？',
+      'workbench.historyRestoreConfirm': '载入并替换草稿',
+      'workbench.historyRestoreCancel': '取消',
+      'workbench.historyRestored': '已载入版本 {revision} 到草稿，保存后生效。',
+      'workbench.historyDialogueQuestion': '问：',
+      'workbench.historyDialogueAnswer': '答：',
+      'workbench.historyListSeparator': '、',
       'workbench.promptLabel': '详细设定',
       'workbench.promptPlaceholder': '补充角色整体应如何表现，以及高级设置中没有对应字段的其他资料；已在其他字段填写的内容无需重复……',
       'workbench.promptHint': '将作为动态上下文注入当前会话；上下文压缩后会自动重新生效。',
@@ -2977,6 +3139,35 @@ function estimateContextTokens(text) {
       'workbench.contextGroup.instructions': 'Instructions',
       'workbench.contextGroup.addresses': 'Addresses',
       'workbench.contextGroup.guards': 'Guard rules',
+      'workbench.history': 'History',
+      'workbench.historyTitle': 'Version history',
+      'workbench.historyHint': 'Each save keeps the previous version; the most recent {limit} historical versions are retained. Avatars are not versioned and the current avatar is kept on restore.',
+      'workbench.historyLoading': 'Loading version history…',
+      'workbench.historyClose': 'Close',
+      'workbench.historyCurrentVersion': 'Current version {version}',
+      'workbench.historyCurrentMeta': 'Current version {version} · {time}',
+      'workbench.historyRevision': 'v{revision}',
+      'workbench.historyEmptyTitle': 'No history yet',
+      'workbench.historyEmptyBody': 'Save this persona again and its current saved version will appear here.',
+      'workbench.historyListLabel': 'Historical versions',
+      'workbench.historyDetailLabel': 'Version differences',
+      'workbench.historySelectHint': 'Select a historical version to compare it with the current saved version.',
+      'workbench.historyCompareTitle': 'Changes from v{revision} to current v{current}',
+      'workbench.historyNoDiff': 'This version has the same content as the current saved version.',
+      'workbench.historyDraftNote': 'The draft has unsaved changes; the comparison uses the current saved version.',
+      'workbench.historyBefore': 'This version',
+      'workbench.historyAfter': 'Current version',
+      'workbench.historyEmpty': '(empty)',
+      'workbench.historyYes': 'Yes',
+      'workbench.historyNo': 'No',
+      'workbench.historyRestore': 'Load this version into the draft',
+      'workbench.historyRestoreDirty': 'The draft has unsaved changes. Loading this historical version replaces them; the avatar is kept. Continue?',
+      'workbench.historyRestoreConfirm': 'Load and replace draft',
+      'workbench.historyRestoreCancel': 'Cancel',
+      'workbench.historyRestored': 'Version {revision} was loaded into the draft; save to apply it.',
+      'workbench.historyDialogueQuestion': 'Q: ',
+      'workbench.historyDialogueAnswer': 'A: ',
+      'workbench.historyListSeparator': ', ',
       'workbench.promptLabel': 'Persona details',
       'workbench.promptPlaceholder': 'Add how the persona should behave overall, plus any character details without a dedicated field in Advanced settings. Do not repeat what you filled in elsewhere…',
       'workbench.promptHint': 'Injected as dynamic context for this session and restored automatically after compaction.',
@@ -3311,6 +3502,10 @@ function estimateContextTokens(text) {
       if (payload && Array.isArray(payload.skippedNames)) {
         normalized.skippedNames = payload.skippedNames.filter(name => typeof name === 'string')
       }
+      if (payload && typeof payload.personaId === 'string') normalized.personaId = payload.personaId
+      if (payload && Number.isInteger(payload.revision)) normalized.revision = payload.revision
+      if (payload && typeof payload.updatedAt === 'string') normalized.updatedAt = payload.updatedAt
+      if (payload && Array.isArray(payload.history)) normalized.history = payload.history
       return normalized
     }
 
@@ -3443,6 +3638,12 @@ function estimateContextTokens(text) {
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'application/json' },
           body: JSON.stringify(input),
+          signal,
+        }),
+        personaHistory: (id, signal) => request(`${BASE}/personas/history`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({ id }),
           signal,
         }),
         importPersonas: (input) => mutate(`${BASE}/personas/import`, input),
@@ -3629,6 +3830,28 @@ function estimateContextTokens(text) {
 .pw-aiConfirm { display:flex; flex-direction:column; gap:12px; padding:12px; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:transparent; }
 .pw-aiIssues { display:flex; flex-direction:column; gap:6px; padding:10px 12px; border:1px solid var(--dsw-alias-border-l1); border-left:3px solid var(--dsw-alias-state-warn-primary); border-radius:6px; background:transparent; }
 .pw-aiIssues p { margin:0; color:var(--dsw-alias-label-primary); font-size:12px; line-height:1.7; }
+.pw-historyLayout { display:grid; grid-template-columns:minmax(160px, 220px) minmax(0, 1fr); gap:16px; align-items:start; }
+.pw-historyList { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.pw-historyItem { display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%; padding:8px 10px; box-sizing:border-box; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:var(--dsw-alias-bg-base); color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.pw-historyItem:hover { background:var(--dsw-alias-bg-layer-2); }
+.pw-historyItemActive { border-color:var(--dsw-alias-brand-primary); background:color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent); }
+.pw-historyItem:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
+.pw-historyRevision { font-size:13px; line-height:20px; font-weight:600; }
+.pw-historyTime { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-historyDetail { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.pw-historyDetail h3 { margin:0; font-size:13px; line-height:20px; font-weight:600; }
+.pw-historyCurrent { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-historyDiff { display:flex; flex-direction:column; gap:12px; }
+.pw-historyDiffRow { display:flex; flex-direction:column; gap:6px; padding-top:12px; border-top:1px solid var(--dsw-alias-border-l1); }
+.pw-historyDiffRow:first-child { padding-top:0; border-top:0; }
+.pw-historyDiffRow h4 { margin:0; font-size:13px; line-height:20px; font-weight:600; }
+.pw-historyDiffCols { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+.pw-historyDiffColumn { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.pw-historyDiffLabel { color:var(--dsw-alias-label-secondary); font-size:11px; line-height:16px; font-weight:600; }
+.pw-historyValue { margin:0; padding:8px 10px; max-height:240px; overflow:auto; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
+.pw-historyEmpty { display:flex; flex-direction:column; gap:6px; padding:16px; border:1px dashed var(--dsw-alias-border-l2); border-radius:6px; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-historyEmpty strong { color:var(--dsw-alias-label-primary); font-size:13px; line-height:20px; font-weight:600; }
+@media (max-width: 700px) { .pw-historyLayout { grid-template-columns:1fr; } .pw-historyDiffCols { grid-template-columns:1fr; } }
 `
 
     function PersonaGlyph({ size }) {
@@ -4040,6 +4263,112 @@ function estimateContextTokens(text) {
             },
           }, describeError(error, t))
           : null)
+    }
+
+    function PersonaHistoryPanel(props) {
+      const {
+        history, entries, selectedEntry, diffs, currentRevision, currentUpdatedAt,
+        dirty, restoreConfirm, t, closeRef, onClose, onRetry, onSelect, onRestore,
+        onConfirmRestore, onCancelRestore,
+      } = props
+      const currentLabel = t('workbench.historyRevision', { revision: currentRevision })
+      const currentTime = historyTimeText(currentUpdatedAt)
+      const currentMeta = currentTime.length > 0
+        ? t('workbench.historyCurrentMeta', { version: currentLabel, time: currentTime })
+        : t('workbench.historyCurrentVersion', { version: currentLabel })
+      const activeRevision = selectedEntry !== undefined ? selectedEntry.revision : null
+      let content
+      if (history.status === 'loading') {
+        content = h('p', { className: 'pw-hint', role: 'status' }, t('workbench.historyLoading'))
+      } else if (history.status === 'error') {
+        content = h('div', { className: 'pw-alert', role: 'alert' },
+          h('p', null, describeError(history.error, t)),
+          h('div', { className: 'pw-actions' },
+            h('button', {
+              type: 'button',
+              className: 'pw-btn',
+              onClick: onRetry,
+            }, t('workbench.retry'))))
+      } else if (entries.length === 0) {
+        content = h('div', { className: 'pw-historyEmpty' },
+          h('strong', null, t('workbench.historyEmptyTitle')),
+          h('span', null, t('workbench.historyEmptyBody')))
+      } else {
+        content = h('div', { className: 'pw-historyLayout' },
+          h('div', { className: 'pw-historyList', role: 'group', 'aria-label': t('workbench.historyListLabel') },
+            [...entries].reverse().map(entry => h('button', {
+              key: entry.revision,
+              type: 'button',
+              className: entry.revision === activeRevision ? 'pw-historyItem pw-historyItemActive' : 'pw-historyItem',
+              'aria-pressed': entry.revision === activeRevision,
+              onClick: () => { onSelect(entry.revision) },
+            },
+            h('span', { className: 'pw-historyRevision' }, t('workbench.historyRevision', { revision: entry.revision })),
+            h('span', { className: 'pw-historyTime' }, historyTimeText(entry.savedAt))))),
+          h('div', { className: 'pw-historyDetail', role: 'region', 'aria-label': t('workbench.historyDetailLabel') },
+            selectedEntry === undefined
+              ? h('p', { className: 'pw-hint' }, t('workbench.historySelectHint'))
+              : h('div', { className: 'pw-historyDiff' },
+                h('h3', null, t('workbench.historyCompareTitle', {
+                  revision: selectedEntry.revision,
+                  current: currentRevision,
+                })),
+                dirty ? h('p', { className: 'pw-hint' }, t('workbench.historyDraftNote')) : null,
+                diffs.length === 0
+                  ? h('p', { className: 'pw-hint' }, t('workbench.historyNoDiff'))
+                  : diffs.map(row => h('div', { key: row.field, className: 'pw-historyDiffRow' },
+                    h('h4', null, row.label),
+                    h('div', { className: 'pw-historyDiffCols' },
+                      h('div', { className: 'pw-historyDiffColumn' },
+                        h('span', { className: 'pw-historyDiffLabel' }, t('workbench.historyBefore')),
+                        h('pre', { className: 'pw-historyValue' }, row.before)),
+                      h('div', { className: 'pw-historyDiffColumn' },
+                        h('span', { className: 'pw-historyDiffLabel' }, t('workbench.historyAfter')),
+                        h('pre', { className: 'pw-historyValue' }, row.after))))),
+                restoreConfirm
+                  ? h('div', { className: 'pw-callout', role: 'group', 'aria-label': t('workbench.historyRestoreDirty') },
+                    h('p', null, t('workbench.historyRestoreDirty')),
+                    h('div', { className: 'pw-actions' },
+                      h('button', {
+                        type: 'button',
+                        className: 'pw-btn pw-btnPrimary',
+                        onClick: onConfirmRestore,
+                      }, t('workbench.historyRestoreConfirm')),
+                      h('button', {
+                        type: 'button',
+                        className: 'pw-btn',
+                        onClick: onCancelRestore,
+                      }, t('workbench.historyRestoreCancel'))))
+                  : h('div', { className: 'pw-actions' },
+                    h('button', {
+                      type: 'button',
+                      className: 'pw-btn pw-btnPrimary',
+                      onClick: onRestore,
+                    }, t('workbench.historyRestore'))))))
+      }
+      return h('section', {
+        className: 'pw-card pw-editor pw-history',
+        'aria-label': t('workbench.historyTitle'),
+        'aria-busy': history.status === 'loading',
+        onKeyDown: (event) => {
+          if (event.key !== 'Escape') return
+          event.stopPropagation()
+          if (restoreConfirm) onCancelRestore()
+          else onClose()
+        },
+      },
+      h('div', { className: 'pw-editorHeader' },
+        h('div', null,
+          h('h2', null, t('workbench.historyTitle')),
+          h('span', { className: 'pw-historyCurrent' }, currentMeta)),
+        h('button', {
+          ref: closeRef,
+          type: 'button',
+          className: 'pw-btn',
+          onClick: onClose,
+        }, t('workbench.historyClose'))),
+      h('p', { className: 'pw-hint' }, t('workbench.historyHint', { limit: HISTORY_LIMIT })),
+      content)
     }
 
     function BirthdayEditor(props) {
@@ -5028,7 +5357,7 @@ function estimateContextTokens(text) {
     }
 
     function PersonaWorkbenchPage(props) {
-      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, t } = props
+      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, personaHistory, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, t } = props
       const state = usePersonaWorkbench(snapshot => snapshot)
       const { status, personas, selections, pending, focusPersonaId } = state
       const [selectedId, setSelectedId] = useState(workbenchDraftMemory.selectedId)
@@ -5048,6 +5377,9 @@ function estimateContextTokens(text) {
       const [previewReplaceConfirm, setPreviewReplaceConfirm] = useState(false)
       const [aiImport, setAiImport] = useState(null)
       const [aiAssist, setAiAssist] = useState(null)
+      const [history, setHistory] = useState(null)
+      const [historyRevision, setHistoryRevision] = useState(null)
+      const [historyRestoreConfirm, setHistoryRestoreConfirm] = useState(false)
       const [aiFilesBusy, setAiFilesBusy] = useState(false)
       const [aiFilesFeedback, setAiFilesFeedback] = useState(null)
       const confirmCancelRef = useRef(null)
@@ -5067,6 +5399,10 @@ function estimateContextTokens(text) {
       const aiAssistApplyRef = useRef(null)
       const aiAssistStopRef = useRef(null)
       const aiAssistFocusTriggerRef = useRef(false)
+      const historyAbortRef = useRef(null)
+      const historyTriggerRef = useRef(null)
+      const historyCloseRef = useRef(null)
+      const historyOpenRef = useRef(false)
       const aiConfirmRef = useRef(null)
       const aiStopRef = useRef(null)
       const aiFocusTriggerRef = useRef(false)
@@ -5106,6 +5442,9 @@ function estimateContextTokens(text) {
         const assistController = aiAssistAbortRef.current
         aiAssistAbortRef.current = null
         if (assistController !== null) assistController.abort()
+        const historyController = historyAbortRef.current
+        historyAbortRef.current = null
+        if (historyController !== null) historyController.abort()
       }, [])
 
       useEffect(() => {
@@ -5149,6 +5488,28 @@ function estimateContextTokens(text) {
         }
         if (aiAssistInstructionRef.current !== null) aiAssistInstructionRef.current.focus()
       }, [aiAssistOpen, aiAssistPendingActive, aiAssistBusyState])
+
+      useEffect(() => {
+        const open = history !== null
+        if (open && !historyOpenRef.current) {
+          historyOpenRef.current = true
+          if (historyCloseRef.current !== null) historyCloseRef.current.focus()
+        } else if (!open && historyOpenRef.current) {
+          historyOpenRef.current = false
+          if (historyTriggerRef.current !== null) historyTriggerRef.current.focus()
+        }
+      }, [history])
+
+      useEffect(() => {
+        if (history === null) return
+        if (!creating && selected !== undefined && selected.id === history.personaId) return
+        const controller = historyAbortRef.current
+        historyAbortRef.current = null
+        if (controller !== null) controller.abort()
+        setHistory(null)
+        setHistoryRevision(null)
+        setHistoryRestoreConfirm(false)
+      }, [creating, selected, history])
 
       useEffect(() => {
         setPreviewText(null)
@@ -5840,7 +6201,7 @@ function estimateContextTokens(text) {
       }
 
       const openAiImport = () => {
-        if (busy !== null || pending > 0 || importPreview !== null || aiAssist !== null) return
+        if (busy !== null || pending > 0 || importPreview !== null || aiAssist !== null || history !== null) return
         aiFileReadSeqRef.current += 1
         setAiFilesBusy(false)
         setAiFilesFeedback(null)
@@ -6036,7 +6397,7 @@ function estimateContextTokens(text) {
       }
 
       const openAiAssist = () => {
-        if (busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null) return
+        if (busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null || history !== null) return
         const blanks = aiAssistBlankFields(draft)
         const fallbackField = AI_ASSIST_DEFS.find(definition => definition.field === 'prompt')?.field
           ?? AI_ASSIST_DEFS[0]?.field
@@ -6069,6 +6430,103 @@ function estimateContextTokens(text) {
         aiAssistAbortRef.current = null
         if (controller !== null) controller.abort()
         if (busy === 'ai-assist') setBusy(null)
+      }
+
+      const stopHistory = () => {
+        const controller = historyAbortRef.current
+        historyAbortRef.current = null
+        if (controller !== null) controller.abort()
+      }
+
+      const closeHistory = () => {
+        stopHistory()
+        setHistory(null)
+        setHistoryRevision(null)
+        setHistoryRestoreConfirm(false)
+      }
+
+      const loadHistory = async (personaId, persona) => {
+        const controller = new AbortController()
+        historyAbortRef.current = controller
+        try {
+          const payload = await personaHistory(personaId, controller.signal)
+          if (historyAbortRef.current !== controller) return
+          const entries = Array.isArray(payload.history)
+            ? payload.history
+              .filter(entry => entry !== null && typeof entry === 'object' && Number.isInteger(entry.revision))
+              .sort((left, right) => left.revision - right.revision)
+            : []
+          setHistory({
+            status: 'ready',
+            personaId: typeof payload.personaId === 'string' ? payload.personaId : personaId,
+            revision: Number.isInteger(payload.revision) ? payload.revision : persona.revision,
+            updatedAt: typeof payload.updatedAt === 'string' ? payload.updatedAt : persona.updatedAt,
+            entries,
+            error: null,
+          })
+          setHistoryRevision(entries.length > 0 ? entries[entries.length - 1].revision : null)
+        } catch (error) {
+          if (controller.signal.aborted) return
+          if (historyAbortRef.current !== controller) return
+          setHistory({
+            status: 'error',
+            personaId,
+            revision: persona.revision,
+            updatedAt: persona.updatedAt,
+            entries: [],
+            error,
+          })
+        } finally {
+          if (historyAbortRef.current === controller) historyAbortRef.current = null
+        }
+      }
+
+      const openHistory = () => {
+        if (creating || selected === undefined || busy !== null || pending > 0) return
+        if (importPreview !== null || aiImport !== null || aiAssist !== null || history !== null) return
+        stopHistory()
+        setActionError(null)
+        setNotice(null)
+        setLeaveTarget(null)
+        setConfirmDelete(false)
+        setPreviewText(null)
+        setHistoryRestoreConfirm(false)
+        setHistoryRevision(null)
+        setHistory({
+          status: 'loading',
+          personaId: selected.id,
+          revision: selected.revision,
+          updatedAt: selected.updatedAt,
+          entries: [],
+          error: null,
+        })
+        void loadHistory(selected.id, selected)
+      }
+
+      const reloadHistory = () => {
+        if (creating || selected === undefined || history === null) return
+        if (selected.id !== history.personaId) return
+        stopHistory()
+        setHistoryRestoreConfirm(false)
+        setHistoryRevision(null)
+        setHistory({
+          ...history,
+          status: 'loading',
+          entries: [],
+          error: null,
+        })
+        void loadHistory(history.personaId, selected)
+      }
+
+      const restoreHistoryEntry = (entry) => {
+        if (creating || selected === undefined || history === null) return
+        if (selected.id !== history.personaId) return
+        setDraft(historyDraftFromEntry(entry, draft))
+        setBaseRevision(selected.revision)
+        setHistoryRestoreConfirm(false)
+        setPreviewText(null)
+        closeHistory()
+        setNotice(t('workbench.historyRestored', { revision: entry.revision }))
       }
 
       const returnToAiAssistConfig = () => {
@@ -6465,7 +6923,7 @@ function estimateContextTokens(text) {
         setConfirmDelete(false)
       }
 
-      const headerDisabled = status !== 'ready' || busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null
+      const headerDisabled = status !== 'ready' || busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null || history !== null
       const header = h('header', { className: 'pw-heading' },
         h('div', { className: 'pw-headingText' },
           h('h1', null, t('workbench.title')),
@@ -6581,7 +7039,7 @@ function estimateContextTokens(text) {
               type: 'button',
               className: isSelected ? 'pw-row pw-rowActive' : 'pw-row',
               'aria-pressed': isSelected,
-              disabled: busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null,
+              disabled: busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null || history !== null,
               onClick: () => { requestSelect(persona.id) },
             },
             h('span', { className: 'pw-rowTitle', title: persona.name },
@@ -7001,6 +7459,49 @@ function estimateContextTokens(text) {
                       onClick: closeAiAssist,
                     }, t('workbench.cancel')))))
           )
+        } else if (history !== null && !creating && selected !== undefined && selected.id === history.personaId) {
+          const historyEntries = Array.isArray(history.entries)
+            ? [...history.entries]
+              .filter(entry => entry !== null && typeof entry === 'object' && Number.isInteger(entry.revision))
+              .sort((left, right) => left.revision - right.revision)
+            : []
+          const selectedHistoryEntry = historyRevision === null
+            ? undefined
+            : historyEntries.find(entry => entry.revision === historyRevision)
+          const historyRows = history.status === 'ready' && selectedHistoryEntry !== undefined
+            ? historyDiff(selectedHistoryEntry, baseline, t)
+            : []
+          editor = h(PersonaHistoryPanel, {
+            history,
+            entries: historyEntries,
+            selectedEntry: selectedHistoryEntry,
+            diffs: historyRows,
+            currentRevision: selected.revision,
+            currentUpdatedAt: selected.updatedAt,
+            dirty,
+            restoreConfirm: historyRestoreConfirm,
+            t,
+            closeRef: historyCloseRef,
+            onClose: closeHistory,
+            onRetry: reloadHistory,
+            onSelect: (revision) => {
+              setHistoryRevision(revision)
+              setHistoryRestoreConfirm(false)
+            },
+            onRestore: () => {
+              if (selectedHistoryEntry === undefined) return
+              if (dirty) {
+                setHistoryRestoreConfirm(true)
+                return
+              }
+              restoreHistoryEntry(selectedHistoryEntry)
+            },
+            onConfirmRestore: () => {
+              if (selectedHistoryEntry === undefined) return
+              restoreHistoryEntry(selectedHistoryEntry)
+            },
+            onCancelRestore: () => { setHistoryRestoreConfirm(false) },
+          })
         } else if (creating || selected !== undefined) {
           const title = creating ? t('workbench.newTitle') : t('workbench.editTitle')
           const locked = busy !== null || pending > 0
@@ -7231,6 +7732,16 @@ function estimateContextTokens(text) {
             h('div', { className: 'pw-editorHeader' },
               h('h2', null, title),
               h('div', { className: 'pw-editorHeaderMeta' },
+                !creating
+                  ? h('button', {
+                    ref: historyTriggerRef,
+                    type: 'button',
+                    className: 'pw-btn',
+                    disabled: locked,
+                    title: t('workbench.historyTitle'),
+                    onClick: openHistory,
+                  }, t('workbench.history'))
+                  : null,
                 h('button', {
                   ref: aiAssistTriggerRef,
                   type: 'button',
@@ -7355,6 +7866,7 @@ function estimateContextTokens(text) {
           previewPersona: store.previewPersona,
           aiImportPersona: store.aiImportPersona,
           aiAssistPersona: store.aiAssistPersona,
+          personaHistory: store.personaHistory,
           importPersonas: store.importPersonas,
           deletePersona: store.deletePersona,
           retryLoad: store.load,
@@ -7427,6 +7939,9 @@ function estimateContextTokens(text) {
         parseCardExampleDialogues,
         crc32,
         requestPersonaSpeech,
+        historyDraftFromEntry,
+        historyDiff,
+        normalizePayload,
         draftFromImportPreview,
         createWorkbenchStore,
       },

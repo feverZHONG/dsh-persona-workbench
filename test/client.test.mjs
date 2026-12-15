@@ -48,6 +48,9 @@ const {
   parseCardExampleDialogues,
   crc32,
   requestPersonaSpeech,
+  historyDraftFromEntry,
+  historyDiff,
+  normalizePayload,
   draftFromImportPreview,
   createWorkbenchStore,
 } = module.__test
@@ -782,6 +785,95 @@ assert.throws(
   () => parseAiImportResponse('not json'),
   error => error.code === 'ai-invalid-output',
 )
+
+const historyT = key => key
+const currentHistoryDraft = {
+  ...template.draft,
+  prompt: 'New prompt.',
+  voice: 'tide',
+  tagsText: 'new, tags',
+  avatar: 'data:image/png;base64,NEW',
+  contextGroups: { ...template.draft.contextGroups, appearance: false },
+}
+const historyEntry = {
+  revision: 3,
+  savedAt: '2026-12-15T00:00:00.000Z',
+  fields: {
+    name: template.draft.name,
+    userAddress: 'you',
+    prompt: 'Old prompt.',
+    voice: 'stella',
+    tags: ['old'],
+    avatar: 'data:image/png;base64,OLD',
+    contextGroups: { ...template.draft.contextGroups, appearance: true },
+  },
+}
+const restoredHistoryDraft = historyDraftFromEntry(historyEntry, currentHistoryDraft)
+assert.equal(restoredHistoryDraft.name, template.draft.name)
+assert.equal(restoredHistoryDraft.prompt, 'Old prompt.')
+assert.equal(restoredHistoryDraft.voice, 'stella')
+assert.equal(restoredHistoryDraft.tagsText, 'old')
+assert.equal(restoredHistoryDraft.contextGroups.appearance, true)
+assert.equal(restoredHistoryDraft.avatar, currentHistoryDraft.avatar)
+
+const historyRows = historyDiff(historyEntry, currentHistoryDraft, historyT)
+const historyRowsByField = new Map(historyRows.map(row => [row.field, row]))
+assert.deepEqual(historyRowsByField.get('prompt'), {
+  field: 'prompt',
+  label: 'workbench.promptLabel',
+  before: 'Old prompt.',
+  after: 'New prompt.',
+})
+assert.equal(historyRowsByField.get('voice').before, 'stella')
+assert.equal(historyRowsByField.get('voice').after, 'tide')
+assert.equal(historyRowsByField.get('tagsText').before, 'old')
+assert.equal(historyRowsByField.get('tagsText').after, 'new, tags')
+assert.equal(historyRowsByField.has('contextGroups'), true)
+assert.equal(historyRowsByField.has('avatar'), false)
+assert.equal(historyRowsByField.has('name'), false)
+assert.deepEqual(historyDiff(historyEntry, historyDraftFromEntry(historyEntry, currentHistoryDraft), historyT), [])
+
+const normalizedHistory = normalizePayload({
+  history: [{ revision: 1, savedAt: '2026-12-15T00:00:00.000Z', fields: {} }],
+  personaId: 'history-persona',
+  revision: 2,
+  updatedAt: '2026-12-15T01:00:00.000Z',
+})
+assert.equal(normalizedHistory.history.length, 1)
+assert.equal(normalizedHistory.personaId, 'history-persona')
+assert.equal(normalizedHistory.revision, 2)
+assert.equal(normalizedHistory.updatedAt, '2026-12-15T01:00:00.000Z')
+
+const originalHistoryFetch = globalThis.fetch
+let historyRequest = null
+globalThis.fetch = async (url, init) => {
+  historyRequest = { url, init }
+  return {
+    ok: true,
+    status: 200,
+    async json() {
+      return {
+        history: [{ revision: 1, savedAt: '2026-12-15T00:00:00.000Z', fields: { name: template.draft.name } }],
+        personaId: 'history-persona',
+        revision: 2,
+        updatedAt: '2026-12-15T01:00:00.000Z',
+      }
+    },
+  }
+}
+try {
+  const historyStore = createWorkbenchStore()
+  const historyPayload = await historyStore.personaHistory('history-persona')
+  assert.equal(historyPayload.history.length, 1)
+  assert.equal(historyPayload.personaId, 'history-persona')
+  assert.equal(historyPayload.revision, 2)
+  assert.equal(historyRequest.url, 'persona-workbench/personas/history')
+  assert.equal(historyRequest.init.method, 'POST')
+  assert.equal(JSON.parse(historyRequest.init.body).id, 'history-persona')
+  historyStore.dispose()
+} finally {
+  globalThis.fetch = originalHistoryFetch
+}
 
 const originalSpeechFetch = globalThis.fetch
 let speechRequest = null

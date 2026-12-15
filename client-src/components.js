@@ -409,6 +409,112 @@
           : null)
     }
 
+    function PersonaHistoryPanel(props) {
+      const {
+        history, entries, selectedEntry, diffs, currentRevision, currentUpdatedAt,
+        dirty, restoreConfirm, t, closeRef, onClose, onRetry, onSelect, onRestore,
+        onConfirmRestore, onCancelRestore,
+      } = props
+      const currentLabel = t('workbench.historyRevision', { revision: currentRevision })
+      const currentTime = historyTimeText(currentUpdatedAt)
+      const currentMeta = currentTime.length > 0
+        ? t('workbench.historyCurrentMeta', { version: currentLabel, time: currentTime })
+        : t('workbench.historyCurrentVersion', { version: currentLabel })
+      const activeRevision = selectedEntry !== undefined ? selectedEntry.revision : null
+      let content
+      if (history.status === 'loading') {
+        content = h('p', { className: 'pw-hint', role: 'status' }, t('workbench.historyLoading'))
+      } else if (history.status === 'error') {
+        content = h('div', { className: 'pw-alert', role: 'alert' },
+          h('p', null, describeError(history.error, t)),
+          h('div', { className: 'pw-actions' },
+            h('button', {
+              type: 'button',
+              className: 'pw-btn',
+              onClick: onRetry,
+            }, t('workbench.retry'))))
+      } else if (entries.length === 0) {
+        content = h('div', { className: 'pw-historyEmpty' },
+          h('strong', null, t('workbench.historyEmptyTitle')),
+          h('span', null, t('workbench.historyEmptyBody')))
+      } else {
+        content = h('div', { className: 'pw-historyLayout' },
+          h('div', { className: 'pw-historyList', role: 'group', 'aria-label': t('workbench.historyListLabel') },
+            [...entries].reverse().map(entry => h('button', {
+              key: entry.revision,
+              type: 'button',
+              className: entry.revision === activeRevision ? 'pw-historyItem pw-historyItemActive' : 'pw-historyItem',
+              'aria-pressed': entry.revision === activeRevision,
+              onClick: () => { onSelect(entry.revision) },
+            },
+            h('span', { className: 'pw-historyRevision' }, t('workbench.historyRevision', { revision: entry.revision })),
+            h('span', { className: 'pw-historyTime' }, historyTimeText(entry.savedAt))))),
+          h('div', { className: 'pw-historyDetail', role: 'region', 'aria-label': t('workbench.historyDetailLabel') },
+            selectedEntry === undefined
+              ? h('p', { className: 'pw-hint' }, t('workbench.historySelectHint'))
+              : h('div', { className: 'pw-historyDiff' },
+                h('h3', null, t('workbench.historyCompareTitle', {
+                  revision: selectedEntry.revision,
+                  current: currentRevision,
+                })),
+                dirty ? h('p', { className: 'pw-hint' }, t('workbench.historyDraftNote')) : null,
+                diffs.length === 0
+                  ? h('p', { className: 'pw-hint' }, t('workbench.historyNoDiff'))
+                  : diffs.map(row => h('div', { key: row.field, className: 'pw-historyDiffRow' },
+                    h('h4', null, row.label),
+                    h('div', { className: 'pw-historyDiffCols' },
+                      h('div', { className: 'pw-historyDiffColumn' },
+                        h('span', { className: 'pw-historyDiffLabel' }, t('workbench.historyBefore')),
+                        h('pre', { className: 'pw-historyValue' }, row.before)),
+                      h('div', { className: 'pw-historyDiffColumn' },
+                        h('span', { className: 'pw-historyDiffLabel' }, t('workbench.historyAfter')),
+                        h('pre', { className: 'pw-historyValue' }, row.after))))),
+                restoreConfirm
+                  ? h('div', { className: 'pw-callout', role: 'group', 'aria-label': t('workbench.historyRestoreDirty') },
+                    h('p', null, t('workbench.historyRestoreDirty')),
+                    h('div', { className: 'pw-actions' },
+                      h('button', {
+                        type: 'button',
+                        className: 'pw-btn pw-btnPrimary',
+                        onClick: onConfirmRestore,
+                      }, t('workbench.historyRestoreConfirm')),
+                      h('button', {
+                        type: 'button',
+                        className: 'pw-btn',
+                        onClick: onCancelRestore,
+                      }, t('workbench.historyRestoreCancel'))))
+                  : h('div', { className: 'pw-actions' },
+                    h('button', {
+                      type: 'button',
+                      className: 'pw-btn pw-btnPrimary',
+                      onClick: onRestore,
+                    }, t('workbench.historyRestore'))))))
+      }
+      return h('section', {
+        className: 'pw-card pw-editor pw-history',
+        'aria-label': t('workbench.historyTitle'),
+        'aria-busy': history.status === 'loading',
+        onKeyDown: (event) => {
+          if (event.key !== 'Escape') return
+          event.stopPropagation()
+          if (restoreConfirm) onCancelRestore()
+          else onClose()
+        },
+      },
+      h('div', { className: 'pw-editorHeader' },
+        h('div', null,
+          h('h2', null, t('workbench.historyTitle')),
+          h('span', { className: 'pw-historyCurrent' }, currentMeta)),
+        h('button', {
+          ref: closeRef,
+          type: 'button',
+          className: 'pw-btn',
+          onClick: onClose,
+        }, t('workbench.historyClose'))),
+      h('p', { className: 'pw-hint' }, t('workbench.historyHint', { limit: HISTORY_LIMIT })),
+      content)
+    }
+
     function BirthdayEditor(props) {
       const { value, onChange, disabled, t, idPrefix } = props
       const birthday = value !== null && typeof value === 'object' ? value : { year: '', month: '', day: '' }

@@ -31,5 +31,9 @@
       if (payload && Array.isArray(payload.skippedNames)) {
         normalized.skippedNames = payload.skippedNames.filter(name => typeof name === 'string')
       }
+      if (payload && typeof payload.personaId === 'string') normalized.personaId = payload.personaId
+      if (payload && Number.isInteger(payload.revision)) normalized.revision = payload.revision
+      if (payload && typeof payload.updatedAt === 'string') normalized.updatedAt = payload.updatedAt
+      if (payload && Array.isArray(payload.history)) normalized.history = payload.history
       return normalized
     }

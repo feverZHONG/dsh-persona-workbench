@@ -39,6 +39,7 @@ export const EXPORT_VERSION = 10
 export const IMPORT_FORMAT = EXPORT_FORMAT
 export const IMPORT_VERSION = EXPORT_VERSION
 export const MAX_IMPORT_BYTES = 10 * 1024 * 1024
+export const HISTORY_LIMIT = 10
 export const AI_SOURCE_MAX = 20_000
 export const AI_TIMEOUT_MS = 120_000
 export const AI_ASSIST_INSTRUCTION_MAX = 500
