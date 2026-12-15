@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { useEffect, useMemo, useRef, useState } = React
+    const { useEffect, useMemo, useRef, useState, useSyncExternalStore } = React
 
     const NS = 'persona-workbench'
     const PANEL_ID = 'persona-workbench'
@@ -2142,6 +2142,210 @@ function estimateContextTokens(text) {
       }
     }
 
+    const personaSpeechStore = {
+      snapshot: { key: null, phase: 'idle' },
+      listeners: new Set(),
+      context: null,
+      source: null,
+      generation: 0,
+    }
+
+    function personaSpeechSubscribe(listener) {
+      personaSpeechStore.listeners.add(listener)
+      return () => { personaSpeechStore.listeners.delete(listener) }
+    }
+
+    function personaSpeechGetSnapshot() {
+      return personaSpeechStore.snapshot
+    }
+
+    function personaSpeechSet(key, phase) {
+      const current = personaSpeechStore.snapshot
+      if (current.key === key && current.phase === phase) return
+      personaSpeechStore.snapshot = { key, phase }
+      for (const listener of [...personaSpeechStore.listeners]) listener()
+    }
+
+    function personaSpeechStop() {
+      personaSpeechStore.generation += 1
+      const source = personaSpeechStore.source
+      if (source !== null) {
+        source.onended = null
+        try { source.stop() } catch {}
+        try { source.disconnect() } catch {}
+      }
+      personaSpeechStore.source = null
+      personaSpeechSet(null, 'idle')
+    }
+
+    function personaSpeechUnlock() {
+      if (typeof AudioContext !== 'function') return null
+      if (personaSpeechStore.context === null) personaSpeechStore.context = new AudioContext()
+      const context = personaSpeechStore.context
+      if (context.state === 'suspended') void context.resume()
+      return context
+    }
+
+    async function personaSpeechPlay(key, audioBase64) {
+      let bytes
+      try {
+        bytes = base64ToBytes(audioBase64)
+      } catch {
+        throw errorWithCode('tts-failed')
+      }
+      const context = personaSpeechUnlock()
+      if (context === null) throw errorWithCode('tts-failed')
+      personaSpeechStop()
+      const generation = personaSpeechStore.generation
+      personaSpeechSet(key, 'loading')
+      try {
+        const buffer = await context.decodeAudioData(bytes.slice().buffer)
+        if (generation !== personaSpeechStore.generation) return false
+        if (context.state === 'suspended') await context.resume()
+        if (generation !== personaSpeechStore.generation) return false
+        const source = context.createBufferSource()
+        source.buffer = buffer
+        source.connect(context.destination)
+        source.onended = () => {
+          if (generation !== personaSpeechStore.generation) return
+          personaSpeechStore.source = null
+          personaSpeechSet(null, 'idle')
+        }
+        personaSpeechStore.source = source
+        source.start()
+        personaSpeechSet(key, 'playing')
+        return true
+      } catch {
+        if (generation === personaSpeechStore.generation) {
+          personaSpeechStore.source = null
+          personaSpeechSet(null, 'idle')
+        }
+        throw errorWithCode('tts-failed')
+      }
+    }
+
+    function personaSpeechClose() {
+      personaSpeechStop()
+      const context = personaSpeechStore.context
+      personaSpeechStore.context = null
+      if (context !== null) void context.close()
+    }
+
+    const personaSpeechRequest = {
+      controller: null,
+      sequence: 0,
+    }
+
+    function personaSpeechStartRequest() {
+      if (personaSpeechRequest.controller !== null) personaSpeechRequest.controller.abort()
+      personaSpeechStop()
+      personaSpeechRequest.sequence += 1
+      const controller = new AbortController()
+      personaSpeechRequest.controller = controller
+      return { sequence: personaSpeechRequest.sequence, signal: controller.signal }
+    }
+
+    function personaSpeechRequestCurrent(sequence) {
+      return sequence === personaSpeechRequest.sequence
+    }
+
+    function personaSpeechFinishRequest(sequence) {
+      if (sequence === personaSpeechRequest.sequence) personaSpeechRequest.controller = null
+    }
+
+    async function requestPersonaSpeech(path, body, signal) {
+      let response
+      try {
+        response = await fetch(`${BASE}${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify(body),
+          signal,
+        })
+      } catch (error) {
+        if (error && error.name === 'AbortError') throw error
+        throw errorWithCode('network', error && error.message ? error.message : 'Network request failed')
+      }
+      const payload = await readJson(response)
+      if (!response.ok) {
+        const code = payload && typeof payload.code === 'string' ? payload.code : 'http'
+        const message = payload && typeof payload.message === 'string' ? payload.message : `HTTP ${response.status}`
+        throw errorWithCode(code, message)
+      }
+      if (payload === null || typeof payload !== 'object'
+        || typeof payload.audio !== 'string' || payload.audio.length === 0) {
+        throw errorWithCode('tts-failed')
+      }
+      return payload
+    }
+
+    function usePersonaSpeechState() {
+      return useSyncExternalStore(personaSpeechSubscribe, personaSpeechGetSnapshot)
+    }
+
+    const personaTtsStore = {
+      snapshot: {
+        status: 'loading',
+        available: false,
+        voices: [],
+        providerName: '',
+        availability: 'unavailable',
+      },
+      listeners: new Set(),
+      promise: null,
+    }
+
+    function personaTtsSubscribe(listener) {
+      personaTtsStore.listeners.add(listener)
+      return () => { personaTtsStore.listeners.delete(listener) }
+    }
+
+    function personaTtsGetSnapshot() {
+      return personaTtsStore.snapshot
+    }
+
+    function personaTtsPublish(snapshot) {
+      personaTtsStore.snapshot = snapshot
+      for (const listener of [...personaTtsStore.listeners]) listener()
+    }
+
+    function personaTtsLoad() {
+      if (personaTtsStore.promise !== null) return personaTtsStore.promise
+      personaTtsStore.promise = (async () => {
+        try {
+          const response = await fetch(`${BASE}/tts`, { headers: { accept: 'application/json' } })
+          const payload = await readJson(response)
+          if (!response.ok || payload === null || typeof payload !== 'object') throw new Error('TTS unavailable')
+          const voices = Array.isArray(payload.voices) ? payload.voices.filter(voice => typeof voice === 'string') : []
+          const availability = typeof payload.availability === 'string' ? payload.availability : 'unavailable'
+          personaTtsPublish({
+            status: 'ready',
+            available: availability === 'ready' && voices.length > 0,
+            voices,
+            providerName: typeof payload.providerName === 'string' ? payload.providerName : '',
+            availability,
+          })
+        } catch {
+          personaTtsPublish({
+            status: 'error',
+            available: false,
+            voices: [],
+            providerName: '',
+            availability: 'unavailable',
+          })
+          personaTtsStore.promise = null
+        }
+        return personaTtsStore.snapshot
+      })()
+      return personaTtsStore.promise
+    }
+
+    function usePersonaTtsStatus() {
+      const snapshot = useSyncExternalStore(personaTtsSubscribe, personaTtsGetSnapshot)
+      useEffect(() => { void personaTtsLoad() }, [])
+      return snapshot
+    }
+
     const TEMPLATES = [
       {
         id: 'technical',
@@ -2333,10 +2537,18 @@ function estimateContextTokens(text) {
       'workbench.removeDialogue': '删除本轮',
       'workbench.voiceLabel': '角色声音',
       'workbench.voiceUnset': '未设置',
-      'workbench.voiceHint': '可选。从 DSH 的 TTS 配置中选择音色。',
+      'workbench.voiceHint': '可选。从 DSH 的 TTS 配置中选择音色；保存后可用于试听和按角色朗读助手回复。',
       'workbench.voiceUnavailable': '当前 DSH 没有可用的 TTS 音色；启用语音合成配置后可选择。',
       'workbench.voiceProvider': '当前 TTS：{provider}',
       'workbench.voiceLoadError': '无法读取 DSH 的 TTS 配置。',
+      'workbench.voicePreview': '试听',
+      'workbench.voicePreviewLoading': '生成中…',
+      'workbench.voicePreviewStop': '停止试听',
+      'workbench.voicePreviewFallback': '所选音色当前不可用，已使用默认音色试听。',
+      'workbench.voicePreviewText': '你好，这是角色声音的试听。',
+      'workbench.readAloud': '用角色音色朗读',
+      'workbench.readAloudLoading': '正在生成语音…',
+      'workbench.readAloudStop': '停止朗读',
       'workbench.blockEmojiLabel': '屏蔽 emoji',
       'workbench.blockEmojiHint': '开启后，角色回复中不得使用 emoji 或表情符号。',
       'workbench.blockTimeLabel': '屏蔽时间',
@@ -2563,6 +2775,12 @@ function estimateContextTokens(text) {
       'error.aiTimedOut': 'AI 响应超时，请精简资料或稍后重试。',
       'error.aiTruncated': 'AI 输出被截断，请精简资料或更换默认模型后重试。',
       'error.aiAssistEmpty': 'AI 没有生成可用的字段建议。请补充上下文或调整要求后重试。',
+      'error.ttsUnavailable': '当前 DSH 没有可用的语音合成服务；请先配置 TTS 提供商和音色。',
+      'error.ttsFailed': '语音合成失败，请稍后重试。',
+      'error.ttsEmpty': '没有可朗读的文本。',
+      'error.readUnavailable': '无法读取该会话消息。',
+      'error.messageNotFound': '找不到该助手回复。',
+      'error.personaNotSelected': '请先为该会话选择一个人设。',
       'error.aiFilesUnreadable': '无法读取所选文件。',
       'error.aiFilesUnsupported': '仅支持 .json、.md、.markdown 或 .txt 文件。',
       'error.voiceTooLong': '角色声音名称过长。',
@@ -2719,10 +2937,18 @@ function estimateContextTokens(text) {
       'workbench.removeDialogue': 'Remove round',
       'workbench.voiceLabel': 'Character voice',
       'workbench.voiceUnset': 'Not set',
-      'workbench.voiceHint': 'Optional. Choose a voice from the DSH TTS configuration.',
+      'workbench.voiceHint': 'Optional. Choose a voice from the DSH TTS configuration. After saving, it can be previewed and used to read assistant replies with this persona.',
       'workbench.voiceUnavailable': 'No DSH TTS voice is available. Enable speech synthesis and a voice can be chosen here.',
       'workbench.voiceProvider': 'Current TTS: {provider}',
       'workbench.voiceLoadError': 'Could not read the DSH TTS configuration.',
+      'workbench.voicePreview': 'Preview',
+      'workbench.voicePreviewLoading': 'Preparing…',
+      'workbench.voicePreviewStop': 'Stop preview',
+      'workbench.voicePreviewFallback': 'The selected voice is unavailable; previewed with the default voice.',
+      'workbench.voicePreviewText': 'Hello, this is how this voice sounds.',
+      'workbench.readAloud': 'Read aloud with the persona voice',
+      'workbench.readAloudLoading': 'Generating audio…',
+      'workbench.readAloudStop': 'Stop reading',
       'workbench.blockEmojiLabel': 'Block emoji',
       'workbench.blockEmojiHint': 'When enabled, the persona must not use emoji or emoticons in its replies.',
       'workbench.blockTimeLabel': 'Block time',
@@ -2949,6 +3175,12 @@ function estimateContextTokens(text) {
       'error.aiTimedOut': 'The AI request timed out. Shorten the material or try again later.',
       'error.aiTruncated': 'The AI output was truncated. Shorten the material or choose a different default model, then try again.',
       'error.aiAssistEmpty': 'AI did not produce any usable field suggestion. Add context or adjust the instruction and try again.',
+      'error.ttsUnavailable': 'No DSH speech synthesis is available. Configure a TTS provider and voice first.',
+      'error.ttsFailed': 'Speech synthesis failed. Try again.',
+      'error.ttsEmpty': 'There is no readable text.',
+      'error.readUnavailable': 'Could not read that session message.',
+      'error.messageNotFound': 'Could not find that assistant reply.',
+      'error.personaNotSelected': 'Select a persona for this session first.',
       'error.aiFilesUnreadable': 'Could not read the selected files.',
       'error.aiFilesUnsupported': 'Only .json, .md, .markdown, and .txt files are supported.',
       'error.voiceTooLong': 'The character voice name is too long.',
@@ -3018,6 +3250,18 @@ function estimateContextTokens(text) {
       'ai-invalid-output': 'error.aiInvalidOutput',
       'ai-empty': 'error.aiEmpty',
       'ai-assist-empty': 'error.aiAssistEmpty',
+      'tts-unavailable': 'error.ttsUnavailable',
+      'tts-failed': 'error.ttsFailed',
+      'tts-empty': 'error.ttsEmpty',
+      'read-unavailable': 'error.readUnavailable',
+      'message-not-found': 'error.messageNotFound',
+      'persona-not-selected': 'error.personaNotSelected',
+      'tts-unavailable': 'error.ttsUnavailable',
+      'tts-failed': 'error.ttsFailed',
+      'tts-empty': 'error.ttsEmpty',
+      'read-unavailable': 'error.readUnavailable',
+      'message-not-found': 'error.messageNotFound',
+      'persona-not-selected': 'error.personaNotSelected',
       'ai-cancelled': 'error.aiCancelled',
       'ai-timeout': 'error.aiTimedOut',
       'ai-truncated': 'error.aiTruncated',
@@ -3358,6 +3602,9 @@ function estimateContextTokens(text) {
 .pw-importFieldName { color:inherit; }
 .pw-contextGroups { display:flex; flex-direction:column; gap:8px; }
 .pw-contextGroupGrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:4px 12px; }
+.pw-voiceRow { display:flex; align-items:flex-start; gap:8px; }
+.pw-voiceRow > .pw-input { flex:1; min-width:0; }
+.pw-voicePreview { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0; }
 .pw-aiCurrent { color:var(--dsw-alias-label-secondary); font-size:12px; }
 .pw-aiCurrent summary { cursor:pointer; line-height:18px; user-select:none; }
 .pw-aiCurrentBody { margin:6px 0 0; padding:8px 10px; max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; line-height:1.6; }
@@ -3619,6 +3866,180 @@ function estimateContextTokens(text) {
             count: activeCount,
             total: CONTEXT_GROUPS.length,
           }))))
+    }
+
+    function VoicePreviewButton(props) {
+      const { voice, disabled, t } = props
+      const [busy, setBusy] = useState(false)
+      const [error, setError] = useState(null)
+      const [notice, setNotice] = useState(null)
+      const speech = usePersonaSpeechState()
+      const key = `persona-voice-preview:${voice}`
+      const active = speech.key === key && (speech.phase === 'loading' || speech.phase === 'playing')
+
+      useEffect(() => {
+        setError(null)
+        setNotice(null)
+        return () => {
+          if (personaSpeechStore.snapshot.key === key) personaSpeechStop()
+        }
+      }, [key])
+
+      const onClick = async () => {
+        if (active) {
+          personaSpeechStop()
+          return
+        }
+        if (busy || disabled || voice.trim().length === 0) return
+        personaSpeechUnlock()
+        const request = personaSpeechStartRequest()
+        setBusy(true)
+        setError(null)
+        setNotice(null)
+        try {
+          const payload = await requestPersonaSpeech('/tts/preview', {
+            voice,
+            text: t('workbench.voicePreviewText'),
+          }, request.signal)
+          if (!personaSpeechRequestCurrent(request.sequence)) return
+          const started = await personaSpeechPlay(key, payload.audio)
+          if (!started) return
+          if (payload.fallback === true) setNotice(t('workbench.voicePreviewFallback'))
+        } catch (error) {
+          if (error && error.name === 'AbortError') return
+          if (!personaSpeechRequestCurrent(request.sequence)) return
+          setError(error && typeof error.code === 'string' ? error : errorWithCode('tts-failed'))
+        } finally {
+          personaSpeechFinishRequest(request.sequence)
+          setBusy(false)
+        }
+      }
+
+      return h('div', { className: 'pw-voicePreview' },
+        h('button', {
+          type: 'button',
+          className: 'pw-btn',
+          disabled: busy || (!active && (disabled || voice.trim().length === 0)),
+          'aria-pressed': active,
+          onClick: () => { void onClick() },
+        }, busy
+          ? t('workbench.voicePreviewLoading')
+          : active
+            ? t('workbench.voicePreviewStop')
+            : t('workbench.voicePreview')),
+        error !== null ? h('p', { className: 'pw-hint', role: 'alert' }, describeError(error, t)) : null,
+        notice !== null ? h('p', { className: 'pw-hint', role: 'status' }, notice) : null)
+    }
+
+    function PersonaReadAloudAction(props) {
+      const { sessionId, messageId, usePersonaWorkbench, t } = props
+      const [busy, setBusy] = useState(false)
+      const [error, setError] = useState(null)
+      const speech = usePersonaSpeechState()
+      const tts = usePersonaTtsStatus()
+      const hasVoice = usePersonaWorkbench(state => {
+        const id = state.selections[sessionId]
+        if (typeof id !== 'string') return false
+        const persona = state.personas.find(item => item.id === id)
+        return persona !== undefined && typeof persona.voice === 'string' && persona.voice.trim().length > 0
+      })
+      const key = `persona-message:${sessionId}:${messageId}`
+      const active = speech.key === key && (speech.phase === 'loading' || speech.phase === 'playing')
+
+      useEffect(() => {
+        if (active && (!tts.available || !hasVoice)) personaSpeechStop()
+      }, [tts.available, hasVoice, active])
+
+      if (!tts.available || !hasVoice) return null
+
+      const label = busy
+        ? t('workbench.readAloudLoading')
+        : active
+          ? t('workbench.readAloudStop')
+          : t('workbench.readAloud')
+      const onClick = async () => {
+        if (active) {
+          personaSpeechStop()
+          return
+        }
+        if (busy) return
+        personaSpeechUnlock()
+        const request = personaSpeechStartRequest()
+        setBusy(true)
+        setError(null)
+        try {
+          const payload = await requestPersonaSpeech('/tts/read', {
+            sessionId,
+            messageId,
+          }, request.signal)
+          if (!personaSpeechRequestCurrent(request.sequence)) return
+          await personaSpeechPlay(key, payload.audio)
+        } catch (error) {
+          if (error && error.name === 'AbortError') return
+          if (!personaSpeechRequestCurrent(request.sequence)) return
+          setError(error && typeof error.code === 'string' ? error : errorWithCode('tts-failed'))
+        } finally {
+          personaSpeechFinishRequest(request.sequence)
+          setBusy(false)
+        }
+      }
+
+      return h('span', {
+        className: 'pw-readAloudAction',
+        style: { display: 'inline-flex', alignItems: 'center', gap: '4px', verticalAlign: 'middle' },
+      },
+        h('button', {
+          type: 'button',
+          title: label,
+          'aria-label': label,
+          'aria-pressed': active,
+          disabled: busy,
+          onClick: () => { void onClick() },
+          style: {
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: '24px',
+            height: '24px',
+            padding: '0',
+            border: '0',
+            borderRadius: '6px',
+            background: 'transparent',
+            color: active ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-label-secondary)',
+            cursor: busy ? 'wait' : 'pointer',
+            opacity: busy ? 0.5 : 1,
+          },
+        }, active
+          ? h('svg', { width: 16, height: 16, viewBox: '0 0 24 24', 'aria-hidden': true },
+            h('rect', { x: 7, y: 7, width: 10, height: 10, rx: 1, fill: 'currentColor' }))
+          : h('svg', {
+            width: 16,
+            height: 16,
+            viewBox: '0 0 24 24',
+            fill: 'none',
+            stroke: 'currentColor',
+            strokeWidth: 1.8,
+            strokeLinecap: 'round',
+            strokeLinejoin: 'round',
+            'aria-hidden': true,
+          },
+          h('path', { d: 'M4 9v6h4l5 4V5L8 9H4z', fill: 'currentColor', stroke: 'none' }),
+          h('path', { d: 'M16 9a4 4 0 0 1 0 6' }),
+          h('path', { d: 'M18.5 6.5a7 7 0 0 1 0 11' }))),
+        error !== null
+          ? h('span', {
+            role: 'alert',
+            title: describeError(error, t),
+            style: {
+              maxWidth: '160px',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              color: 'var(--dsw-alias-state-error-primary)',
+              fontSize: '11px',
+            },
+          }, describeError(error, t))
+          : null)
     }
 
     function BirthdayEditor(props) {
@@ -4444,21 +4865,27 @@ function estimateContextTokens(text) {
         : voiceCatalog.status === 'ready' && voiceOptions.length === 0
           ? t('workbench.voiceUnavailable')
           : t('workbench.voiceHint')
+      const voicePreviewDisabled = locked
+        || voiceCatalog.status !== 'ready'
+        || voiceCatalog.availability !== 'ready'
+        || voiceCatalog.voices.length === 0
       dialogueFields.push(h('div', { key: 'voice', className: 'pw-field' },
         h('label', { htmlFor: 'pw-voice' },
           h('span', null, t('workbench.voiceLabel'))),
-        h('select', {
-          id: 'pw-voice',
-          className: 'pw-input',
-          disabled: locked || voiceOptions.length === 0,
-          value: draft.voice,
-          onChange: (event) => {
-            clearFieldMessages()
-            setDraft(current => ({ ...current, voice: event.target.value }))
+        h('div', { className: 'pw-voiceRow' },
+          h('select', {
+            id: 'pw-voice',
+            className: 'pw-input',
+            disabled: locked || voiceOptions.length === 0,
+            value: draft.voice,
+            onChange: (event) => {
+              clearFieldMessages()
+              setDraft(current => ({ ...current, voice: event.target.value }))
+            },
           },
-        },
-        h('option', { value: '' }, t('workbench.voiceUnset')),
-        voiceOptions.map(voice => h('option', { key: voice, value: voice }, voice))),
+          h('option', { value: '' }, t('workbench.voiceUnset')),
+          voiceOptions.map(voice => h('option', { key: voice, value: voice }, voice))),
+          h(VoicePreviewButton, { voice: draft.voice, disabled: voicePreviewDisabled, t })),
         h('p', { className: 'pw-hint' }, voiceHint),
         voiceCatalog.status === 'ready' && voiceCatalog.providerName.length > 0
           ? h('p', { className: 'pw-hint' }, t('workbench.voiceProvider', { provider: voiceCatalog.providerName }))
@@ -6872,6 +7299,7 @@ function estimateContextTokens(text) {
       const store = createWorkbenchStore()
       void store.load()
       ctx.effect(() => () => { store.dispose() }, 'persona-workbench: dispose browser state')
+      ctx.effect(() => () => { personaSpeechClose() }, 'persona-workbench: close speech audio')
       ctx.effect(() => {
         const onBeforeUnload = (event) => {
           if (!workbenchDraftMemory.dirty) return
@@ -6950,6 +7378,16 @@ function estimateContextTokens(text) {
           },
         }),
       }, PersonaToolbar))
+
+      ctx.slots.inject('conversation.chat.assistant-actions', () => ctx.slots.register({
+        name: 'conversation.chat.assistant-actions',
+        id: 'persona-voice-read',
+        order: 30,
+        locale: NS,
+        inject: () => ({
+          hooks: { personaWorkbench: store.source },
+        }),
+      }, PersonaReadAloudAction))
     }
 
     return {
@@ -6988,6 +7426,7 @@ function estimateContextTokens(text) {
         characterCardFileName,
         parseCardExampleDialogues,
         crc32,
+        requestPersonaSpeech,
         draftFromImportPreview,
         createWorkbenchStore,
       },

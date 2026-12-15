@@ -135,6 +135,9 @@
 .pw-importFieldName { color:inherit; }
 .pw-contextGroups { display:flex; flex-direction:column; gap:8px; }
 .pw-contextGroupGrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:4px 12px; }
+.pw-voiceRow { display:flex; align-items:flex-start; gap:8px; }
+.pw-voiceRow > .pw-input { flex:1; min-width:0; }
+.pw-voicePreview { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0; }
 .pw-aiCurrent { color:var(--dsw-alias-label-secondary); font-size:12px; }
 .pw-aiCurrent summary { cursor:pointer; line-height:18px; user-select:none; }
 .pw-aiCurrentBody { margin:6px 0 0; padding:8px 10px; max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; line-height:1.6; }

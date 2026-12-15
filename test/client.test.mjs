@@ -47,6 +47,7 @@ const {
   characterCardFileName,
   parseCardExampleDialogues,
   crc32,
+  requestPersonaSpeech,
   draftFromImportPreview,
   createWorkbenchStore,
 } = module.__test
@@ -781,6 +782,41 @@ assert.throws(
   () => parseAiImportResponse('not json'),
   error => error.code === 'ai-invalid-output',
 )
+
+const originalSpeechFetch = globalThis.fetch
+let speechRequest = null
+globalThis.fetch = async (url, init) => {
+  speechRequest = { url, init }
+  return {
+    ok: true,
+    status: 200,
+    async json() { return { audio: 'AAAA', mimeType: 'audio/wav' } },
+  }
+}
+try {
+  const speechPayload = await requestPersonaSpeech('/tts/preview', { voice: 'stella' }, undefined)
+  assert.equal(speechPayload.audio, 'AAAA')
+  assert.equal(speechPayload.mimeType, 'audio/wav')
+  assert.equal(speechRequest.url, 'persona-workbench/tts/preview')
+  assert.equal(speechRequest.init.method, 'POST')
+  assert.equal(JSON.parse(speechRequest.init.body).voice, 'stella')
+  assert.equal(speechRequest.init.signal, undefined)
+} finally {
+  globalThis.fetch = originalSpeechFetch
+}
+globalThis.fetch = async () => ({
+  ok: false,
+  status: 503,
+  async json() { return { code: 'tts-unavailable', message: 'No speech synthesis.' } },
+})
+try {
+  await assert.rejects(
+    requestPersonaSpeech('/tts/preview', { voice: 'stella' }, undefined),
+    error => error.code === 'tts-unavailable',
+  )
+} finally {
+  globalThis.fetch = originalSpeechFetch
+}
 
 const originalFetch = globalThis.fetch
 let releaseStaleRefresh

@@ -15,6 +15,7 @@ const SECTIONS = [
   'ai-import.js',
   'character-card.js',
   'context-usage.js',
+  'speech.js',
   'templates.js',
   'locale.js',
   'errors.js',

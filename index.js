@@ -30,7 +30,8 @@ import {
 } from './lib/http.js'
 import { runAiImport, runAiAssist } from './lib/ai-import.js'
 import { openPersonaStore } from './lib/store.js'
-import { ttsCatalog } from './lib/tts.js'
+import { previewSpeech, ttsCatalog } from './lib/tts.js'
+import { readPersonaMessage } from './lib/read-aloud.js'
 
 /** Cordis plugin name. */
 export const name = 'persona-workbench'
@@ -63,6 +64,7 @@ export async function apply(ctx) {
 
   function registerPostRoute(path, handle, options = {}) {
     const maxBodyBytes = options.maxBodyBytes ?? MAX_BODY_BYTES
+    const includeState = options.includeState !== false
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact',
       auth: 'required',
@@ -100,7 +102,9 @@ export async function apply(ctx) {
           const body = parseJsonBody(text)
           const extra = await handle(body, controller.signal)
           if (controller.signal.aborted || res.writableEnded) return
-          sendJson(res, 200, { ...store.snapshot(), ...(isRecord(extra) ? extra : {}) })
+          sendJson(res, 200, includeState
+            ? { ...store.snapshot(), ...(isRecord(extra) ? extra : {}) }
+            : (isRecord(extra) ? extra : {}))
         } catch (error) {
           if (controller.signal.aborted || res.writableEnded) return
           if (error instanceof ApiError) {
@@ -169,6 +173,8 @@ export async function apply(ctx) {
   }, { maxBodyBytes: MAX_IMPORT_BODY_BYTES })
   registerPostRoute(ROUTES.aiImport, async (body, signal) => await runAiImport(ctx, body, signal))
   registerPostRoute(ROUTES.aiAssist, async (body, signal) => await runAiAssist(ctx, body, signal))
+  registerPostRoute(ROUTES.ttsPreview, async (body, signal) => await previewSpeech(ctx, body, signal), { includeState: false })
+  registerPostRoute(ROUTES.ttsRead, async (body, signal) => await readPersonaMessage(ctx, store, body, signal), { includeState: false })
   registerPostRoute(ROUTES.delete, async (body) => {
     await store.deletePersona(parseDeleteBody(body))
   })

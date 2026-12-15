@@ -235,6 +235,180 @@
           }))))
     }
 
+    function VoicePreviewButton(props) {
+      const { voice, disabled, t } = props
+      const [busy, setBusy] = useState(false)
+      const [error, setError] = useState(null)
+      const [notice, setNotice] = useState(null)
+      const speech = usePersonaSpeechState()
+      const key = `persona-voice-preview:${voice}`
+      const active = speech.key === key && (speech.phase === 'loading' || speech.phase === 'playing')
+
+      useEffect(() => {
+        setError(null)
+        setNotice(null)
+        return () => {
+          if (personaSpeechStore.snapshot.key === key) personaSpeechStop()
+        }
+      }, [key])
+
+      const onClick = async () => {
+        if (active) {
+          personaSpeechStop()
+          return
+        }
+        if (busy || disabled || voice.trim().length === 0) return
+        personaSpeechUnlock()
+        const request = personaSpeechStartRequest()
+        setBusy(true)
+        setError(null)
+        setNotice(null)
+        try {
+          const payload = await requestPersonaSpeech('/tts/preview', {
+            voice,
+            text: t('workbench.voicePreviewText'),
+          }, request.signal)
+          if (!personaSpeechRequestCurrent(request.sequence)) return
+          const started = await personaSpeechPlay(key, payload.audio)
+          if (!started) return
+          if (payload.fallback === true) setNotice(t('workbench.voicePreviewFallback'))
+        } catch (error) {
+          if (error && error.name === 'AbortError') return
+          if (!personaSpeechRequestCurrent(request.sequence)) return
+          setError(error && typeof error.code === 'string' ? error : errorWithCode('tts-failed'))
+        } finally {
+          personaSpeechFinishRequest(request.sequence)
+          setBusy(false)
+        }
+      }
+
+      return h('div', { className: 'pw-voicePreview' },
+        h('button', {
+          type: 'button',
+          className: 'pw-btn',
+          disabled: busy || (!active && (disabled || voice.trim().length === 0)),
+          'aria-pressed': active,
+          onClick: () => { void onClick() },
+        }, busy
+          ? t('workbench.voicePreviewLoading')
+          : active
+            ? t('workbench.voicePreviewStop')
+            : t('workbench.voicePreview')),
+        error !== null ? h('p', { className: 'pw-hint', role: 'alert' }, describeError(error, t)) : null,
+        notice !== null ? h('p', { className: 'pw-hint', role: 'status' }, notice) : null)
+    }
+
+    function PersonaReadAloudAction(props) {
+      const { sessionId, messageId, usePersonaWorkbench, t } = props
+      const [busy, setBusy] = useState(false)
+      const [error, setError] = useState(null)
+      const speech = usePersonaSpeechState()
+      const tts = usePersonaTtsStatus()
+      const hasVoice = usePersonaWorkbench(state => {
+        const id = state.selections[sessionId]
+        if (typeof id !== 'string') return false
+        const persona = state.personas.find(item => item.id === id)
+        return persona !== undefined && typeof persona.voice === 'string' && persona.voice.trim().length > 0
+      })
+      const key = `persona-message:${sessionId}:${messageId}`
+      const active = speech.key === key && (speech.phase === 'loading' || speech.phase === 'playing')
+
+      useEffect(() => {
+        if (active && (!tts.available || !hasVoice)) personaSpeechStop()
+      }, [tts.available, hasVoice, active])
+
+      if (!tts.available || !hasVoice) return null
+
+      const label = busy
+        ? t('workbench.readAloudLoading')
+        : active
+          ? t('workbench.readAloudStop')
+          : t('workbench.readAloud')
+      const onClick = async () => {
+        if (active) {
+          personaSpeechStop()
+          return
+        }
+        if (busy) return
+        personaSpeechUnlock()
+        const request = personaSpeechStartRequest()
+        setBusy(true)
+        setError(null)
+        try {
+          const payload = await requestPersonaSpeech('/tts/read', {
+            sessionId,
+            messageId,
+          }, request.signal)
+          if (!personaSpeechRequestCurrent(request.sequence)) return
+          await personaSpeechPlay(key, payload.audio)
+        } catch (error) {
+          if (error && error.name === 'AbortError') return
+          if (!personaSpeechRequestCurrent(request.sequence)) return
+          setError(error && typeof error.code === 'string' ? error : errorWithCode('tts-failed'))
+        } finally {
+          personaSpeechFinishRequest(request.sequence)
+          setBusy(false)
+        }
+      }
+
+      return h('span', {
+        className: 'pw-readAloudAction',
+        style: { display: 'inline-flex', alignItems: 'center', gap: '4px', verticalAlign: 'middle' },
+      },
+        h('button', {
+          type: 'button',
+          title: label,
+          'aria-label': label,
+          'aria-pressed': active,
+          disabled: busy,
+          onClick: () => { void onClick() },
+          style: {
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: '24px',
+            height: '24px',
+            padding: '0',
+            border: '0',
+            borderRadius: '6px',
+            background: 'transparent',
+            color: active ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-label-secondary)',
+            cursor: busy ? 'wait' : 'pointer',
+            opacity: busy ? 0.5 : 1,
+          },
+        }, active
+          ? h('svg', { width: 16, height: 16, viewBox: '0 0 24 24', 'aria-hidden': true },
+            h('rect', { x: 7, y: 7, width: 10, height: 10, rx: 1, fill: 'currentColor' }))
+          : h('svg', {
+            width: 16,
+            height: 16,
+            viewBox: '0 0 24 24',
+            fill: 'none',
+            stroke: 'currentColor',
+            strokeWidth: 1.8,
+            strokeLinecap: 'round',
+            strokeLinejoin: 'round',
+            'aria-hidden': true,
+          },
+          h('path', { d: 'M4 9v6h4l5 4V5L8 9H4z', fill: 'currentColor', stroke: 'none' }),
+          h('path', { d: 'M16 9a4 4 0 0 1 0 6' }),
+          h('path', { d: 'M18.5 6.5a7 7 0 0 1 0 11' }))),
+        error !== null
+          ? h('span', {
+            role: 'alert',
+            title: describeError(error, t),
+            style: {
+              maxWidth: '160px',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              color: 'var(--dsw-alias-state-error-primary)',
+              fontSize: '11px',
+            },
+          }, describeError(error, t))
+          : null)
+    }
+
     function BirthdayEditor(props) {
       const { value, onChange, disabled, t, idPrefix } = props
       const birthday = value !== null && typeof value === 'object' ? value : { year: '', month: '', day: '' }

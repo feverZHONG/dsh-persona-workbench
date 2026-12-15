@@ -504,21 +504,27 @@
         : voiceCatalog.status === 'ready' && voiceOptions.length === 0
           ? t('workbench.voiceUnavailable')
           : t('workbench.voiceHint')
+      const voicePreviewDisabled = locked
+        || voiceCatalog.status !== 'ready'
+        || voiceCatalog.availability !== 'ready'
+        || voiceCatalog.voices.length === 0
       dialogueFields.push(h('div', { key: 'voice', className: 'pw-field' },
         h('label', { htmlFor: 'pw-voice' },
           h('span', null, t('workbench.voiceLabel'))),
-        h('select', {
-          id: 'pw-voice',
-          className: 'pw-input',
-          disabled: locked || voiceOptions.length === 0,
-          value: draft.voice,
-          onChange: (event) => {
-            clearFieldMessages()
-            setDraft(current => ({ ...current, voice: event.target.value }))
+        h('div', { className: 'pw-voiceRow' },
+          h('select', {
+            id: 'pw-voice',
+            className: 'pw-input',
+            disabled: locked || voiceOptions.length === 0,
+            value: draft.voice,
+            onChange: (event) => {
+              clearFieldMessages()
+              setDraft(current => ({ ...current, voice: event.target.value }))
+            },
           },
-        },
-        h('option', { value: '' }, t('workbench.voiceUnset')),
-        voiceOptions.map(voice => h('option', { key: voice, value: voice }, voice))),
+          h('option', { value: '' }, t('workbench.voiceUnset')),
+          voiceOptions.map(voice => h('option', { key: voice, value: voice }, voice))),
+          h(VoicePreviewButton, { voice: draft.voice, disabled: voicePreviewDisabled, t })),
         h('p', { className: 'pw-hint' }, voiceHint),
         voiceCatalog.status === 'ready' && voiceCatalog.providerName.length > 0
           ? h('p', { className: 'pw-hint' }, t('workbench.voiceProvider', { provider: voiceCatalog.providerName }))

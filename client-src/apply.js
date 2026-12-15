@@ -2,6 +2,7 @@
       const store = createWorkbenchStore()
       void store.load()
       ctx.effect(() => () => { store.dispose() }, 'persona-workbench: dispose browser state')
+      ctx.effect(() => () => { personaSpeechClose() }, 'persona-workbench: close speech audio')
       ctx.effect(() => {
         const onBeforeUnload = (event) => {
           if (!workbenchDraftMemory.dirty) return
@@ -80,6 +81,16 @@
           },
         }),
       }, PersonaToolbar))
+
+      ctx.slots.inject('conversation.chat.assistant-actions', () => ctx.slots.register({
+        name: 'conversation.chat.assistant-actions',
+        id: 'persona-voice-read',
+        order: 30,
+        locale: NS,
+        inject: () => ({
+          hooks: { personaWorkbench: store.source },
+        }),
+      }, PersonaReadAloudAction))
     }
 
     return {
@@ -118,6 +129,7 @@
         characterCardFileName,
         parseCardExampleDialogues,
         crc32,
+        requestPersonaSpeech,
         draftFromImportPreview,
         createWorkbenchStore,
       },

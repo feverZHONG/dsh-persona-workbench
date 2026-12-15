@@ -1,9 +1,9 @@
 {
   "name": "@local/persona-workbench",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "private": true,
   "type": "module",
-  "description": "Role persona workbench for DSH with a flat UI, grouped editing, AI one-click import, field-level AI completion and refinement, character card import/export, grouped context injection with usage estimates, import preview, backups, and per-session switching.",
+  "description": "Role persona workbench for DSH with a flat UI, grouped editing, AI one-click import, field-level AI completion and refinement, character card import/export, grouped context injection with usage estimates, TTS voice preview and persona read-aloud, import preview, backups, and per-session switching.",
   "license": "MIT",
   "scripts": {
     "build": "node scripts/build-client.mjs"
@@ -42,7 +42,8 @@
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-conversation"
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-chat"
       ]
     }
   }

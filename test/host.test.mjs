@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { apply } from '../index.js'
+import { assistantSpeechText } from '../lib/read-aloud.js'
 
 const STATE = '/persona-workbench/state'
 const SAVE = '/persona-workbench/personas/save'
@@ -11,6 +12,16 @@ const AI_ASSIST = '/persona-workbench/personas/ai-assist'
 const DELETE = '/persona-workbench/personas/delete'
 const SELECT = '/persona-workbench/sessions/select'
 const TTS = '/persona-workbench/tts'
+const TTS_PREVIEW = '/persona-workbench/tts/preview'
+const TTS_READ = '/persona-workbench/tts/read'
+
+const spokenReply = assistantSpeechText('## Heading\n\n**Bold** [link](https://example.com) and `code`.\n\n```js\nhidden()\n```\n\n- item')
+assert.equal(spokenReply.includes('Heading'), true)
+assert.equal(spokenReply.includes('Bold link and code.'), true)
+assert.equal(spokenReply.includes('hidden()'), false)
+assert.equal(spokenReply.includes('**'), false)
+assert.equal(spokenReply.includes('https://example.com'), false)
+assert.equal(spokenReply.includes('- item'), false)
 
 async function createRuntime(storageValue, options = {}) {
   const routes = new Map()
@@ -28,6 +39,8 @@ async function createRuntime(storageValue, options = {}) {
       if (name === 'textToSpeech') return options.textToSpeech
       if (name === 'llm') return options.llm
       if (name === 'agentDefaultModel') return options.agentDefaultModel
+      if (name === 'sessions') return options.sessions
+      if (name === 'sessionPersistence') return options.sessionPersistence
       return undefined
     },
   }
@@ -1387,5 +1400,188 @@ assert.equal(storedLegacyContextPersona.contextGroups.instructions, true)
 result = await request(contextStateRoute, 'GET')
 assert.equal(result.status, 200)
 assert.equal(result.body.personas.some(persona => persona.name === 'Context Tester'), true)
+
+function makeSpeechService(options = {}) {
+  const provider = {
+    id: 'test-tts',
+    name: 'Test TTS',
+    voices: options.voices ?? ['stella', 'tide'],
+    voice: options.voice ?? 'stella',
+    availability: { phase: options.availability ?? 'ready' },
+    audio: { encoding: 'pcm-s16le', sampleRate: 24_000 },
+    maxCharacters: options.maxCharacters ?? 200,
+  }
+  const resolved = []
+  const service = {
+    snapshot: () => ({ selected: provider.id, providers: [provider] }),
+    resolve: (request) => {
+      resolved.push({ ...request })
+      return { provider, text: request.text, voice: request.voice }
+    },
+    synthesize: () => (async function* () {
+      if (options.failSynthesis === true) throw new Error('synthesis failed')
+      yield Uint8Array.from([1, 2, 3, 4])
+    })(),
+  }
+  return { service, provider, resolved }
+}
+
+const previewSpeech = makeSpeechService({ maxCharacters: 10 })
+const previewRuntime = await createRuntime(undefined, { textToSpeech: previewSpeech.service })
+const ttsPreviewRoute = previewRuntime.routes.get(TTS_PREVIEW)
+assert.ok(ttsPreviewRoute)
+result = await request(ttsPreviewRoute, 'POST', { voice: 'stella', text: 'Hello from test voice.' })
+assert.equal(result.status, 200)
+assert.equal(result.body.voice, 'stella')
+assert.equal(result.body.fallback, false)
+assert.equal(result.body.mimeType, 'audio/wav')
+assert.equal(result.body.sampleRate, 24_000)
+assert.equal(result.body.personas, undefined)
+const previewWav = Buffer.from(result.body.audio, 'base64')
+assert.equal(previewWav.toString('ascii', 0, 4), 'RIFF')
+assert.equal(previewWav.toString('ascii', 8, 12), 'WAVE')
+assert.equal(previewWav.readUInt32LE(24), 24_000)
+assert.equal(previewWav.readUInt32LE(4), previewWav.length - 8)
+assert.ok(previewSpeech.resolved.length > 1)
+assert.ok(previewSpeech.resolved.every(call => call.voice === 'stella' && call.text.length <= 10))
+
+const fallbackSpeech = makeSpeechService()
+const fallbackPreviewRuntime = await createRuntime(undefined, { textToSpeech: fallbackSpeech.service })
+result = await request(fallbackPreviewRuntime.routes.get(TTS_PREVIEW), 'POST', {
+  voice: 'not-offered',
+  text: 'Hello.',
+})
+assert.equal(result.status, 200)
+assert.equal(result.body.voice, 'stella')
+assert.equal(result.body.fallback, true)
+assert.equal(fallbackSpeech.resolved[0].voice, 'stella')
+
+result = await request(ttsPreviewRoute, 'POST', { voice: 'stella', text: '   ' })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'tts-empty')
+result = await request(ttsPreviewRoute, 'POST', { voice: 'stella' })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'invalid-request')
+result = await request((await createRuntime(undefined)).routes.get(TTS_PREVIEW), 'POST', {
+  voice: 'stella',
+  text: 'Hello.',
+})
+assert.equal(result.status, 503)
+assert.equal(result.body.code, 'tts-unavailable')
+const blockedSpeech = makeSpeechService({ availability: 'sign-in-required' })
+result = await request((await createRuntime(undefined, { textToSpeech: blockedSpeech.service })).routes.get(TTS_PREVIEW), 'POST', {
+  voice: 'stella',
+  text: 'Hello.',
+})
+assert.equal(result.status, 503)
+assert.equal(result.body.code, 'tts-unavailable')
+const failedSpeech = makeSpeechService({ failSynthesis: true })
+result = await request((await createRuntime(undefined, { textToSpeech: failedSpeech.service })).routes.get(TTS_PREVIEW), 'POST', {
+  voice: 'stella',
+  text: 'Hello.',
+})
+assert.equal(result.status, 502)
+assert.equal(result.body.code, 'tts-failed')
+
+const storedAssistantEvents = [{
+  seq: 0,
+  type: 'assistant/message',
+  data: {
+    message: {
+      id: 'speech-message',
+      content: [{ type: 'text', text: 'Stored reply text.' }],
+    },
+  },
+}]
+const sessionPersistence = {
+  stat: async () => ({ eventCount: storedAssistantEvents.length }),
+  open: async () => ({
+    read: async (offset = 0, length = storedAssistantEvents.length) => ({
+      events: storedAssistantEvents.slice(offset, offset + length),
+    }),
+    close: async () => {},
+  }),
+}
+const readSpeech = makeSpeechService()
+const readRuntime = await createRuntime(undefined, {
+  textToSpeech: readSpeech.service,
+  sessionPersistence,
+})
+result = await request(readRuntime.routes.get(SAVE), 'POST', {
+  name: 'Speech Persona',
+  userAddress: 'you',
+  prompt: 'Prompt.',
+  voice: 'stella',
+})
+assert.equal(result.status, 200)
+const speechPersona = result.body.personas.find(persona => persona.name === 'Speech Persona')
+result = await request(readRuntime.routes.get(SELECT), 'POST', {
+  sessionId: 'speech-session',
+  personaId: speechPersona.id,
+})
+assert.equal(result.status, 200)
+const readRoute = readRuntime.routes.get(TTS_READ)
+assert.ok(readRoute)
+result = await request(readRoute, 'POST', { sessionId: 'speech-session', messageId: 'speech-message' })
+assert.equal(result.status, 200)
+assert.equal(result.body.voice, 'stella')
+assert.equal(result.body.fallback, false)
+assert.equal(result.body.personas, undefined)
+assert.equal(readSpeech.resolved.length, 1)
+assert.equal(readSpeech.resolved[0].text, 'Stored reply text.')
+assert.equal(readSpeech.resolved[0].voice, 'stella')
+const readWav = Buffer.from(result.body.audio, 'base64')
+assert.equal(readWav.toString('ascii', 0, 4), 'RIFF')
+assert.equal(readWav.readUInt32LE(24), 24_000)
+
+result = await request(readRoute, 'POST', { sessionId: 'no-session-persona', messageId: 'speech-message' })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'persona-not-selected')
+result = await request(readRoute, 'POST', { sessionId: 'speech-session', messageId: 'missing-message' })
+assert.equal(result.status, 404)
+assert.equal(result.body.code, 'message-not-found')
+
+result = await request(readRuntime.routes.get(SAVE), 'POST', {
+  name: 'Speech Fallback Persona',
+  userAddress: 'you',
+  prompt: 'Prompt.',
+  voice: 'old-voice',
+})
+assert.equal(result.status, 200)
+const speechFallbackPersona = result.body.personas.find(persona => persona.name === 'Speech Fallback Persona')
+result = await request(readRuntime.routes.get(SELECT), 'POST', {
+  sessionId: 'speech-fallback-session',
+  personaId: speechFallbackPersona.id,
+})
+assert.equal(result.status, 200)
+result = await request(readRoute, 'POST', {
+  sessionId: 'speech-fallback-session',
+  messageId: 'speech-message',
+})
+assert.equal(result.status, 200)
+assert.equal(result.body.voice, 'stella')
+assert.equal(result.body.fallback, true)
+assert.equal(readSpeech.resolved[readSpeech.resolved.length - 1].voice, 'stella')
+
+const noPersistenceRuntime = await createRuntime(undefined, { textToSpeech: makeSpeechService().service })
+result = await request(noPersistenceRuntime.routes.get(SAVE), 'POST', {
+  name: 'No Persistence Persona',
+  userAddress: 'you',
+  prompt: 'Prompt.',
+  voice: 'stella',
+})
+assert.equal(result.status, 200)
+const noPersistencePersona = result.body.personas.find(persona => persona.name === 'No Persistence Persona')
+result = await request(noPersistenceRuntime.routes.get(SELECT), 'POST', {
+  sessionId: 'no-persistence-session',
+  personaId: noPersistencePersona.id,
+})
+assert.equal(result.status, 200)
+result = await request(noPersistenceRuntime.routes.get(TTS_READ), 'POST', {
+  sessionId: 'no-persistence-session',
+  messageId: 'speech-message',
+})
+assert.equal(result.status, 503)
+assert.equal(result.body.code, 'read-unavailable')
 
 console.log('host tests passed')
