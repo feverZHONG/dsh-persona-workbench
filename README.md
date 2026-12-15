@@ -169,7 +169,6 @@ dsh-persona-workbench/
 ## 相关仓库
 
 - [liya-persona-authoring](https://github.com/feverZHONG/liya-persona-authoring) —— 给 AI agent 写身份文件的方法论与角色设定模板
-- [dsh-chess-xq](https://github.com/feverZHONG/dsh-chess-xq) —— 同账号的 DSH 中国象棋插件
 
 ## 许可
 
