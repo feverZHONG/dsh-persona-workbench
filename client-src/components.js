@@ -1,0 +1,463 @@
+    function PersonaGlyph({ size }) {
+      return h('svg', {
+        width: size,
+        height: size,
+        viewBox: '0 0 36 36',
+        fill: 'none',
+        'aria-hidden': true,
+        style: { display: 'block' },
+      },
+      h('circle', { cx: 16, cy: 14, r: 5.5, stroke: 'currentColor', strokeWidth: 2.4 }),
+      h('path', {
+        d: 'M6.5 29.5c0-5.3 4.3-9.5 9.5-9.5s9.5 4.2 9.5 9.5',
+        stroke: 'currentColor',
+        strokeWidth: 2.4,
+        strokeLinecap: 'round',
+      }),
+      h('path', {
+        d: 'M27.5 7.5l1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6-3.6-1.4 3.6-1.4 1.4-3.6z',
+        fill: 'currentColor',
+      }))
+    }
+
+    function PersonaPanelIcon({ size }) {
+      return h(PersonaGlyph, { size })
+    }
+
+    function PersonaToolbar(props) {
+      const { usePersonaWorkbench, selectPersona, retryLoad, openWorkbench, t, sessionId } = props
+      const state = usePersonaWorkbench(snapshot => snapshot)
+      const [actionError, setActionError] = useState(null)
+      const [acting, setActing] = useState(false)
+      const activeId = state.selections[sessionId]
+      const active = activeId === undefined ? undefined : state.personas.find(persona => persona.id === activeId)
+      const disabled = acting || state.pending > 0
+
+      useEffect(() => {
+        setActionError(null)
+        setActing(false)
+      }, [sessionId])
+
+      const applySelection = (personaId) => {
+        if (acting) return
+        setActing(true)
+        setActionError(null)
+        Promise.resolve()
+          .then(() => selectPersona(personaId))
+          .catch((error) => { setActionError(error) })
+          .finally(() => { setActing(false) })
+      }
+
+      const children = []
+      if (state.status === 'loading') {
+        children.push(h('span', { key: 'loading', className: 'pw-toolbarLabel' }, t('toolbar.loading')))
+      } else if (state.status === 'error') {
+        children.push(h('span', { key: 'label', className: 'pw-toolbarLabel' }, t('toolbar.label')))
+        children.push(h('span', { key: 'error', className: 'pw-toolbarStatus', role: 'alert' }, describeError(state.error, t)))
+        children.push(h('button', {
+          key: 'retry',
+          type: 'button',
+          className: 'pw-link',
+          onClick: () => { void retryLoad() },
+        }, t('toolbar.retry')))
+      } else if (state.personas.length === 0) {
+        children.push(h('span', { key: 'label', className: 'pw-toolbarLabel' }, t('toolbar.label')))
+        children.push(h('span', { key: 'empty', className: 'pw-toolbarStatus' }, t('toolbar.empty')))
+        children.push(h('button', {
+          key: 'open',
+          type: 'button',
+          className: 'pw-link',
+          onClick: () => { openWorkbench(null) },
+        }, t('toolbar.open')))
+      } else {
+        children.push(h('label', { key: 'label', className: 'pw-toolbarLabel', htmlFor: 'pw-toolbar-select' }, t('toolbar.label')))
+        children.push(h('select', {
+          key: 'select',
+          id: 'pw-toolbar-select',
+          className: 'pw-select',
+          value: active === undefined ? '' : active.id,
+          disabled,
+          'aria-busy': disabled,
+          'aria-label': t('toolbar.label'),
+          title: active === undefined ? t('toolbar.none') : active.name,
+          onChange: (event) => { applySelection(event.target.value === '' ? null : event.target.value) },
+        },
+        h('option', { value: '' }, t('toolbar.none')),
+        state.personas.map(persona => h('option', { key: persona.id, value: persona.id }, persona.name))))
+        if (disabled) {
+          children.push(h('span', { key: 'switching', className: 'pw-toolbarStatus', role: 'status' }, t('toolbar.switching')))
+        }
+        children.push(h('button', {
+          key: 'open',
+          type: 'button',
+          className: 'pw-link',
+          onClick: () => { openWorkbench(active === undefined ? null : active.id) },
+        }, t('toolbar.open')))
+      }
+
+      if (actionError !== null) {
+        children.push(h('span', { key: 'actionError', className: 'pw-toolbarError', role: 'alert' }, describeError(actionError, t)))
+      }
+
+      return h('div', { className: 'pw-toolbar' },
+        h('style', null, CSS),
+        h('div', { className: 'pw-toolbarInner', role: 'group', 'aria-label': t('toolbar.label') }, children))
+    }
+
+    function EmotionFeedbackEditor(props) {
+      const { value, onChange, disabled, t, idPrefix } = props
+      const feedback = value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? value
+        : emptyEmotionFeedback()
+      const updateCell = (emotion, tier, next) => {
+        const current = feedback[emotion] !== null && typeof feedback[emotion] === 'object' && !Array.isArray(feedback[emotion])
+          ? feedback[emotion]
+          : {}
+        onChange({ ...feedback, [emotion]: { ...current, [tier]: next } })
+      }
+      const cells = []
+      cells.push(h('div', { key: 'corner', className: 'pw-emotionCorner', 'aria-hidden': true }))
+      for (const [tier, tierLabelKey] of EMOTION_TIER_OPTIONS) {
+        cells.push(h('div', { key: `header-${tier}`, className: 'pw-emotionHeader' }, t(tierLabelKey)))
+      }
+      for (const [emotion, emotionLabelKey] of EMOTION_OPTIONS) {
+        const label = t(emotionLabelKey)
+        const tiers = feedback[emotion] !== null && typeof feedback[emotion] === 'object' && !Array.isArray(feedback[emotion])
+          ? feedback[emotion]
+          : {}
+        cells.push(h('div', { key: `label-${emotion}`, className: 'pw-emotionRowLabel' }, label))
+        for (const [tier, tierLabelKey] of EMOTION_TIER_OPTIONS) {
+          cells.push(h('input', {
+            key: `cell-${emotion}-${tier}`,
+            id: `${idPrefix}-${emotion}-${tier}`,
+            className: 'pw-input',
+            type: 'text',
+            disabled,
+            value: typeof tiers[tier] === 'string' ? tiers[tier] : '',
+            maxLength: LIMITS.emotionCellLength,
+            'aria-label': `${label} · ${t(tierLabelKey)}`,
+            onChange: (event) => updateCell(emotion, tier, event.target.value),
+          }))
+        }
+      }
+      return h('div', { className: 'pw-emotionEditor' },
+        h('div', { className: 'pw-emotionGrid' }, cells),
+        h('div', { className: 'pw-emotionNote' },
+          h('label', { htmlFor: `${idPrefix}-note` }, t('workbench.emotionFeedbackNoteLabel')),
+          h('textarea', {
+            id: `${idPrefix}-note`,
+            className: 'pw-textarea pw-textareaShort',
+            disabled,
+            value: typeof feedback.note === 'string' ? feedback.note : '',
+            maxLength: LIMITS.emotionNoteLength,
+            placeholder: t('workbench.emotionFeedbackNotePlaceholder'),
+            onChange: (event) => onChange({ ...feedback, note: event.target.value }),
+          })))
+    }
+
+    function BirthdayEditor(props) {
+      const { value, onChange, disabled, t, idPrefix } = props
+      const birthday = value !== null && typeof value === 'object' ? value : { year: '', month: '', day: '' }
+      const year = typeof birthday.year === 'string' ? birthday.year : ''
+      const month = typeof birthday.month === 'string' ? birthday.month : ''
+      const day = typeof birthday.day === 'string' ? birthday.day : ''
+      const effectiveYear = /^\d{4}$/.test(year) ? Number(year) : null
+      const update = (field, next) => {
+        const nextBirthday = { ...birthday, [field]: next }
+        if (field !== 'day' && nextBirthday.day.length > 0) {
+          const monthNumber = Number(nextBirthday.month)
+          const yearNumber = /^\d{4}$/.test(nextBirthday.year) ? Number(nextBirthday.year) : null
+          const limit = monthNumber >= 1 && monthNumber <= 12
+            ? birthdayDaysInMonth(monthNumber, yearNumber)
+            : 31
+          if (Number(nextBirthday.day) > limit) nextBirthday.day = ''
+        }
+        onChange(nextBirthday)
+      }
+      const monthNumber = Number(month)
+      const dayLimit = monthNumber >= 1 && monthNumber <= 12
+        ? birthdayDaysInMonth(monthNumber, effectiveYear)
+        : 31
+      return h('div', { className: 'pw-birthdayRow' },
+        h('input', {
+          id: `${idPrefix}-year`,
+          className: 'pw-input',
+          type: 'text',
+          inputMode: 'numeric',
+          maxLength: 4,
+          disabled,
+          value: year,
+          placeholder: t('workbench.birthdayYearPlaceholder'),
+          'aria-label': t('workbench.birthdayYearLabel'),
+          onChange: (event) => update('year', event.target.value.replace(/\D/g, '').slice(0, 4)),
+        }),
+        h('select', {
+          id: `${idPrefix}-month`,
+          className: 'pw-input',
+          disabled,
+          value: month,
+          'aria-label': t('workbench.birthdayMonthLabel'),
+          onChange: (event) => update('month', event.target.value),
+        },
+          h('option', { value: '' }, t('workbench.birthdayMonthPlaceholder')),
+          Array.from({ length: 12 }, (_, index) => {
+            const monthNumber = index + 1
+            return h('option', { key: monthNumber, value: String(monthNumber).padStart(2, '0') },
+              t('workbench.birthdayMonthOption', { month: monthNumber }))
+          })),
+        h('select', {
+          id: `${idPrefix}-day`,
+          className: 'pw-input',
+          disabled,
+          value: day,
+          'aria-label': t('workbench.birthdayDayLabel'),
+          onChange: (event) => update('day', event.target.value),
+        },
+          h('option', { value: '' }, t('workbench.birthdayDayPlaceholder')),
+          Array.from({ length: dayLimit }, (_, index) => {
+            const dayNumber = index + 1
+            return h('option', { key: dayNumber, value: String(dayNumber).padStart(2, '0') },
+              t('workbench.birthdayDayOption', { day: dayNumber }))
+          })))
+    }
+
+    function RelationshipEditor(props) {
+      const { value, onChange, disabled, t, idPrefix } = props
+      const rows = Array.isArray(value) ? value : []
+      const updateRow = (index, field, next) => {
+        onChange(rows.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: next } : item))
+      }
+      const removeRow = (index) => {
+        onChange(rows.filter((_, itemIndex) => itemIndex !== index))
+      }
+      const addRow = () => {
+        if (rows.length >= LIMITS.relationshipCount) return
+        onChange([...rows, { name: '', alias: '', relation: '', detail: '' }])
+      }
+      return h('div', { className: 'pw-relationshipEditor' },
+        h('div', { className: 'pw-relationshipList' },
+          rows.map((row, index) => {
+            const name = typeof row.name === 'string' ? row.name : ''
+            const alias = typeof row.alias === 'string' ? row.alias : ''
+            const relation = typeof row.relation === 'string' ? row.relation : ''
+            const detail = typeof row.detail === 'string' ? row.detail : ''
+            return h('div', { key: index, className: 'pw-relationshipRow' },
+              h('div', { className: 'pw-relationshipColumn' },
+                h('label', { htmlFor: `${idPrefix}-name-${index}` }, t('workbench.relationshipNetworkName')),
+                h('input', {
+                  id: `${idPrefix}-name-${index}`,
+                  className: 'pw-input',
+                  type: 'text',
+                  disabled,
+                  value: name,
+                  maxLength: LIMITS.relationshipFieldLength,
+                  placeholder: t('workbench.relationshipNetworkNamePlaceholder'),
+                  onChange: (event) => updateRow(index, 'name', event.target.value),
+                })),
+              h('div', { className: 'pw-relationshipColumn' },
+                h('label', { htmlFor: `${idPrefix}-alias-${index}` }, t('workbench.relationshipNetworkAlias')),
+                h('input', {
+                  id: `${idPrefix}-alias-${index}`,
+                  className: 'pw-input',
+                  type: 'text',
+                  disabled,
+                  value: alias,
+                  maxLength: LIMITS.relationshipFieldLength,
+                  placeholder: t('workbench.relationshipNetworkAliasPlaceholder'),
+                  onChange: (event) => updateRow(index, 'alias', event.target.value),
+                })),
+              h('div', { className: 'pw-relationshipColumn' },
+                h('label', { htmlFor: `${idPrefix}-relation-${index}` }, t('workbench.relationshipNetworkRelation')),
+                h('input', {
+                  id: `${idPrefix}-relation-${index}`,
+                  className: 'pw-input',
+                  type: 'text',
+                  disabled,
+                  value: relation,
+                  maxLength: LIMITS.relationshipFieldLength,
+                  placeholder: t('workbench.relationshipNetworkRelationPlaceholder'),
+                  onChange: (event) => updateRow(index, 'relation', event.target.value),
+                })),
+              h('div', { className: 'pw-relationshipColumn pw-relationshipColumnDetail' },
+                h('label', { htmlFor: `${idPrefix}-detail-${index}` }, t('workbench.relationshipNetworkDetail')),
+                h('textarea', {
+                  id: `${idPrefix}-detail-${index}`,
+                  className: 'pw-textarea pw-textareaShort',
+                  disabled,
+                  value: detail,
+                  maxLength: LIMITS.relationshipDetailLength,
+                  placeholder: t('workbench.relationshipNetworkDetailPlaceholder'),
+                  onChange: (event) => updateRow(index, 'detail', event.target.value),
+                })),
+              h('button', {
+                type: 'button',
+                className: 'pw-btn pw-btnDanger pw-relationshipRemove',
+                disabled,
+                onClick: () => removeRow(index),
+              }, t('workbench.removeRelationship')))
+          })),
+        h('div', { className: 'pw-actions' },
+          h('button', {
+            type: 'button',
+            className: 'pw-btn',
+            disabled: disabled || rows.length >= LIMITS.relationshipCount,
+            onClick: addRow,
+          }, t('workbench.addRelationship'))))
+    }
+
+    function OptionCombo(props) {
+      const { id, value, options, placeholder, maxLength, disabled, t, ariaLabel, onChange } = props
+      const [focused, setFocused] = useState(false)
+      const [text, setText] = useState(() => optionDisplayText(value, options, t))
+      useEffect(() => {
+        if (!focused) setText(optionDisplayText(value, options, t))
+      }, [focused, options, t, value])
+      return h('div', { className: 'pw-combo' },
+        h('input', {
+          id,
+          className: 'pw-input',
+          type: 'text',
+          value: text,
+          list: `${id}-options`,
+          placeholder,
+          maxLength,
+          disabled,
+          autoComplete: 'off',
+          'aria-label': ariaLabel,
+          onFocus: () => {
+            setFocused(true)
+            setText(optionDisplayText(value, options, t))
+          },
+          onBlur: () => { setFocused(false) },
+          onChange: (event) => {
+            const next = event.target.value
+            setText(next)
+            onChange(matchOptionInput(next, options, t))
+          },
+        }),
+        h('datalist', { id: `${id}-options` },
+          options.map(([token, labelKey]) => h('option', { key: token, value: t(labelKey) }))))
+    }
+
+    function ImportPreviewField(props) {
+      const { definition, draft, included, locked, t, onToggle, onChange, onDialogueChange, onAddDialogue, onRemoveDialogue } = props
+      const label = t(definition.label)
+      const requiredMark = definition.required === true
+        ? h('span', { className: 'pw-required', title: t('workbench.required'), 'aria-hidden': true }, '*')
+        : null
+      const disabled = locked || !included
+      const head = h('label', { className: definition.kind === 'boolean' ? 'pw-check' : 'pw-check pw-importInclude' },
+        h('input', {
+          type: 'checkbox',
+          checked: included,
+          disabled: locked,
+          onChange: () => onToggle(definition.field),
+        }),
+        h('span', { className: 'pw-importFieldName' }, label, requiredMark))
+      if (definition.kind === 'boolean') {
+        return h('div', { className: 'pw-importField pw-importFieldBoolean' }, head)
+      }
+      let control = null
+      if (definition.kind === 'text') {
+        control = h('input', {
+          className: 'pw-input',
+          type: 'text',
+          value: typeof draft[definition.field] === 'string' ? draft[definition.field] : '',
+          maxLength: definition.maxLength,
+          disabled,
+          'aria-label': label,
+          onChange: (event) => onChange(definition.field, event.target.value),
+        })
+      } else if (definition.kind === 'textarea') {
+        control = h('textarea', {
+          className: definition.tall === true ? 'pw-textarea' : 'pw-textarea pw-textareaShort',
+          value: typeof draft[definition.field] === 'string' ? draft[definition.field] : '',
+          maxLength: definition.maxLength,
+          disabled,
+          'aria-label': label,
+          onChange: (event) => onChange(definition.field, event.target.value),
+        })
+      } else if (definition.kind === 'combo') {
+        control = h(OptionCombo, {
+          id: `pw-import-${definition.field}`,
+          value: typeof draft[definition.field] === 'string' ? draft[definition.field] : '',
+          options: definition.options,
+          placeholder: definition.placeholderKey === undefined ? '' : t(definition.placeholderKey),
+          maxLength: definition.maxLength,
+          disabled,
+          t,
+          ariaLabel: label,
+          onChange: (value) => onChange(definition.field, value),
+        })
+      } else if (definition.kind === 'avatar') {
+        control = h('div', { className: 'pw-avatarRow' },
+          typeof draft.avatar === 'string' && draft.avatar.length > 0
+            ? h('img', { className: 'pw-avatarImage', src: draft.avatar, alt: label })
+            : null)
+      } else if (definition.kind === 'birthday') {
+        control = h(BirthdayEditor, {
+          value: draft.birthday,
+          onChange: (value) => onChange('birthday', value),
+          disabled,
+          t,
+          idPrefix: 'pw-import-birthday',
+        })
+      } else if (definition.kind === 'relationships') {
+        control = h(RelationshipEditor, {
+          value: draft.relationships,
+          onChange: (value) => onChange('relationships', value),
+          disabled,
+          t,
+          idPrefix: 'pw-import-relationship',
+        })
+      } else if (definition.kind === 'emotion') {
+        control = h(EmotionFeedbackEditor, {
+          value: draft.emotionFeedback,
+          onChange: (value) => onChange('emotionFeedback', value),
+          disabled,
+          t,
+          idPrefix: 'pw-import-emotion',
+        })
+      } else if (definition.kind === 'dialogues') {
+        const dialogues = Array.isArray(draft.dialogues) ? draft.dialogues : []
+        control = h('div', { className: 'pw-importDialogues' },
+          h('div', { className: 'pw-dialogueList' },
+            dialogues.map((dialogue, index) => h('div', { key: index, className: 'pw-dialogueRow' },
+              h('div', { className: 'pw-dialogueColumn' },
+                h('label', { htmlFor: `pw-import-dialogue-q-${index}` }, `Q${index + 1}`),
+                h('textarea', {
+                  id: `pw-import-dialogue-q-${index}`,
+                  className: 'pw-textarea pw-textareaShort',
+                  disabled,
+                  value: dialogue.question,
+                  maxLength: LIMITS.dialogueLength,
+                  onChange: (event) => onDialogueChange(index, 'question', event.target.value),
+                })),
+              h('div', { className: 'pw-dialogueColumn' },
+                h('label', { htmlFor: `pw-import-dialogue-a-${index}` }, `A${index + 1}`),
+                h('textarea', {
+                  id: `pw-import-dialogue-a-${index}`,
+                  className: 'pw-textarea pw-textareaShort',
+                  disabled,
+                  value: dialogue.answer,
+                  maxLength: LIMITS.dialogueLength,
+                  onChange: (event) => onDialogueChange(index, 'answer', event.target.value),
+                })),
+              h('button', {
+                type: 'button',
+                className: 'pw-btn pw-btnDanger pw-dialogueRemove',
+                disabled,
+                onClick: () => onRemoveDialogue(index),
+              }, t('workbench.removeDialogue'))))),
+          h('div', { className: 'pw-actions' },
+            h('button', {
+              type: 'button',
+              className: 'pw-btn',
+              disabled: disabled || dialogues.length >= LIMITS.dialogueCount,
+              onClick: onAddDialogue,
+            }, t('workbench.addDialogue'))))
+      }
+      return h('div', { className: 'pw-importField' },
+        head,
+        control)
+    }

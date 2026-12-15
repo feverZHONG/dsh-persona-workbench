@@ -1,0 +1,104 @@
+    function apply(ctx) {
+      const store = createWorkbenchStore()
+      void store.load()
+      ctx.effect(() => () => { store.dispose() }, 'persona-workbench: dispose browser state')
+      ctx.effect(() => {
+        const onBeforeUnload = (event) => {
+          if (!workbenchDraftMemory.dirty) return
+          event.preventDefault()
+          event.returnValue = ''
+        }
+        window.addEventListener('beforeunload', onBeforeUnload)
+        return () => { window.removeEventListener('beforeunload', onBeforeUnload) }
+      }, 'persona-workbench: warn on unsaved draft')
+      ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'persona-workbench: dictionaries')
+      const t = ctx.locale.bind(NS)
+
+      ctx.effect(() => {
+        const onFocus = () => {
+          const current = store.source.getSnapshot()
+          if (current.status === 'ready') void store.refresh()
+          else if (current.status === 'error') void store.load()
+        }
+        const onVisibility = () => {
+          if (document.visibilityState === 'visible') onFocus()
+        }
+        window.addEventListener('focus', onFocus)
+        document.addEventListener('visibilitychange', onVisibility)
+        return () => {
+          window.removeEventListener('focus', onFocus)
+          document.removeEventListener('visibilitychange', onVisibility)
+        }
+      }, 'persona-workbench: refresh on focus')
+
+      ctx.effect(() => () => {
+        try {
+          if (ctx.layout.panelInfo.getSnapshot().activePanelId === PANEL_ID) ctx.layout.selectPanel(null)
+        } catch {
+          // The layout owner may already be disposing; the panel store also releases missing panels.
+        }
+      }, 'persona-workbench: leave panel on dispose')
+
+      ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+        name: 'sidebar.panellist',
+        id: PANEL_ID,
+        order: 30,
+        locale: NS,
+        label: () => t('panel.title'),
+      }, PersonaPanelIcon))
+
+      ctx.slots.inject('main', () => ctx.slots.register({
+        name: 'main',
+        key: PANEL_ID,
+        locale: NS,
+        inject: () => ({
+          hooks: { personaWorkbench: store.source },
+          savePersona: store.savePersona,
+          previewPersona: store.previewPersona,
+          aiImportPersona: store.aiImportPersona,
+          importPersonas: store.importPersonas,
+          deletePersona: store.deletePersona,
+          retryLoad: store.load,
+          refreshPersonas: store.refresh,
+          clearFocusPersona: store.clearFocusPersona,
+        }),
+      }, PersonaWorkbenchPage))
+
+      ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+        name: 'conversation.input.dock',
+        id: 'persona-workbench',
+        order: 15,
+        locale: NS,
+        inject: sessionId => ({
+          hooks: { personaWorkbench: store.source },
+          selectPersona: personaId => store.selectPersona(sessionId, personaId),
+          retryLoad: store.load,
+          openWorkbench: (personaId) => {
+            store.focusPersona(personaId)
+            ctx.layout.selectPanel(PANEL_ID)
+          },
+        }),
+      }, PersonaToolbar))
+    }
+
+    return {
+      inject: ['slots', 'locale', 'layout'],
+      apply,
+      __test: {
+        PERSONA_JSON_TEMPLATE,
+        buildAiImportPayload,
+        mergeAiImportSource,
+        aiDraftIssues,
+        resolveDraftBaseline,
+        dialogueError,
+        relationshipNetworkError,
+        zodiacForBirthday,
+        parseAiImportResponse,
+        parseProfileJson,
+        parseProfileText,
+        draftFromImportPreview,
+        createWorkbenchStore,
+      },
+    }
+  },
+})

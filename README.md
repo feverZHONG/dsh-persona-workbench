@@ -2,7 +2,7 @@
 
 DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维护人设，在会话输入框上方快速切换；每个会话同一时间只应用一个人设，上下文压缩后仍然生效。界面采用扁平化设计。
 
-> **v1.13.1（2026-12-15）适配 DSH 0.3.0-rc.2**：AI 一键导入的详细设定只保留没有专用字段的资料，不再重复已填入高级设置的内容。
+> **v1.13.2（2026-12-15）适配 DSH 0.3.0-rc.2**：内部拆分为 Host 领域/存储/路由/AI 模块，Client 改由 `client-src/` 生成，字段限制与格式版本统一到共享契约；行为不变。
 
 ## 功能
 
@@ -39,26 +39,28 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维�
 
 ## 技术信息
 
-- **Host**（`index.js`）：存储域 `persona_workbench`；owner-only 同源 JSON 路由；动态上下文；TTS 音色读取；AI 导入调用。无 Host 第三方依赖。
-- **Client**（`client.js`）：单文件浏览器模块；注册侧栏入口、`main` 工作台页和 `conversation.input.dock` 快速调用栏；React 由宿主提供。
+- **Host**（`index.js`）：入口只负责注册动态上下文与路由；领域模型/校验在 `lib/domain.js`，存储与 CRUD 在 `lib/store.js`，HTTP 工具在 `lib/http.js`，AI 导入在 `lib/ai-import.js`，TTS 音色在 `lib/tts.js`。
+- **Client**（`client.js`）：由 `client-src/` 的各功能段生成到单个浏览器模块；包含数据模型、解析器、AI 导入、语言包、store、组件、编辑页和注册入口；React 由宿主提供。
+- **共享契约**（`shared/contract.js`）：字段限制、导入导出格式版本和 AI 输入上限只维护一份；Host 直接导入，Client 构建时内联。
 - 人设与会话选择保存在本地，重启后保留；字段长度、列表数量、图片大小等由 Host 校验，超限时保存会返回对应错误。
 
 ## 安装与兼容
 
 - 在 DSH Desktop 的 **Plugins** 页面选择 **Add plugin**，指向本插件目录；侧栏入口未出现时刷新页面。
-- 运行版本 DSH 0.3.0-rc.2；`engines.dsh` 为 `^0.3.0-rc.2`；Host ESM，Client 浏览器模块，无第三方依赖与构建步骤。
+- 运行版本 DSH 0.3.0-rc.2；`engines.dsh` 为 `^0.3.0-rc.2`；Host ESM，Client 为生成后的浏览器模块；无第三方依赖，Client 由仓库内的 `scripts/build-client.mjs` 生成。
 - AI 一键导入要求 DSH `llm` 服务与已配置的默认模型。
 
 ## 开发
 
 ```powershell
+node scripts/build-client.mjs
 node --check index.js
 node --check client.js
 node test/client.test.mjs
 node test/host.test.mjs
 ```
 
-Host 测试覆盖 CRUD、字段校验、动态上下文、导入、权限、持久化与 AI 路由；Client 测试覆盖解析、预览、AI 字段结构与预检。发布使用 `dsh-plugin-delivery` skill 的 `validate`、`release`、`publish` 子命令。
+修改 `client-src/` 后必须重新生成 `client.js`；`node scripts/build-client.mjs --check` 可检查生成物是否过期。Host 测试覆盖 CRUD、字段校验、动态上下文、导入、权限、持久化与 AI 路由；Client 测试覆盖解析、预览、AI 字段结构与预检，构建测试确保 `client.js` 与源码一致。发布使用 `dsh-plugin-delivery` skill 的 `validate`、`release`、`publish` 子命令。
 
 ## 参考与许可
 
@@ -67,4 +69,4 @@ Host 测试覆盖 CRUD、字段校验、动态上下文、导入、权限、持�
 
 ---
 
-*DSH 角色人设工作台 · v1.13.1 · [feverZHONG](https://github.com/feverZHONG)*
+*DSH 角色人设工作台 · v1.13.2 · [feverZHONG](https://github.com/feverZHONG)*

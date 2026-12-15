@@ -1,0 +1,144 @@
+    function createWorkbenchStore() {
+      let snapshot = {
+        status: 'loading',
+        personas: [],
+        selections: {},
+        error: null,
+        pending: 0,
+        focusPersonaId: null,
+      }
+      const listeners = new Set()
+      const emit = () => {
+        for (const listener of [...listeners]) listener()
+      }
+      const update = (patch) => {
+        snapshot = { ...snapshot, ...patch }
+        emit()
+      }
+      let loadPromise = null
+      let mutationEpoch = 0
+      let refreshSequence = 0
+      let channel = null
+      let channelListener = null
+      if (typeof BroadcastChannel === 'function') {
+        try {
+          channel = new BroadcastChannel('dsh.persona-workbench')
+          channelListener = () => { void refresh() }
+          channel.addEventListener('message', channelListener)
+        } catch {
+          channel = null
+          channelListener = null
+        }
+      }
+
+      async function request(path, init) {
+        let response
+        try {
+          response = await fetch(path, init)
+        } catch (error) {
+          if (error && error.name === 'AbortError') throw errorWithCode('ai-cancelled')
+          throw errorWithCode('network', error && error.message ? error.message : 'Network request failed')
+        }
+        const payload = await readJson(response)
+        if (!response.ok) {
+          const code = payload && typeof payload.code === 'string' ? payload.code : 'http'
+          const message = payload && typeof payload.message === 'string' ? payload.message : `HTTP ${response.status}`
+          throw errorWithCode(code, message)
+        }
+        return normalizePayload(payload)
+      }
+
+      function readState() {
+        return request(`${BASE}/state`, { headers: { accept: 'application/json' } })
+      }
+
+      function load() {
+        if (loadPromise !== null) return loadPromise
+        const epoch = mutationEpoch
+        update({ status: 'loading', error: null })
+        loadPromise = (async () => {
+          try {
+            const payload = await readState()
+            if (epoch !== mutationEpoch) return
+            update({ status: 'ready', ...payload, error: null })
+          } catch (error) {
+            if (epoch !== mutationEpoch) return
+            update({ status: 'error', error })
+          } finally {
+            loadPromise = null
+          }
+        })()
+        return loadPromise
+      }
+
+      async function refresh() {
+        const epoch = mutationEpoch
+        const sequence = ++refreshSequence
+        try {
+          const payload = await readState()
+          if (epoch !== mutationEpoch || sequence !== refreshSequence) return
+          update({ status: 'ready', ...payload, error: null })
+        } catch {
+          // Keep the last good snapshot; the next focus or explicit retry reads again.
+        }
+      }
+
+      async function mutate(path, body) {
+        update({ pending: snapshot.pending + 1 })
+        try {
+          const payload = await request(path, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', accept: 'application/json' },
+            body: JSON.stringify(body),
+          })
+          const nextState = { personas: payload.personas, selections: payload.selections }
+          mutationEpoch += 1
+          update({ status: 'ready', ...nextState, error: null })
+          if (channel !== null) channel.postMessage({ type: 'changed' })
+          return payload
+        } finally {
+          update({ pending: snapshot.pending - 1 })
+        }
+      }
+
+      return {
+        source: {
+          getSnapshot: () => snapshot,
+          subscribe: (listener) => {
+            listeners.add(listener)
+            return () => { listeners.delete(listener) }
+          },
+        },
+        load,
+        refresh,
+        savePersona: (input) => mutate(`${BASE}/personas/save`, input),
+        previewPersona: (input) => request(`${BASE}/personas/preview`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify(input),
+        }),
+        aiImportPersona: (input, signal) => request(`${BASE}/personas/ai-import`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify(input),
+          signal,
+        }),
+        importPersonas: (input) => mutate(`${BASE}/personas/import`, input),
+        deletePersona: (id) => mutate(`${BASE}/personas/delete`, { id }),
+        selectPersona: (sessionId, personaId) => mutate(`${BASE}/sessions/select`, { sessionId, personaId }),
+        focusPersona: (personaId) => {
+          update({ focusPersonaId: typeof personaId === 'string' ? personaId : null })
+        },
+        clearFocusPersona: () => {
+          if (snapshot.focusPersonaId !== null) update({ focusPersonaId: null })
+        },
+        dispose: () => {
+          if (channel !== null) {
+            if (channelListener !== null) channel.removeEventListener('message', channelListener)
+            channel.close()
+            channel = null
+            channelListener = null
+          }
+        },
+      }
+    }

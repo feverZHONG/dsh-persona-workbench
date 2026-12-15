@@ -1,10 +1,13 @@
 {
   "name": "@local/persona-workbench",
-  "version": "1.13.1",
+  "version": "1.13.2",
   "private": true,
   "type": "module",
   "description": "Role persona workbench for DSH with a flat UI, grouped editing, AI one-click import, dynamic context, import preview, backups, and per-session switching.",
   "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build-client.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -14,6 +17,10 @@
   "files": [
     "index.js",
     "client.js",
+    "lib",
+    "shared",
+    "client-src",
+    "scripts",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
