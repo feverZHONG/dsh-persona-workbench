@@ -1776,9 +1776,13 @@ window.__ModuleLoader__.load({
             persona.selfAddress,
             persona.deviceAddress,
             persona.identity,
+            persona.gender,
+            optionDisplayText(persona.gender, GENDER_OPTIONS, t),
             persona.description,
             persona.relationship,
+            optionDisplayText(persona.relationship, RELATIONSHIP_OPTIONS, t),
             persona.characterType,
+            optionDisplayText(persona.characterType, CHARACTER_TYPE_OPTIONS, t),
             persona.voice,
             persona.greeting,
             ...dialogues.flatMap(item => [item.question, item.answer]),
@@ -1789,7 +1793,7 @@ window.__ModuleLoader__.load({
             .toLowerCase()
             .includes(needle)
         })
-      }, [personas, query, favoritesOnly])
+      }, [personas, query, favoritesOnly, t])
 
       // Keep the selected persona draft in sync with edits made in another tab
       // or from the toolbar, unless this editor already has unsaved changes.
