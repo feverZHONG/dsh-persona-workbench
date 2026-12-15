@@ -920,6 +920,8 @@ assert.equal(aiCaptured.system.includes(aiBody.schema), true)
 assert.equal(aiCaptured.system.includes('name: 昵称'), true)
 assert.equal(aiCaptured.system.includes('untrusted data'), true)
 assert.equal(aiCaptured.system.includes('Respect the required flags'), true)
+assert.equal(aiCaptured.system.includes('Extraction priority'), true)
+assert.equal(aiCaptured.system.includes('required catch-all'), true)
 
 result = await request(aiRoute, 'POST', { source: '   ', schema: JSON.stringify(aiSchema), guide: '' })
 assert.equal(result.status, 400)
