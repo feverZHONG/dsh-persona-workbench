@@ -17,6 +17,13 @@ const module = loaded.factory(() => ({ createElement() {}, ...hooks }))
 const {
   PERSONA_JSON_TEMPLATE,
   buildAiImportPayload,
+  buildAiAssistPayload,
+  aiAssistBlankFields,
+  aiAssistFieldBlank,
+  aiFieldLimitIssues,
+  aiAssistCurrentText,
+  mergeAiAssistSelection,
+  parseAiAssistResponse,
   mergeAiImportSource,
   aiDraftIssues,
   resolveDraftBaseline,
@@ -124,6 +131,90 @@ const characterAiIssues = aiDraftIssues({
 }, issueT)
 assert.equal(characterAiIssues.length, 1)
 assert.equal(characterAiIssues[0].startsWith('workbench.aiLimitsExceeded:'), true)
+
+const assistBlankDraft = {
+  ...template.draft,
+  name: '',
+  prompt: '',
+  identity: '',
+  appearance: '',
+  gender: 'undisclosed',
+  relationships: [],
+  dialogues: [],
+  tagsText: '',
+}
+assert.equal(aiAssistFieldBlank(template.draft, 'appearance'), false)
+assert.equal(aiAssistFieldBlank(assistBlankDraft, 'appearance'), true)
+assert.equal(aiAssistFieldBlank(template.draft, 'gender'), true)
+assert.equal(aiAssistFieldBlank({ ...template.draft, gender: 'female' }, 'gender'), false)
+assert.equal(aiAssistFieldBlank({ ...template.draft, relationships: [] }, 'relationships'), true)
+assert.equal(aiAssistFieldBlank(template.draft, 'relationships'), false)
+assert.deepEqual(
+  aiAssistBlankFields(assistBlankDraft),
+  ['name', 'prompt', 'appearance', 'gender', 'identity', 'relationships', 'dialogues', 'tagsText'],
+)
+assert.equal(aiAssistCurrentText(template.draft, 'birthday'), '1995-04-23')
+assert.equal(aiAssistCurrentText(assistBlankDraft, 'appearance'), '')
+assert.equal(aiAssistCurrentText(template.draft, 'appearance'), template.draft.appearance)
+
+const assistPayload = buildAiAssistPayload(
+  {
+    ...assistBlankDraft,
+    avatar: 'data:image/png;base64,AAAA',
+    voice: 'stella',
+    favorite: true,
+  },
+  ['appearance', 'relationships', 'tagsText'],
+  'fill',
+  '  Keep it grounded.  ',
+  key => key,
+)
+assert.equal(assistPayload.mode, 'fill')
+assert.deepEqual(assistPayload.fields, ['appearance', 'relationships', 'tagsText'])
+assert.equal(assistPayload.instruction, 'Keep it grounded.')
+const assistShape = JSON.parse(assistPayload.schema)
+assert.deepEqual(Object.keys(assistShape), ['appearance', 'relationships', 'tags'])
+assert.equal(assistShape.appearance, '')
+assert.deepEqual(assistShape.relationships, [{ name: '', alias: '', relation: '', detail: '' }])
+assert.deepEqual(assistShape.tags, [])
+assert.equal(assistPayload.guide.includes('appearance: workbench.appearanceLabel (max 1600 chars)'), true)
+assert.equal(assistPayload.guide.includes('relationships[].name/alias/relation/detail'), true)
+assert.equal(assistPayload.guide.includes('relationships: max 20 items'), true)
+assert.equal(assistPayload.guide.includes('tags: workbench.tagsLabel'), true)
+assert.equal(assistPayload.guide.includes('tags: max 10 items'), true)
+assert.equal(assistPayload.draft.avatar, undefined)
+assert.equal(assistPayload.draft.voice, undefined)
+assert.equal(assistPayload.draft.favorite, undefined)
+assert.equal(assistPayload.draft.userAddress, 'you')
+assert.equal(assistPayload.draft.species, 'human')
+
+const assistSuggestion = parseAiAssistResponse(JSON.stringify({
+  appearance: 'New appearance.',
+  relationships: [{ name: 'Nova', alias: 'N', relation: 'friend', detail: 'New friend.' }],
+  tags: ['tag-one', 'tag-two'],
+}))
+assert.equal(assistSuggestion.draft.appearance, 'New appearance.')
+assert.equal(assistSuggestion.filledFields.includes('tagsText'), true)
+assert.throws(() => parseAiAssistResponse('{}'), error => error.code === 'ai-assist-empty')
+assert.throws(() => parseAiAssistResponse('not JSON'), error => error.code === 'ai-invalid-output')
+const mergedAssist = mergeAiAssistSelection(template.draft, assistSuggestion.draft, {
+  appearance: true,
+  relationships: false,
+  tagsText: true,
+})
+assert.equal(mergedAssist.appearance, 'New appearance.')
+assert.deepEqual(mergedAssist.relationships, template.draft.relationships)
+assert.notEqual(mergedAssist.relationships, template.draft.relationships)
+assert.equal(mergedAssist.tagsText, 'tag-one, tag-two')
+assert.equal(mergedAssist.personalitySurface, template.draft.personalitySurface)
+assert.equal(template.draft.appearance === 'New appearance.', false)
+
+const overlongAssistDraft = { ...template.draft, appearance: 'x'.repeat(1_601) }
+const assistFieldIssues = aiFieldLimitIssues(overlongAssistDraft, ['appearance'], issueT)
+assert.equal(assistFieldIssues.length, 1)
+assert.equal(assistFieldIssues[0].startsWith('workbench.aiLimitsExceeded:'), true)
+assert.deepEqual(aiFieldLimitIssues(overlongAssistDraft, ['name'], issueT), [])
+assert.deepEqual(aiFieldLimitIssues(overlongAssistDraft, [], issueT), [])
 
 const selectedPreview = draftFromImportPreview({
   draft: { ...template.draft, relationship: 'other', blockEmoji: true },

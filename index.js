@@ -27,7 +27,7 @@ import {
   parseJsonBody,
   isOwner,
 } from './lib/http.js'
-import { runAiImport } from './lib/ai-import.js'
+import { runAiImport, runAiAssist } from './lib/ai-import.js'
 import { openPersonaStore } from './lib/store.js'
 import { ttsCatalog } from './lib/tts.js'
 
@@ -166,6 +166,7 @@ export async function apply(ctx) {
     return await store.importPersonas(parseImportBody(body))
   }, { maxBodyBytes: MAX_IMPORT_BODY_BYTES })
   registerPostRoute(ROUTES.aiImport, async (body, signal) => await runAiImport(ctx, body, signal))
+  registerPostRoute(ROUTES.aiAssist, async (body, signal) => await runAiAssist(ctx, body, signal))
   registerPostRoute(ROUTES.delete, async (body) => {
     await store.deletePersona(parseDeleteBody(body))
   })

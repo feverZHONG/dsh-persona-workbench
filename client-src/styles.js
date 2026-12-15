@@ -31,8 +31,9 @@
 .pw-rowTags { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-brand-primary); font-size:11px; line-height:16px; }
 .pw-rowUsage { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
 .pw-editor { display:flex; flex-direction:column; gap:16px; padding:20px; min-width:0; }
-.pw-editorHeader { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.pw-editorHeader { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
 .pw-editorHeader h2 { margin:0; font-size:15px; line-height:22px; font-weight:500; }
+.pw-editorHeaderMeta { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; }
 .pw-dirty { flex:none; color:var(--dsw-alias-state-warn-primary); font-size:12px; line-height:18px; }
 .pw-field { display:flex; flex-direction:column; gap:6px; min-width:0; }
 .pw-field label { display:flex; align-items:baseline; justify-content:space-between; gap:8px; font-size:13px; line-height:20px; font-weight:500; }
@@ -128,6 +129,9 @@
 .pw-importField:first-child { padding-top:0; border-top:0; }
 .pw-importField .pw-check { color:var(--dsw-alias-label-primary); font-size:13px; line-height:20px; font-weight:500; }
 .pw-importFieldName { color:inherit; }
+.pw-aiCurrent { color:var(--dsw-alias-label-secondary); font-size:12px; }
+.pw-aiCurrent summary { cursor:pointer; line-height:18px; user-select:none; }
+.pw-aiCurrentBody { margin:6px 0 0; padding:8px 10px; max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; line-height:1.6; }
 .pw-importDialogues { display:flex; flex-direction:column; gap:8px; }
 .pw-combo { display:flex; flex-direction:column; min-width:0; }
 /* Flat visual language */

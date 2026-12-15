@@ -54,6 +54,34 @@ const IMPORT_VERSION = EXPORT_VERSION
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024
 const AI_SOURCE_MAX = 20_000
 const AI_TIMEOUT_MS = 120_000
+const AI_ASSIST_INSTRUCTION_MAX = 500
+const AI_ASSIST_FIELDS = [
+  'name',
+  'userAddress',
+  'selfAddress',
+  'identity',
+  'species',
+  'title',
+  'aliases',
+  'appearance',
+  'gender',
+  'birthday',
+  'relationship',
+  'personalitySurface',
+  'personalityCore',
+  'abilities',
+  'weaknesses',
+  'likes',
+  'dislikes',
+  'background',
+  'speechStyle',
+  'catchphrases',
+  'emotionFeedback',
+  'relationships',
+  'dialogues',
+  'tagsText',
+  'prompt',
+]
 const AVATAR_MAX_BYTES = 256 * 1024
 const AVATAR_DATA_MAX = 400_000
 
@@ -1091,6 +1119,9 @@ const AVATAR_DATA_MAX = 400_000
       { field: 'favorite', label: 'workbench.favoriteLabel', kind: 'boolean' },
     ]
 
+    const AI_ASSIST_DEFS = IMPORT_FIELD_DEFS.filter(definition =>
+      AI_ASSIST_FIELDS.includes(definition.field))
+
     function aiImportShape(value) {
       if (typeof value === 'string') return ''
       if (typeof value === 'boolean') return false
@@ -1149,17 +1180,8 @@ const AVATAR_DATA_MAX = 400_000
       return { source, tooLong: source.length > AI_SOURCE_MAX }
     }
 
-    function aiDraftIssues(draft, t) {
-      const issues = []
-      const missing = []
-      for (const definition of IMPORT_FIELD_DEFS) {
-        if (definition.required !== true) continue
-        const value = draft[definition.field]
-        if (typeof value !== 'string' || value.trim().length === 0) missing.push(t(definition.label))
-      }
-      if (missing.length > 0) {
-        issues.push(t('workbench.aiMissingRequired', { fields: missing.join(', ') }))
-      }
+    function aiLimitIssues(draft, t, fieldFilter) {
+      const include = field => fieldFilter === undefined || fieldFilter.has(field)
       const exceeded = []
       const seen = new Set()
       const addExceeded = (label) => {
@@ -1168,22 +1190,25 @@ const AVATAR_DATA_MAX = 400_000
         exceeded.push(label)
       }
       for (const definition of IMPORT_FIELD_DEFS) {
+        if (!include(definition.field)) continue
         if (typeof definition.maxLength !== 'number') continue
         if (definition.kind !== 'text' && definition.kind !== 'textarea' && definition.kind !== 'combo') continue
         const value = draft[definition.field]
         if (typeof value === 'string' && value.length > definition.maxLength) addExceeded(t(definition.label))
       }
-      const tags = parseTagsText(draft.tagsText)
-      if (tags.length > LIMITS.tagCount || tags.some(tag => tag.length > LIMITS.tagLength)) {
-        addExceeded(t('workbench.tagsLabel'))
+      if (include('tagsText')) {
+        const tags = parseTagsText(draft.tagsText)
+        if (tags.length > LIMITS.tagCount || tags.some(tag => tag.length > LIMITS.tagLength)) {
+          addExceeded(t('workbench.tagsLabel'))
+        }
       }
-      if (Array.isArray(draft.dialogues) && (draft.dialogues.length > LIMITS.dialogueCount
+      if (include('dialogues') && Array.isArray(draft.dialogues) && (draft.dialogues.length > LIMITS.dialogueCount
         || draft.dialogues.some(item =>
           (typeof item.question === 'string' ? item.question.length : 0) > LIMITS.dialogueLength
           || (typeof item.answer === 'string' ? item.answer.length : 0) > LIMITS.dialogueLength))) {
         addExceeded(t('workbench.dialoguesLabel'))
       }
-      if (Array.isArray(draft.relationships) && (draft.relationships.length > LIMITS.relationshipCount
+      if (include('relationships') && Array.isArray(draft.relationships) && (draft.relationships.length > LIMITS.relationshipCount
         || draft.relationships.some(item =>
           (typeof item.name === 'string' ? item.name.length : 0) > LIMITS.relationshipFieldLength
           || (typeof item.alias === 'string' ? item.alias.length : 0) > LIMITS.relationshipFieldLength
@@ -1192,7 +1217,7 @@ const AVATAR_DATA_MAX = 400_000
         addExceeded(t('workbench.relationshipNetworkLabel'))
       }
       const emotionFeedback = draft.emotionFeedback
-      if (emotionFeedback !== null && typeof emotionFeedback === 'object' && !Array.isArray(emotionFeedback)) {
+      if (include('emotionFeedback') && emotionFeedback !== null && typeof emotionFeedback === 'object' && !Array.isArray(emotionFeedback)) {
         let emotionExceeded = typeof emotionFeedback.note === 'string' && emotionFeedback.note.length > LIMITS.emotionNoteLength
         for (const [emotion] of EMOTION_OPTIONS) {
           const tiers = emotionFeedback[emotion]
@@ -1207,10 +1232,193 @@ const AVATAR_DATA_MAX = 400_000
         }
         if (emotionExceeded) addExceeded(t('workbench.emotionFeedbackLabel'))
       }
-      if (exceeded.length > 0) {
-        issues.push(t('workbench.aiLimitsExceeded', { fields: exceeded.join(', ') }))
+      return exceeded.length > 0 ? [t('workbench.aiLimitsExceeded', { fields: exceeded.join(', ') })] : []
+    }
+
+    function aiDraftIssues(draft, t) {
+      const issues = []
+      const missing = []
+      for (const definition of IMPORT_FIELD_DEFS) {
+        if (definition.required !== true) continue
+        const value = draft[definition.field]
+        if (typeof value !== 'string' || value.trim().length === 0) missing.push(t(definition.label))
       }
+      if (missing.length > 0) {
+        issues.push(t('workbench.aiMissingRequired', { fields: missing.join(', ') }))
+      }
+      issues.push(...aiLimitIssues(draft, t))
       return issues
+    }
+
+    function aiFieldLimitIssues(draft, fields, t) {
+      return aiLimitIssues(draft, t, new Set(Array.isArray(fields) ? fields : []))
+    }
+
+    function aiAssistFieldBlank(draft, field) {
+      if (field === 'birthday') {
+        const birthday = draft.birthday
+        if (birthday === null || typeof birthday !== 'object' || Array.isArray(birthday)) return true
+        return !['year', 'month', 'day'].some(part => typeof birthday[part] === 'string' && birthday[part].trim().length > 0)
+      }
+      if (field === 'emotionFeedback') return !emotionFeedbackFilled(draft.emotionFeedback)
+      if (field === 'relationships') {
+        return !Array.isArray(draft.relationships) || !draft.relationships.some(item =>
+          item !== null && typeof item === 'object' && !Array.isArray(item)
+          && ['name', 'alias', 'relation', 'detail'].some(part =>
+            typeof item[part] === 'string' && item[part].trim().length > 0))
+      }
+      if (field === 'dialogues') {
+        return !Array.isArray(draft.dialogues) || !draft.dialogues.some(item =>
+          item !== null && typeof item === 'object' && !Array.isArray(item)
+          && ((typeof item.question === 'string' && item.question.trim().length > 0)
+            || (typeof item.answer === 'string' && item.answer.trim().length > 0)))
+      }
+      if (field === 'gender') {
+        const value = typeof draft.gender === 'string' ? draft.gender.trim() : ''
+        return value.length === 0 || value === 'undisclosed'
+      }
+      const value = draft[field]
+      return typeof value !== 'string' || value.trim().length === 0
+    }
+
+    function aiAssistBlankFields(draft) {
+      return AI_ASSIST_DEFS
+        .map(definition => definition.field)
+        .filter(field => aiAssistFieldBlank(draft, field))
+    }
+
+    function aiAssistModelKey(field) {
+      return field === 'tagsText' ? 'tags' : field
+    }
+
+    function aiAssistContextDraft(draft) {
+      const context = {}
+      for (const field of AI_ASSIST_FIELDS) {
+        if (Object.prototype.hasOwnProperty.call(draft, field)) context[field] = draft[field]
+      }
+      return context
+    }
+
+    function buildAiAssistPayload(draft, fields, mode, instruction, t) {
+      const targetFields = []
+      for (const field of Array.isArray(fields) ? fields : []) {
+        if (typeof field !== 'string' || !AI_ASSIST_FIELDS.includes(field) || targetFields.includes(field)) continue
+        targetFields.push(field)
+      }
+      const shape = {}
+      for (const field of targetFields) {
+        const key = aiAssistModelKey(field)
+        shape[key] = aiImportShape(PERSONA_JSON_TEMPLATE[key])
+      }
+      const guide = []
+      for (const field of targetFields) {
+        const definition = AI_ASSIST_DEFS.find(item => item.field === field)
+        if (definition === undefined) continue
+        const key = aiAssistModelKey(field)
+        const maxLength = typeof definition.maxLength === 'number' ? ` (max ${definition.maxLength} chars)` : ''
+        guide.push(`${key}: ${t(definition.label)}${maxLength}`)
+      }
+      if (targetFields.includes('birthday')) {
+        guide.push(
+          `birthday.year/month/day: ${t('workbench.birthdayYearLabel')}/${t('workbench.birthdayMonthLabel')}/${t('workbench.birthdayDayLabel')}`,
+        )
+      }
+      if (targetFields.includes('emotionFeedback')) {
+        guide.push(
+          `emotionFeedback.happy/sad/angry/fear/jealous/nervous: ${t('workbench.emotionHappy')}/${t('workbench.emotionSad')}/${t('workbench.emotionAngry')}/${t('workbench.emotionFear')}/${t('workbench.emotionJealous')}/${t('workbench.emotionNervous')}`,
+          `emotionFeedback.*.mild/strong/extreme: ${t('workbench.emotionTierMild')}/${t('workbench.emotionTierStrong')}/${t('workbench.emotionTierExtreme')}`,
+          `emotionFeedback.note: ${t('workbench.emotionFeedbackNoteLabel')}`,
+          `emotionFeedback: each cell max ${LIMITS.emotionCellLength} chars, note max ${LIMITS.emotionNoteLength} chars`,
+        )
+      }
+      if (targetFields.includes('relationships')) {
+        guide.push(
+          `relationships[].name/alias/relation/detail: ${t('workbench.relationshipNetworkName')}/${t('workbench.relationshipNetworkAlias')}/${t('workbench.relationshipNetworkRelation')}/${t('workbench.relationshipNetworkDetail')}`,
+          `relationships: max ${LIMITS.relationshipCount} items, name/alias/relation max ${LIMITS.relationshipFieldLength} chars, detail max ${LIMITS.relationshipDetailLength} chars`,
+        )
+      }
+      if (targetFields.includes('dialogues')) {
+        guide.push(
+          'dialogues[].question/answer: Q/A',
+          `dialogues: max ${LIMITS.dialogueCount} items, each question/answer max ${LIMITS.dialogueLength} chars`,
+        )
+      }
+      if (targetFields.includes('tagsText')) {
+        guide.push(`tags: max ${LIMITS.tagCount} items, each max ${LIMITS.tagLength} chars`)
+      }
+      return {
+        fields: targetFields,
+        mode: mode === 'fill' ? 'fill' : 'field',
+        instruction: typeof instruction === 'string' ? instruction.trim() : '',
+        schema: JSON.stringify(shape),
+        guide: guide.join('\n'),
+        draft: aiAssistContextDraft(draft),
+      }
+    }
+
+    function parseAiAssistResponse(text) {
+      try {
+        return parseProfileJson(text)
+      } catch (error) {
+        if (error && error.code === 'profile-invalid') throw errorWithCode('ai-assist-empty')
+        throw errorWithCode('ai-invalid-output')
+      }
+    }
+
+    function mergeAiAssistSelection(baseDraft, suggestionDraft, included) {
+      const next = {
+        ...baseDraft,
+        birthday: baseDraft.birthday !== null && typeof baseDraft.birthday === 'object' && !Array.isArray(baseDraft.birthday)
+          ? { ...baseDraft.birthday }
+          : { year: '', month: '', day: '' },
+        dialogues: Array.isArray(baseDraft.dialogues) ? baseDraft.dialogues.map(item => ({ ...item })) : [],
+        emotionFeedback: normalizeEmotionFeedback(baseDraft.emotionFeedback),
+        relationships: relationshipsFromPersona(baseDraft.relationships).map(item => ({ ...item })),
+      }
+      if (included === null || typeof included !== 'object') return next
+      for (const [field, selected] of Object.entries(included)) {
+        if (selected !== true) continue
+        if (field === 'birthday') {
+          next.birthday = suggestionDraft !== null && typeof suggestionDraft === 'object'
+            && suggestionDraft.birthday !== null && typeof suggestionDraft.birthday === 'object'
+            ? { ...suggestionDraft.birthday }
+            : { year: '', month: '', day: '' }
+        } else if (field === 'dialogues') {
+          next.dialogues = suggestionDraft !== null && typeof suggestionDraft === 'object'
+            && Array.isArray(suggestionDraft.dialogues)
+            ? suggestionDraft.dialogues.map(item => ({ ...item }))
+            : []
+        } else if (field === 'relationships') {
+          next.relationships = suggestionDraft !== null && typeof suggestionDraft === 'object'
+            ? relationshipsFromPersona(suggestionDraft.relationships).map(item => ({ ...item }))
+            : []
+        } else if (field === 'emotionFeedback') {
+          next.emotionFeedback = suggestionDraft !== null && typeof suggestionDraft === 'object'
+            ? normalizeEmotionFeedback(suggestionDraft.emotionFeedback)
+            : emptyEmotionFeedback()
+        } else if (Object.prototype.hasOwnProperty.call(EMPTY_DRAFT, field)) {
+          next[field] = suggestionDraft !== null && typeof suggestionDraft === 'object'
+            ? suggestionDraft[field]
+            : undefined
+        }
+      }
+      return next
+    }
+
+    function aiAssistCurrentText(draft, field) {
+      if (aiAssistFieldBlank(draft, field)) return ''
+      const value = draft[field]
+      if (typeof value === 'string') return value
+      if (field === 'birthday' && value !== null && typeof value === 'object') {
+        return [value.year, value.month, value.day]
+          .filter(part => typeof part === 'string' && part.trim().length > 0)
+          .join('-')
+      }
+      try {
+        return JSON.stringify(value, null, 2) ?? ''
+      } catch {
+        return ''
+      }
     }
 
     function draftFromImportPreview(preview) {
@@ -1518,6 +1726,31 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.aiImported': 'AI 已填写 {count} 项，请检查并保存新的未保存草稿。',
       'workbench.aiMissingRequired': '缺少必填字段：{fields}。仍然填入后需要手动补全。',
       'workbench.aiLimitsExceeded': '以下字段超出长度或条目限制：{fields}。',
+      'workbench.aiAssist': 'AI 补全',
+      'workbench.aiAssistTitle': 'AI 补全 / 润色当前人设',
+      'workbench.aiAssistHint': '根据当前草稿生成字段建议。结果先预览，逐字段接受或放弃；不会自动保存，已有内容默认不覆盖。草稿和补充要求会发送给当前默认模型。',
+      'workbench.aiAssistScope': '生成范围',
+      'workbench.aiAssistScopeBlanks': '补全空白字段（{count}）',
+      'workbench.aiAssistBlanksHint': '只生成当前为空的字段，已有内容不会被请求。',
+      'workbench.aiAssistScopeField': '生成或润色指定字段',
+      'workbench.aiAssistTargetField': '目标字段',
+      'workbench.aiAssistInstruction': '补充要求（可选）',
+      'workbench.aiAssistInstructionPlaceholder': '例如：更克制、补充童年经历、突出与某角色的矛盾…',
+      'workbench.aiAssistStart': '生成建议',
+      'workbench.aiAssistGenerating': 'AI 正在生成…',
+      'workbench.aiAssistProgress': 'AI 正在根据当前人设生成字段建议，请稍候…',
+      'workbench.aiAssistStop': '停止',
+      'workbench.aiAssistPending': 'AI 生成了 {count} 个字段建议。确认后才会修改当前草稿。',
+      'workbench.aiAssistExistingNotice': '已有内容的字段默认不勾选；勾选并应用后才会替换。',
+      'workbench.aiAssistSelectedCount': '已选 {selected}/{total} 项',
+      'workbench.aiAssistApply': '应用选中',
+      'workbench.aiAssistBack': '返回调整',
+      'workbench.aiAssistApplied': '已应用 {count} 项 AI 建议，请检查后保存。',
+      'workbench.aiAssistCurrentValue': '当前值',
+      'workbench.aiAssistNoBlanks': '当前没有可补全的空白字段，可以改为生成或润色指定字段。',
+      'workbench.aiAssistNoField': '请选择要生成或润色的字段。',
+      'workbench.aiAssistFieldBlankHint': '该字段当前为空，将根据当前人设生成内容。',
+      'workbench.aiAssistFieldRefineHint': '该字段当前有内容，将生成润色建议；默认不勾选，确认后才会替换。',
       'workbench.export': '导出 JSON',
       'workbench.exportTitle': '导出已保存的全部人设（不含草稿与会话选择）',
       'workbench.imported': '已导入 {count} 个人设；跳过 {skipped} 个同名项。',
@@ -1625,6 +1858,7 @@ const AVATAR_DATA_MAX = 400_000
       'error.aiCancelled': 'AI 填写已取消。',
       'error.aiTimedOut': 'AI 响应超时，请精简资料或稍后重试。',
       'error.aiTruncated': 'AI 输出被截断，请精简资料或更换默认模型后重试。',
+      'error.aiAssistEmpty': 'AI 没有生成可用的字段建议。请补充上下文或调整要求后重试。',
       'error.aiFilesUnreadable': '无法读取所选文件。',
       'error.voiceTooLong': '角色声音名称过长。',
       'error.payloadTooLarge': '请求内容过大。',
@@ -1847,6 +2081,31 @@ const AVATAR_DATA_MAX = 400_000
       'workbench.aiImported': 'AI filled {count} field(s). Review and save the new unsaved draft.',
       'workbench.aiMissingRequired': 'Missing required fields: {fields}. You will need to complete them after filling.',
       'workbench.aiLimitsExceeded': 'These fields exceed length or item limits: {fields}.',
+      'workbench.aiAssist': 'AI complete',
+      'workbench.aiAssistTitle': 'AI complete / refine this persona',
+      'workbench.aiAssistHint': 'Generate field suggestions from the current draft. Review them field by field and accept or discard; nothing is saved automatically and existing content is not overwritten by default. The draft and extra instruction are sent to the current default model.',
+      'workbench.aiAssistScope': 'Scope',
+      'workbench.aiAssistScopeBlanks': 'Fill blank fields ({count})',
+      'workbench.aiAssistBlanksHint': 'Only fields that are currently empty are requested; existing content is left untouched.',
+      'workbench.aiAssistScopeField': 'Generate or refine one field',
+      'workbench.aiAssistTargetField': 'Target field',
+      'workbench.aiAssistInstruction': 'Extra instruction (optional)',
+      'workbench.aiAssistInstructionPlaceholder': 'e.g. more restrained, add childhood experience, highlight a conflict with a character…',
+      'workbench.aiAssistStart': 'Generate suggestions',
+      'workbench.aiAssistGenerating': 'AI is generating…',
+      'workbench.aiAssistProgress': 'AI is generating field suggestions from this persona, please wait…',
+      'workbench.aiAssistStop': 'Stop',
+      'workbench.aiAssistPending': 'AI generated {count} field suggestion(s). The current draft changes only after you confirm.',
+      'workbench.aiAssistExistingNotice': 'Fields that already have content are unchecked by default; select and apply them to replace the current content.',
+      'workbench.aiAssistSelectedCount': '{selected}/{total} selected',
+      'workbench.aiAssistApply': 'Apply selected',
+      'workbench.aiAssistBack': 'Back to adjust',
+      'workbench.aiAssistApplied': 'Applied {count} AI suggestion(s). Review the draft and save.',
+      'workbench.aiAssistCurrentValue': 'Current value',
+      'workbench.aiAssistNoBlanks': 'There are no blank fields to fill. Choose generate or refine for a specific field instead.',
+      'workbench.aiAssistNoField': 'Choose a field to generate or refine.',
+      'workbench.aiAssistFieldBlankHint': 'This field is empty. AI will generate content from the current persona.',
+      'workbench.aiAssistFieldRefineHint': 'This field already has content. AI will suggest a refinement; it is unchecked by default and replaces the field only after confirmation.',
       'workbench.export': 'Export JSON',
       'workbench.exportTitle': 'Export all saved personas (excludes drafts and session selections)',
       'workbench.imported': 'Imported {count} persona(s); skipped {skipped} with an existing name.',
@@ -1954,6 +2213,7 @@ const AVATAR_DATA_MAX = 400_000
       'error.aiCancelled': 'AI filling was cancelled.',
       'error.aiTimedOut': 'The AI request timed out. Shorten the material or try again later.',
       'error.aiTruncated': 'The AI output was truncated. Shorten the material or choose a different default model, then try again.',
+      'error.aiAssistEmpty': 'AI did not produce any usable field suggestion. Add context or adjust the instruction and try again.',
       'error.aiFilesUnreadable': 'Could not read the selected files.',
       'error.voiceTooLong': 'The character voice name is too long.',
       'error.payloadTooLarge': 'The request is too large.',
@@ -2020,6 +2280,7 @@ const AVATAR_DATA_MAX = 400_000
       'ai-failed': 'error.aiFailed',
       'ai-invalid-output': 'error.aiInvalidOutput',
       'ai-empty': 'error.aiEmpty',
+      'ai-assist-empty': 'error.aiAssistEmpty',
       'ai-cancelled': 'error.aiCancelled',
       'ai-timeout': 'error.aiTimedOut',
       'ai-truncated': 'error.aiTruncated',
@@ -2197,6 +2458,12 @@ const AVATAR_DATA_MAX = 400_000
           body: JSON.stringify(input),
           signal,
         }),
+        aiAssistPersona: (input, signal) => request(`${BASE}/personas/ai-assist`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify(input),
+          signal,
+        }),
         importPersonas: (input) => mutate(`${BASE}/personas/import`, input),
         deletePersona: (id) => mutate(`${BASE}/personas/delete`, { id }),
         selectPersona: (sessionId, personaId) => mutate(`${BASE}/sessions/select`, { sessionId, personaId }),
@@ -2250,8 +2517,9 @@ const AVATAR_DATA_MAX = 400_000
 .pw-rowTags { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-brand-primary); font-size:11px; line-height:16px; }
 .pw-rowUsage { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
 .pw-editor { display:flex; flex-direction:column; gap:16px; padding:20px; min-width:0; }
-.pw-editorHeader { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.pw-editorHeader { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
 .pw-editorHeader h2 { margin:0; font-size:15px; line-height:22px; font-weight:500; }
+.pw-editorHeaderMeta { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; }
 .pw-dirty { flex:none; color:var(--dsw-alias-state-warn-primary); font-size:12px; line-height:18px; }
 .pw-field { display:flex; flex-direction:column; gap:6px; min-width:0; }
 .pw-field label { display:flex; align-items:baseline; justify-content:space-between; gap:8px; font-size:13px; line-height:20px; font-weight:500; }
@@ -2347,6 +2615,9 @@ const AVATAR_DATA_MAX = 400_000
 .pw-importField:first-child { padding-top:0; border-top:0; }
 .pw-importField .pw-check { color:var(--dsw-alias-label-primary); font-size:13px; line-height:20px; font-weight:500; }
 .pw-importFieldName { color:inherit; }
+.pw-aiCurrent { color:var(--dsw-alias-label-secondary); font-size:12px; }
+.pw-aiCurrent summary { cursor:pointer; line-height:18px; user-select:none; }
+.pw-aiCurrentBody { margin:6px 0 0; padding:8px 10px; max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; line-height:1.6; }
 .pw-importDialogues { display:flex; flex-direction:column; gap:8px; }
 .pw-combo { display:flex; flex-direction:column; min-width:0; }
 /* Flat visual language */
@@ -2748,7 +3019,10 @@ const AVATAR_DATA_MAX = 400_000
     }
 
     function ImportPreviewField(props) {
-      const { definition, draft, included, locked, t, onToggle, onChange, onDialogueChange, onAddDialogue, onRemoveDialogue } = props
+      const {
+        definition, draft, included, locked, currentText, t,
+        onToggle, onChange, onDialogueChange, onAddDialogue, onRemoveDialogue,
+      } = props
       const label = t(definition.label)
       const requiredMark = definition.required === true
         ? h('span', { className: 'pw-required', title: t('workbench.required'), 'aria-hidden': true }, '*')
@@ -2765,6 +3039,11 @@ const AVATAR_DATA_MAX = 400_000
       if (definition.kind === 'boolean') {
         return h('div', { className: 'pw-importField pw-importFieldBoolean' }, head)
       }
+      const current = typeof currentText === 'string' && currentText.length > 0
+        ? h('details', { className: 'pw-aiCurrent' },
+          h('summary', null, t('workbench.aiAssistCurrentValue')),
+          h('pre', { className: 'pw-aiCurrentBody' }, currentText))
+        : null
       let control = null
       if (definition.kind === 'text') {
         control = h('input', {
@@ -2867,6 +3146,7 @@ const AVATAR_DATA_MAX = 400_000
       }
       return h('div', { className: 'pw-importField' },
         head,
+        current,
         control)
     }
 
@@ -3518,7 +3798,7 @@ const AVATAR_DATA_MAX = 400_000
     }
 
     function PersonaWorkbenchPage(props) {
-      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, t } = props
+      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, t } = props
       const state = usePersonaWorkbench(snapshot => snapshot)
       const { status, personas, selections, pending, focusPersonaId } = state
       const [selectedId, setSelectedId] = useState(workbenchDraftMemory.selectedId)
@@ -3537,6 +3817,7 @@ const AVATAR_DATA_MAX = 400_000
       const [importPreview, setImportPreview] = useState(null)
       const [previewReplaceConfirm, setPreviewReplaceConfirm] = useState(false)
       const [aiImport, setAiImport] = useState(null)
+      const [aiAssist, setAiAssist] = useState(null)
       const [aiFilesBusy, setAiFilesBusy] = useState(false)
       const [aiFilesFeedback, setAiFilesFeedback] = useState(null)
       const confirmCancelRef = useRef(null)
@@ -3550,6 +3831,12 @@ const AVATAR_DATA_MAX = 400_000
       const aiFileReadSeqRef = useRef(0)
       const aiTriggerRef = useRef(null)
       const aiSourceRef = useRef(null)
+      const aiAssistAbortRef = useRef(null)
+      const aiAssistTriggerRef = useRef(null)
+      const aiAssistInstructionRef = useRef(null)
+      const aiAssistApplyRef = useRef(null)
+      const aiAssistStopRef = useRef(null)
+      const aiAssistFocusTriggerRef = useRef(false)
       const aiConfirmRef = useRef(null)
       const aiStopRef = useRef(null)
       const aiFocusTriggerRef = useRef(false)
@@ -3567,6 +3854,9 @@ const AVATAR_DATA_MAX = 400_000
       const aiPanelOpen = aiImport !== null
       const aiPendingActive = aiImport !== null && aiImport.pending !== null
       const aiBusyState = busy === 'ai-import'
+      const aiAssistOpen = aiAssist !== null
+      const aiAssistPendingActive = aiAssist !== null && aiAssist.pending !== null
+      const aiAssistBusyState = busy === 'ai-assist'
 
       // Keep unsaved work across main-panel navigation; the plugin-level unload guard
       // below the component also protects this remembered draft.
@@ -3583,6 +3873,9 @@ const AVATAR_DATA_MAX = 400_000
         const controller = aiAbortRef.current
         aiAbortRef.current = null
         if (controller !== null) controller.abort()
+        const assistController = aiAssistAbortRef.current
+        aiAssistAbortRef.current = null
+        if (assistController !== null) assistController.abort()
       }, [])
 
       useEffect(() => {
@@ -3607,6 +3900,25 @@ const AVATAR_DATA_MAX = 400_000
         }
         if (aiSourceRef.current !== null) aiSourceRef.current.focus()
       }, [aiPanelOpen, aiPendingActive, aiBusyState, aiFilesBusy])
+
+      useEffect(() => {
+        if (!aiAssistOpen) {
+          if (aiAssistFocusTriggerRef.current && aiAssistTriggerRef.current !== null) {
+            aiAssistFocusTriggerRef.current = false
+            aiAssistTriggerRef.current.focus()
+          }
+          return
+        }
+        if (aiAssistPendingActive) {
+          if (aiAssistApplyRef.current !== null) aiAssistApplyRef.current.focus()
+          return
+        }
+        if (aiAssistBusyState) {
+          if (aiAssistStopRef.current !== null) aiAssistStopRef.current.focus()
+          return
+        }
+        if (aiAssistInstructionRef.current !== null) aiAssistInstructionRef.current.focus()
+      }, [aiAssistOpen, aiAssistPendingActive, aiAssistBusyState])
 
       useEffect(() => {
         setPreviewText(null)
@@ -4270,7 +4582,7 @@ const AVATAR_DATA_MAX = 400_000
       }
 
       const openAiImport = () => {
-        if (busy !== null || pending > 0 || importPreview !== null) return
+        if (busy !== null || pending > 0 || importPreview !== null || aiAssist !== null) return
         aiFileReadSeqRef.current += 1
         setAiFilesBusy(false)
         setAiFilesFeedback(null)
@@ -4465,6 +4777,199 @@ const AVATAR_DATA_MAX = 400_000
         applyAiImportDraft(aiImport.pending)
       }
 
+      const openAiAssist = () => {
+        if (busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null) return
+        const blanks = aiAssistBlankFields(draft)
+        const fallbackField = AI_ASSIST_DEFS.find(definition => definition.field === 'prompt')?.field
+          ?? AI_ASSIST_DEFS[0]?.field
+          ?? ''
+        setAiAssist({
+          scope: blanks.length > 0 ? 'blanks' : 'field',
+          field: blanks.length > 0 ? '' : fallbackField,
+          instruction: '',
+          error: null,
+          pending: null,
+        })
+        setActionError(null)
+        setNotice(null)
+        setLeaveTarget(null)
+        setConfirmDelete(false)
+        setPreviewText(null)
+      }
+
+      const closeAiAssist = () => {
+        const controller = aiAssistAbortRef.current
+        aiAssistAbortRef.current = null
+        if (controller !== null) controller.abort()
+        if (busy === 'ai-assist') setBusy(null)
+        aiAssistFocusTriggerRef.current = true
+        setAiAssist(null)
+      }
+
+      const stopAiAssist = () => {
+        const controller = aiAssistAbortRef.current
+        aiAssistAbortRef.current = null
+        if (controller !== null) controller.abort()
+        if (busy === 'ai-assist') setBusy(null)
+      }
+
+      const returnToAiAssistConfig = () => {
+        setAiAssist(current => current === null ? current : { ...current, pending: null, error: null })
+      }
+
+      const updateAiAssistField = (field, value) => {
+        setAiAssist(current => {
+          if (current === null || current.pending === null) return current
+          return {
+            ...current,
+            pending: {
+              ...current.pending,
+              draft: { ...current.pending.draft, [field]: value },
+            },
+          }
+        })
+      }
+
+      const updateAiAssistDialogue = (index, key, value) => {
+        setAiAssist(current => {
+          if (current === null || current.pending === null) return current
+          return {
+            ...current,
+            pending: {
+              ...current.pending,
+              draft: {
+                ...current.pending.draft,
+                dialogues: current.pending.draft.dialogues.map((item, itemIndex) => itemIndex === index
+                  ? { ...item, [key]: value }
+                  : item),
+              },
+            },
+          }
+        })
+      }
+
+      const addAiAssistDialogue = () => {
+        setAiAssist(current => {
+          if (current === null || current.pending === null) return current
+          return {
+            ...current,
+            pending: {
+              ...current.pending,
+              draft: {
+                ...current.pending.draft,
+                dialogues: [...current.pending.draft.dialogues, { question: '', answer: '' }],
+              },
+            },
+          }
+        })
+      }
+
+      const removeAiAssistDialogue = (index) => {
+        setAiAssist(current => {
+          if (current === null || current.pending === null) return current
+          return {
+            ...current,
+            pending: {
+              ...current.pending,
+              draft: {
+                ...current.pending.draft,
+                dialogues: current.pending.draft.dialogues.filter((_, itemIndex) => itemIndex !== index),
+              },
+            },
+          }
+        })
+      }
+
+      const toggleAiAssistField = (field) => {
+        setAiAssist(current => {
+          if (current === null || current.pending === null) return current
+          return {
+            ...current,
+            pending: {
+              ...current.pending,
+              included: { ...current.pending.included, [field]: !current.pending.included[field] },
+            },
+          }
+        })
+      }
+
+      const applyAiAssist = () => {
+        if (aiAssist === null || aiAssist.pending === null || busy !== null || pending > 0) return
+        const selectedFields = aiAssist.pending.fields.filter(field => aiAssist.pending.included[field] === true)
+        if (selectedFields.length === 0) return
+        if (aiFieldLimitIssues(aiAssist.pending.draft, selectedFields, t).length > 0) return
+        setDraft(current => mergeAiAssistSelection(current, aiAssist.pending.draft, aiAssist.pending.included))
+        aiAssistFocusTriggerRef.current = true
+        setAiAssist(null)
+        setActionError(null)
+        setNotice(t('workbench.aiAssistApplied', { count: selectedFields.length }))
+      }
+
+      const startAiAssist = async () => {
+        if (aiAssist === null || busy !== null || pending > 0) return
+        const targetFields = aiAssist.scope === 'blanks'
+          ? aiAssistBlankFields(draft)
+          : (aiAssist.field.length > 0 ? [aiAssist.field] : [])
+        if (targetFields.length === 0) {
+          setAiAssist(current => current === null ? current : { ...current, error: errorWithCode('ai-assist-empty') })
+          return
+        }
+        const payload = buildAiAssistPayload(
+          draft,
+          targetFields,
+          aiAssist.scope === 'blanks' ? 'fill' : 'field',
+          aiAssist.instruction,
+          t,
+        )
+        const controller = new AbortController()
+        let timedOut = false
+        const timeoutId = window.setTimeout(() => {
+          timedOut = true
+          controller.abort()
+        }, AI_TIMEOUT_MS)
+        aiAssistAbortRef.current = controller
+        setBusy('ai-assist')
+        setAiAssist(current => current === null ? current : { ...current, error: null, pending: null })
+        try {
+          const response = await aiAssistPersona(payload, controller.signal)
+          if (controller.signal.aborted) return
+          if (response === null || response === undefined || typeof response.text !== 'string' || response.text.length === 0) {
+            throw errorWithCode('ai-invalid-output')
+          }
+          const parsed = parseAiAssistResponse(response.text)
+          const suggestedFields = targetFields.filter(field => parsed.filledFields.includes(field))
+          if (suggestedFields.length === 0) throw errorWithCode('ai-assist-empty')
+          const included = {}
+          for (const field of suggestedFields) included[field] = aiAssistFieldBlank(draft, field)
+          setAiAssist(current => current === null ? current : {
+            ...current,
+            error: null,
+            pending: {
+              fields: suggestedFields,
+              draft: parsed.draft,
+              included,
+            },
+          })
+        } catch (error) {
+          if (controller.signal.aborted) {
+            if (timedOut && aiAssistAbortRef.current === controller) {
+              setAiAssist(current => current === null ? current : { ...current, error: errorWithCode('ai-timeout') })
+            }
+            return
+          }
+          setAiAssist(current => current === null ? current : {
+            ...current,
+            error: error && typeof error.code === 'string' ? error : errorWithCode('ai-failed'),
+          })
+        } finally {
+          window.clearTimeout(timeoutId)
+          if (aiAssistAbortRef.current === controller) {
+            aiAssistAbortRef.current = null
+            setBusy(null)
+          }
+        }
+      }
+
       const handleJsonTemplateDownload = () => {
         if (busy !== null) return
         const blob = new Blob([`${JSON.stringify(PERSONA_JSON_TEMPLATE, null, 2)}\n`], { type: 'application/json' })
@@ -4609,7 +5114,7 @@ const AVATAR_DATA_MAX = 400_000
         setConfirmDelete(false)
       }
 
-      const headerDisabled = status !== 'ready' || busy !== null || pending > 0 || importPreview !== null || aiImport !== null
+      const headerDisabled = status !== 'ready' || busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null
       const header = h('header', { className: 'pw-heading' },
         h('div', { className: 'pw-headingText' },
           h('h1', null, t('workbench.title')),
@@ -4725,7 +5230,7 @@ const AVATAR_DATA_MAX = 400_000
               type: 'button',
               className: isSelected ? 'pw-row pw-rowActive' : 'pw-row',
               'aria-pressed': isSelected,
-              disabled: busy !== null || pending > 0 || importPreview !== null || aiImport !== null,
+              disabled: busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null,
               onClick: () => { requestSelect(persona.id) },
             },
             h('span', { className: 'pw-rowTitle', title: persona.name },
@@ -4954,6 +5459,190 @@ const AVATAR_DATA_MAX = 400_000
                   onClick: cancelImportPreview,
                 }, t('workbench.importPreviewCancel')))
           )
+        } else if (aiAssist !== null) {
+          const assistBusy = busy === 'ai-assist'
+          const assistBlocked = busy !== null || pending > 0
+          const assistPending = aiAssist.pending
+          const assistBlanks = aiAssistBlankFields(draft)
+          const assistFallbackField = AI_ASSIST_DEFS.find(definition => definition.field === 'prompt')?.field
+            ?? AI_ASSIST_DEFS[0]?.field
+            ?? ''
+          const assistFieldBlank = aiAssist.field.length > 0 ? aiAssistFieldBlank(draft, aiAssist.field) : false
+          const assistSelectedFields = assistPending === null
+            ? []
+            : assistPending.fields.filter(field => assistPending.included[field] === true)
+          const assistIssues = assistPending === null
+            ? []
+            : aiFieldLimitIssues(assistPending.draft, assistSelectedFields, t)
+          const assistApplyDisabled = assistBlocked || assistSelectedFields.length === 0 || assistIssues.length > 0
+
+          editor = h('section', {
+            className: 'pw-card pw-editor pw-aiAssist',
+            'aria-label': t('workbench.aiAssistTitle'),
+            'aria-busy': assistBusy,
+            onKeyDown: (event) => {
+              if (event.key !== 'Escape') return
+              event.stopPropagation()
+              if (assistBusy) stopAiAssist()
+              else if (assistPending !== null) returnToAiAssistConfig()
+              else closeAiAssist()
+            },
+          },
+            h('div', { className: 'pw-editorHeader' },
+              h('div', { className: 'pw-aiTitle' },
+                h('span', { className: 'pw-aiMark', 'aria-hidden': true }, 'AI'),
+                h('h2', null, t('workbench.aiAssistTitle')))),
+            h('p', { className: 'pw-hint' }, t('workbench.aiAssistHint')),
+            assistPending === null
+              ? h('div', { className: 'pw-aiBody' },
+                h('div', { className: 'pw-field' },
+                  h('label', { htmlFor: 'pw-ai-assist-scope' },
+                    h('span', null, t('workbench.aiAssistScope'))),
+                  h('select', {
+                    id: 'pw-ai-assist-scope',
+                    className: 'pw-input',
+                    disabled: assistBlocked,
+                    value: aiAssist.scope,
+                    onChange: (event) => {
+                      const scope = event.target.value === 'field' ? 'field' : 'blanks'
+                      setAiAssist(current => current === null ? current : {
+                        ...current,
+                        scope,
+                        field: scope === 'field' && current.field.length === 0 ? assistFallbackField : current.field,
+                        error: null,
+                        pending: null,
+                      })
+                    },
+                  },
+                    h('option', { value: 'blanks' }, t('workbench.aiAssistScopeBlanks', { count: assistBlanks.length })),
+                    h('option', { value: 'field' }, t('workbench.aiAssistScopeField')))),
+                aiAssist.scope === 'field'
+                  ? h('div', { className: 'pw-field' },
+                    h('label', { htmlFor: 'pw-ai-assist-field' },
+                      h('span', null, t('workbench.aiAssistTargetField'))),
+                    h('select', {
+                      id: 'pw-ai-assist-field',
+                      className: 'pw-input',
+                      disabled: assistBlocked,
+                      value: aiAssist.field,
+                      onChange: (event) => {
+                        const field = event.target.value
+                        setAiAssist(current => current === null ? current : {
+                          ...current,
+                          field,
+                          error: null,
+                          pending: null,
+                        })
+                      },
+                    },
+                      AI_ASSIST_DEFS.map(definition => h('option', { key: definition.field, value: definition.field }, t(definition.label)))))
+                  : null,
+                aiAssist.scope === 'blanks'
+                  ? h('p', { className: 'pw-hint' },
+                    assistBlanks.length === 0
+                      ? t('workbench.aiAssistNoBlanks')
+                      : t('workbench.aiAssistBlanksHint'))
+                  : aiAssist.field.length === 0
+                    ? h('p', { className: 'pw-hint' }, t('workbench.aiAssistNoField'))
+                    : h('p', { className: 'pw-hint' },
+                      assistFieldBlank
+                        ? t('workbench.aiAssistFieldBlankHint')
+                        : t('workbench.aiAssistFieldRefineHint')),
+                h('div', { className: 'pw-field' },
+                  h('label', { htmlFor: 'pw-ai-assist-instruction' },
+                    h('span', null, t('workbench.aiAssistInstruction')),
+                    h('span', { className: 'pw-counter' }, `${aiAssist.instruction.length}/${AI_ASSIST_INSTRUCTION_MAX}`)),
+                  h(AutoTextarea, {
+                    id: 'pw-ai-assist-instruction',
+                    className: 'pw-textarea pw-textareaShort',
+                    disabled: assistBlocked,
+                    inputRef: aiAssistInstructionRef,
+                    value: aiAssist.instruction,
+                    maxLength: AI_ASSIST_INSTRUCTION_MAX,
+                    placeholder: t('workbench.aiAssistInstructionPlaceholder'),
+                    onChange: (event) => {
+                      const value = event.target.value
+                      setAiAssist(current => current === null ? current : {
+                        ...current,
+                        instruction: value,
+                        error: null,
+                      })
+                    },
+                  })),
+                assistBusy
+                  ? h('p', { className: 'pw-hint', role: 'status' }, t('workbench.aiAssistProgress'))
+                  : null,
+                aiAssist.error !== null
+                  ? h('div', { className: 'pw-alert', role: 'alert' }, describeError(aiAssist.error, t))
+                  : null,
+                h('div', { className: 'pw-actions' },
+                  h('button', {
+                    type: 'button',
+                    className: 'pw-btn pw-btnPrimary',
+                    disabled: assistBlocked
+                      || (aiAssist.scope === 'field' ? aiAssist.field.length === 0 : assistBlanks.length === 0),
+                    onClick: () => { void startAiAssist() },
+                  }, assistBusy ? t('workbench.aiAssistGenerating') : t('workbench.aiAssistStart')),
+                  h('button', {
+                    ref: aiAssistStopRef,
+                    type: 'button',
+                    className: 'pw-btn',
+                    onClick: assistBusy ? stopAiAssist : closeAiAssist,
+                  }, assistBusy ? t('workbench.aiAssistStop') : t('workbench.cancel'))))
+              : h('div', { className: 'pw-aiBody' },
+                h('div', { className: 'pw-aiConfirm' },
+                  h('p', { className: 'pw-aiLead' }, t('workbench.aiAssistPending', { count: assistPending.fields.length })),
+                  assistPending.fields.some(field => !aiAssistFieldBlank(draft, field))
+                    ? h('p', { className: 'pw-hint' }, t('workbench.aiAssistExistingNotice'))
+                    : null,
+                  assistIssues.length > 0
+                    ? h('div', { className: 'pw-aiIssues', role: 'alert' },
+                      assistIssues.map((issue, index) => h('p', { key: index }, issue)))
+                    : null,
+                  h('div', { className: 'pw-importFields' },
+                    assistPending.fields.map(field => {
+                      const definition = AI_ASSIST_DEFS.find(item => item.field === field)
+                      if (definition === undefined) return null
+                      return h(ImportPreviewField, {
+                        key: field,
+                        definition,
+                        draft: assistPending.draft,
+                        included: assistPending.included[field] === true,
+                        locked: assistBlocked,
+                        currentText: aiAssistCurrentText(draft, field),
+                        t,
+                        onToggle: toggleAiAssistField,
+                        onChange: updateAiAssistField,
+                        onDialogueChange: updateAiAssistDialogue,
+                        onAddDialogue: addAiAssistDialogue,
+                        onRemoveDialogue: removeAiAssistDialogue,
+                      })
+                    })),
+                  h('p', { className: 'pw-hint' }, t('workbench.aiAssistSelectedCount', {
+                    selected: assistSelectedFields.length,
+                    total: assistPending.fields.length,
+                  })),
+                  h('div', { className: 'pw-actions' },
+                    h('button', {
+                      ref: aiAssistApplyRef,
+                      type: 'button',
+                      className: 'pw-btn pw-btnPrimary',
+                      disabled: assistApplyDisabled,
+                      onClick: applyAiAssist,
+                    }, t('workbench.aiAssistApply')),
+                    h('button', {
+                      type: 'button',
+                      className: 'pw-btn',
+                      disabled: assistBlocked,
+                      onClick: returnToAiAssistConfig,
+                    }, t('workbench.aiAssistBack')),
+                    h('button', {
+                      type: 'button',
+                      className: 'pw-btn',
+                      disabled: assistBlocked,
+                      onClick: closeAiAssist,
+                    }, t('workbench.cancel')))))
+          )
         } else if (creating || selected !== undefined) {
           const title = creating ? t('workbench.newTitle') : t('workbench.editTitle')
           const locked = busy !== null || pending > 0
@@ -5145,7 +5834,16 @@ const AVATAR_DATA_MAX = 400_000
           editor = h('section', { className: 'pw-card pw-editor', 'aria-label': title },
             h('div', { className: 'pw-editorHeader' },
               h('h2', null, title),
-              dirty ? h('span', { className: 'pw-dirty' }, t('workbench.dirty')) : null),
+              h('div', { className: 'pw-editorHeaderMeta' },
+                h('button', {
+                  ref: aiAssistTriggerRef,
+                  type: 'button',
+                  className: 'pw-btn pw-btnAccent',
+                  disabled: locked,
+                  title: t('workbench.aiAssistTitle'),
+                  onClick: openAiAssist,
+                }, t('workbench.aiAssist')),
+                dirty ? h('span', { className: 'pw-dirty' }, t('workbench.dirty')) : null)),
             editorChildren)
         } else {
           editor = personas.length === 0
@@ -5244,6 +5942,7 @@ const AVATAR_DATA_MAX = 400_000
           savePersona: store.savePersona,
           previewPersona: store.previewPersona,
           aiImportPersona: store.aiImportPersona,
+          aiAssistPersona: store.aiAssistPersona,
           importPersonas: store.importPersonas,
           deletePersona: store.deletePersona,
           retryLoad: store.load,
@@ -5275,6 +5974,13 @@ const AVATAR_DATA_MAX = 400_000
       __test: {
         PERSONA_JSON_TEMPLATE,
         buildAiImportPayload,
+        buildAiAssistPayload,
+        aiAssistBlankFields,
+        aiAssistFieldBlank,
+        aiFieldLimitIssues,
+        aiAssistCurrentText,
+        mergeAiAssistSelection,
+        parseAiAssistResponse,
         mergeAiImportSource,
         aiDraftIssues,
         resolveDraftBaseline,

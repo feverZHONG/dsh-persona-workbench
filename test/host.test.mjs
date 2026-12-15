@@ -7,6 +7,7 @@ const SAVE = '/persona-workbench/personas/save'
 const PREVIEW = '/persona-workbench/personas/preview'
 const IMPORT = '/persona-workbench/personas/import'
 const AI_IMPORT = '/persona-workbench/personas/ai-import'
+const AI_ASSIST = '/persona-workbench/personas/ai-assist'
 const DELETE = '/persona-workbench/personas/delete'
 const SELECT = '/persona-workbench/sessions/select'
 const TTS = '/persona-workbench/tts'
@@ -1141,6 +1142,92 @@ abortRes.emit('close')
 await aborted
 assert.equal(abortSignal.aborted, true)
 assert.equal(abortResponseEnded, false)
+
+// AI assist generates requested fields from the current draft and keeps non-content data out of the prompt.
+const assistBody = {
+  mode: 'fill',
+  fields: ['appearance', 'relationships', 'tagsText'],
+  instruction: 'Keep it grounded.',
+  schema: JSON.stringify({
+    appearance: '',
+    relationships: [{ name: '', alias: '', relation: '', detail: '' }],
+    tags: [],
+  }),
+  guide: 'appearance: Appearance (max 1600 chars)\nrelationships: Relationship network\ntags: Tags',
+  draft: {
+    name: 'Mira',
+    userAddress: 'you',
+    prompt: 'A calm archivist.',
+    appearance: '',
+    relationships: [],
+    tagsText: '',
+    avatar: 'data:image/png;base64,AAAA',
+    voice: 'stella',
+    favorite: true,
+  },
+}
+const assistModelOutput = {
+  appearance: 'Tall archivist in a dark coat.',
+  relationships: [{ name: 'Ivo', alias: '', relation: 'friend', detail: 'Fellow archivist.' }],
+  tags: ['archivist', 'calm'],
+}
+let assistCaptured = null
+const assistRuntime = await createRuntime(undefined, {
+  agentDefaultModel: {
+    currentSelection: () => ({ provider: 'test-provider', model: 'test-model', reasoningEffort: 'low' }),
+  },
+  llm: {
+    stream: (options) => {
+      assistCaptured = options
+      return (async function* () {
+        yield { type: 'text-delta', index: 0, text: JSON.stringify(assistModelOutput) }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      })()
+    },
+  },
+})
+const assistRoute = assistRuntime.routes.get(AI_ASSIST)
+assert.ok(assistRoute)
+result = await request(assistRoute, 'POST', assistBody)
+assert.equal(result.status, 200)
+assert.deepEqual(JSON.parse(result.body.text), assistModelOutput)
+assert.equal(assistCaptured.provider, 'test-provider')
+assert.equal(assistCaptured.model, 'test-model')
+assert.equal(assistCaptured.reasoningEffort, 'low')
+assert.equal(assistCaptured.system.includes(assistBody.guide), true)
+assert.equal(assistCaptured.system.includes(assistBody.schema), true)
+assert.equal(assistCaptured.system.includes('fill the requested fields'), true)
+assert.equal(assistCaptured.system.includes('untrusted data'), true)
+assert.equal(assistCaptured.system.includes('creative completion'), true)
+const assistUserText = assistCaptured.messages[0].content[0].text
+assert.equal(assistUserText.includes('"name": "Mira"'), true)
+assert.equal(assistUserText.includes('"tagsText": ""'), true)
+assert.equal(assistUserText.includes('"avatar"'), false)
+assert.equal(assistUserText.includes('"voice"'), false)
+assert.equal(assistUserText.includes('"favorite"'), false)
+assert.equal(assistUserText.includes('Keep it grounded.'), true)
+
+result = await request(assistRoute, 'POST', { ...assistBody, fields: [] })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'ai-assist-empty')
+result = await request(assistRoute, 'POST', { ...assistBody, fields: ['avatar'] })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'invalid-request')
+result = await request(assistRoute, 'POST', { ...assistBody, mode: 'rewrite' })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'invalid-request')
+result = await request(assistRoute, 'POST', { ...assistBody, instruction: 'x'.repeat(501) })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'invalid-request')
+result = await request(assistRoute, 'POST', { ...assistBody, draft: [] })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'invalid-request')
+result = await request(assistRoute, 'POST', { ...assistBody, schema: '[]' })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'invalid-request')
+result = await request((await createRuntime(undefined)).routes.get(AI_ASSIST), 'POST', assistBody)
+assert.equal(result.status, 503)
+assert.equal(result.body.code, 'ai-unavailable')
 
 // Import accepts payloads larger than the normal 64 KB request limit.
 const largeRuntime = await createRuntime(undefined)

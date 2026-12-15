@@ -1,5 +1,5 @@
     function PersonaWorkbenchPage(props) {
-      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, t } = props
+      const { usePersonaWorkbench, savePersona, previewPersona, aiImportPersona, aiAssistPersona, importPersonas, deletePersona, retryLoad, refreshPersonas, clearFocusPersona, t } = props
       const state = usePersonaWorkbench(snapshot => snapshot)
       const { status, personas, selections, pending, focusPersonaId } = state
       const [selectedId, setSelectedId] = useState(workbenchDraftMemory.selectedId)
@@ -18,6 +18,7 @@
       const [importPreview, setImportPreview] = useState(null)
       const [previewReplaceConfirm, setPreviewReplaceConfirm] = useState(false)
       const [aiImport, setAiImport] = useState(null)
+      const [aiAssist, setAiAssist] = useState(null)
       const [aiFilesBusy, setAiFilesBusy] = useState(false)
       const [aiFilesFeedback, setAiFilesFeedback] = useState(null)
       const confirmCancelRef = useRef(null)
@@ -31,6 +32,12 @@
       const aiFileReadSeqRef = useRef(0)
       const aiTriggerRef = useRef(null)
       const aiSourceRef = useRef(null)
+      const aiAssistAbortRef = useRef(null)
+      const aiAssistTriggerRef = useRef(null)
+      const aiAssistInstructionRef = useRef(null)
+      const aiAssistApplyRef = useRef(null)
+      const aiAssistStopRef = useRef(null)
+      const aiAssistFocusTriggerRef = useRef(false)
       const aiConfirmRef = useRef(null)
       const aiStopRef = useRef(null)
       const aiFocusTriggerRef = useRef(false)
@@ -48,6 +55,9 @@
       const aiPanelOpen = aiImport !== null
       const aiPendingActive = aiImport !== null && aiImport.pending !== null
       const aiBusyState = busy === 'ai-import'
+      const aiAssistOpen = aiAssist !== null
+      const aiAssistPendingActive = aiAssist !== null && aiAssist.pending !== null
+      const aiAssistBusyState = busy === 'ai-assist'
 
       // Keep unsaved work across main-panel navigation; the plugin-level unload guard
       // below the component also protects this remembered draft.
@@ -64,6 +74,9 @@
         const controller = aiAbortRef.current
         aiAbortRef.current = null
         if (controller !== null) controller.abort()
+        const assistController = aiAssistAbortRef.current
+        aiAssistAbortRef.current = null
+        if (assistController !== null) assistController.abort()
       }, [])
 
       useEffect(() => {
@@ -88,6 +101,25 @@
         }
         if (aiSourceRef.current !== null) aiSourceRef.current.focus()
       }, [aiPanelOpen, aiPendingActive, aiBusyState, aiFilesBusy])
+
+      useEffect(() => {
+        if (!aiAssistOpen) {
+          if (aiAssistFocusTriggerRef.current && aiAssistTriggerRef.current !== null) {
+            aiAssistFocusTriggerRef.current = false
+            aiAssistTriggerRef.current.focus()
+          }
+          return
+        }
+        if (aiAssistPendingActive) {
+          if (aiAssistApplyRef.current !== null) aiAssistApplyRef.current.focus()
+          return
+        }
+        if (aiAssistBusyState) {
+          if (aiAssistStopRef.current !== null) aiAssistStopRef.current.focus()
+          return
+        }
+        if (aiAssistInstructionRef.current !== null) aiAssistInstructionRef.current.focus()
+      }, [aiAssistOpen, aiAssistPendingActive, aiAssistBusyState])
 
       useEffect(() => {
         setPreviewText(null)
@@ -751,7 +783,7 @@
       }
 
       const openAiImport = () => {
-        if (busy !== null || pending > 0 || importPreview !== null) return
+        if (busy !== null || pending > 0 || importPreview !== null || aiAssist !== null) return
         aiFileReadSeqRef.current += 1
         setAiFilesBusy(false)
         setAiFilesFeedback(null)
@@ -946,6 +978,199 @@
         applyAiImportDraft(aiImport.pending)
       }
 
+      const openAiAssist = () => {
+        if (busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null) return
+        const blanks = aiAssistBlankFields(draft)
+        const fallbackField = AI_ASSIST_DEFS.find(definition => definition.field === 'prompt')?.field
+          ?? AI_ASSIST_DEFS[0]?.field
+          ?? ''
+        setAiAssist({
+          scope: blanks.length > 0 ? 'blanks' : 'field',
+          field: blanks.length > 0 ? '' : fallbackField,
+          instruction: '',
+          error: null,
+          pending: null,
+        })
+        setActionError(null)
+        setNotice(null)
+        setLeaveTarget(null)
+        setConfirmDelete(false)
+        setPreviewText(null)
+      }
+
+      const closeAiAssist = () => {
+        const controller = aiAssistAbortRef.current
+        aiAssistAbortRef.current = null
+        if (controller !== null) controller.abort()
+        if (busy === 'ai-assist') setBusy(null)
+        aiAssistFocusTriggerRef.current = true
+        setAiAssist(null)
+      }
+
+      const stopAiAssist = () => {
+        const controller = aiAssistAbortRef.current
+        aiAssistAbortRef.current = null
+        if (controller !== null) controller.abort()
+        if (busy === 'ai-assist') setBusy(null)
+      }
+
+      const returnToAiAssistConfig = () => {
+        setAiAssist(current => current === null ? current : { ...current, pending: null, error: null })
+      }
+
+      const updateAiAssistField = (field, value) => {
+        setAiAssist(current => {
+          if (current === null || current.pending === null) return current
+          return {
+            ...current,
+            pending: {
+              ...current.pending,
+              draft: { ...current.pending.draft, [field]: value },
+            },
+          }
+        })
+      }
+
+      const updateAiAssistDialogue = (index, key, value) => {
+        setAiAssist(current => {
+          if (current === null || current.pending === null) return current
+          return {
+            ...current,
+            pending: {
+              ...current.pending,
+              draft: {
+                ...current.pending.draft,
+                dialogues: current.pending.draft.dialogues.map((item, itemIndex) => itemIndex === index
+                  ? { ...item, [key]: value }
+                  : item),
+              },
+            },
+          }
+        })
+      }
+
+      const addAiAssistDialogue = () => {
+        setAiAssist(current => {
+          if (current === null || current.pending === null) return current
+          return {
+            ...current,
+            pending: {
+              ...current.pending,
+              draft: {
+                ...current.pending.draft,
+                dialogues: [...current.pending.draft.dialogues, { question: '', answer: '' }],
+              },
+            },
+          }
+        })
+      }
+
+      const removeAiAssistDialogue = (index) => {
+        setAiAssist(current => {
+          if (current === null || current.pending === null) return current
+          return {
+            ...current,
+            pending: {
+              ...current.pending,
+              draft: {
+                ...current.pending.draft,
+                dialogues: current.pending.draft.dialogues.filter((_, itemIndex) => itemIndex !== index),
+              },
+            },
+          }
+        })
+      }
+
+      const toggleAiAssistField = (field) => {
+        setAiAssist(current => {
+          if (current === null || current.pending === null) return current
+          return {
+            ...current,
+            pending: {
+              ...current.pending,
+              included: { ...current.pending.included, [field]: !current.pending.included[field] },
+            },
+          }
+        })
+      }
+
+      const applyAiAssist = () => {
+        if (aiAssist === null || aiAssist.pending === null || busy !== null || pending > 0) return
+        const selectedFields = aiAssist.pending.fields.filter(field => aiAssist.pending.included[field] === true)
+        if (selectedFields.length === 0) return
+        if (aiFieldLimitIssues(aiAssist.pending.draft, selectedFields, t).length > 0) return
+        setDraft(current => mergeAiAssistSelection(current, aiAssist.pending.draft, aiAssist.pending.included))
+        aiAssistFocusTriggerRef.current = true
+        setAiAssist(null)
+        setActionError(null)
+        setNotice(t('workbench.aiAssistApplied', { count: selectedFields.length }))
+      }
+
+      const startAiAssist = async () => {
+        if (aiAssist === null || busy !== null || pending > 0) return
+        const targetFields = aiAssist.scope === 'blanks'
+          ? aiAssistBlankFields(draft)
+          : (aiAssist.field.length > 0 ? [aiAssist.field] : [])
+        if (targetFields.length === 0) {
+          setAiAssist(current => current === null ? current : { ...current, error: errorWithCode('ai-assist-empty') })
+          return
+        }
+        const payload = buildAiAssistPayload(
+          draft,
+          targetFields,
+          aiAssist.scope === 'blanks' ? 'fill' : 'field',
+          aiAssist.instruction,
+          t,
+        )
+        const controller = new AbortController()
+        let timedOut = false
+        const timeoutId = window.setTimeout(() => {
+          timedOut = true
+          controller.abort()
+        }, AI_TIMEOUT_MS)
+        aiAssistAbortRef.current = controller
+        setBusy('ai-assist')
+        setAiAssist(current => current === null ? current : { ...current, error: null, pending: null })
+        try {
+          const response = await aiAssistPersona(payload, controller.signal)
+          if (controller.signal.aborted) return
+          if (response === null || response === undefined || typeof response.text !== 'string' || response.text.length === 0) {
+            throw errorWithCode('ai-invalid-output')
+          }
+          const parsed = parseAiAssistResponse(response.text)
+          const suggestedFields = targetFields.filter(field => parsed.filledFields.includes(field))
+          if (suggestedFields.length === 0) throw errorWithCode('ai-assist-empty')
+          const included = {}
+          for (const field of suggestedFields) included[field] = aiAssistFieldBlank(draft, field)
+          setAiAssist(current => current === null ? current : {
+            ...current,
+            error: null,
+            pending: {
+              fields: suggestedFields,
+              draft: parsed.draft,
+              included,
+            },
+          })
+        } catch (error) {
+          if (controller.signal.aborted) {
+            if (timedOut && aiAssistAbortRef.current === controller) {
+              setAiAssist(current => current === null ? current : { ...current, error: errorWithCode('ai-timeout') })
+            }
+            return
+          }
+          setAiAssist(current => current === null ? current : {
+            ...current,
+            error: error && typeof error.code === 'string' ? error : errorWithCode('ai-failed'),
+          })
+        } finally {
+          window.clearTimeout(timeoutId)
+          if (aiAssistAbortRef.current === controller) {
+            aiAssistAbortRef.current = null
+            setBusy(null)
+          }
+        }
+      }
+
       const handleJsonTemplateDownload = () => {
         if (busy !== null) return
         const blob = new Blob([`${JSON.stringify(PERSONA_JSON_TEMPLATE, null, 2)}\n`], { type: 'application/json' })
@@ -1090,7 +1315,7 @@
         setConfirmDelete(false)
       }
 
-      const headerDisabled = status !== 'ready' || busy !== null || pending > 0 || importPreview !== null || aiImport !== null
+      const headerDisabled = status !== 'ready' || busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null
       const header = h('header', { className: 'pw-heading' },
         h('div', { className: 'pw-headingText' },
           h('h1', null, t('workbench.title')),
@@ -1206,7 +1431,7 @@
               type: 'button',
               className: isSelected ? 'pw-row pw-rowActive' : 'pw-row',
               'aria-pressed': isSelected,
-              disabled: busy !== null || pending > 0 || importPreview !== null || aiImport !== null,
+              disabled: busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null,
               onClick: () => { requestSelect(persona.id) },
             },
             h('span', { className: 'pw-rowTitle', title: persona.name },
@@ -1435,6 +1660,190 @@
                   onClick: cancelImportPreview,
                 }, t('workbench.importPreviewCancel')))
           )
+        } else if (aiAssist !== null) {
+          const assistBusy = busy === 'ai-assist'
+          const assistBlocked = busy !== null || pending > 0
+          const assistPending = aiAssist.pending
+          const assistBlanks = aiAssistBlankFields(draft)
+          const assistFallbackField = AI_ASSIST_DEFS.find(definition => definition.field === 'prompt')?.field
+            ?? AI_ASSIST_DEFS[0]?.field
+            ?? ''
+          const assistFieldBlank = aiAssist.field.length > 0 ? aiAssistFieldBlank(draft, aiAssist.field) : false
+          const assistSelectedFields = assistPending === null
+            ? []
+            : assistPending.fields.filter(field => assistPending.included[field] === true)
+          const assistIssues = assistPending === null
+            ? []
+            : aiFieldLimitIssues(assistPending.draft, assistSelectedFields, t)
+          const assistApplyDisabled = assistBlocked || assistSelectedFields.length === 0 || assistIssues.length > 0
+
+          editor = h('section', {
+            className: 'pw-card pw-editor pw-aiAssist',
+            'aria-label': t('workbench.aiAssistTitle'),
+            'aria-busy': assistBusy,
+            onKeyDown: (event) => {
+              if (event.key !== 'Escape') return
+              event.stopPropagation()
+              if (assistBusy) stopAiAssist()
+              else if (assistPending !== null) returnToAiAssistConfig()
+              else closeAiAssist()
+            },
+          },
+            h('div', { className: 'pw-editorHeader' },
+              h('div', { className: 'pw-aiTitle' },
+                h('span', { className: 'pw-aiMark', 'aria-hidden': true }, 'AI'),
+                h('h2', null, t('workbench.aiAssistTitle')))),
+            h('p', { className: 'pw-hint' }, t('workbench.aiAssistHint')),
+            assistPending === null
+              ? h('div', { className: 'pw-aiBody' },
+                h('div', { className: 'pw-field' },
+                  h('label', { htmlFor: 'pw-ai-assist-scope' },
+                    h('span', null, t('workbench.aiAssistScope'))),
+                  h('select', {
+                    id: 'pw-ai-assist-scope',
+                    className: 'pw-input',
+                    disabled: assistBlocked,
+                    value: aiAssist.scope,
+                    onChange: (event) => {
+                      const scope = event.target.value === 'field' ? 'field' : 'blanks'
+                      setAiAssist(current => current === null ? current : {
+                        ...current,
+                        scope,
+                        field: scope === 'field' && current.field.length === 0 ? assistFallbackField : current.field,
+                        error: null,
+                        pending: null,
+                      })
+                    },
+                  },
+                    h('option', { value: 'blanks' }, t('workbench.aiAssistScopeBlanks', { count: assistBlanks.length })),
+                    h('option', { value: 'field' }, t('workbench.aiAssistScopeField')))),
+                aiAssist.scope === 'field'
+                  ? h('div', { className: 'pw-field' },
+                    h('label', { htmlFor: 'pw-ai-assist-field' },
+                      h('span', null, t('workbench.aiAssistTargetField'))),
+                    h('select', {
+                      id: 'pw-ai-assist-field',
+                      className: 'pw-input',
+                      disabled: assistBlocked,
+                      value: aiAssist.field,
+                      onChange: (event) => {
+                        const field = event.target.value
+                        setAiAssist(current => current === null ? current : {
+                          ...current,
+                          field,
+                          error: null,
+                          pending: null,
+                        })
+                      },
+                    },
+                      AI_ASSIST_DEFS.map(definition => h('option', { key: definition.field, value: definition.field }, t(definition.label)))))
+                  : null,
+                aiAssist.scope === 'blanks'
+                  ? h('p', { className: 'pw-hint' },
+                    assistBlanks.length === 0
+                      ? t('workbench.aiAssistNoBlanks')
+                      : t('workbench.aiAssistBlanksHint'))
+                  : aiAssist.field.length === 0
+                    ? h('p', { className: 'pw-hint' }, t('workbench.aiAssistNoField'))
+                    : h('p', { className: 'pw-hint' },
+                      assistFieldBlank
+                        ? t('workbench.aiAssistFieldBlankHint')
+                        : t('workbench.aiAssistFieldRefineHint')),
+                h('div', { className: 'pw-field' },
+                  h('label', { htmlFor: 'pw-ai-assist-instruction' },
+                    h('span', null, t('workbench.aiAssistInstruction')),
+                    h('span', { className: 'pw-counter' }, `${aiAssist.instruction.length}/${AI_ASSIST_INSTRUCTION_MAX}`)),
+                  h(AutoTextarea, {
+                    id: 'pw-ai-assist-instruction',
+                    className: 'pw-textarea pw-textareaShort',
+                    disabled: assistBlocked,
+                    inputRef: aiAssistInstructionRef,
+                    value: aiAssist.instruction,
+                    maxLength: AI_ASSIST_INSTRUCTION_MAX,
+                    placeholder: t('workbench.aiAssistInstructionPlaceholder'),
+                    onChange: (event) => {
+                      const value = event.target.value
+                      setAiAssist(current => current === null ? current : {
+                        ...current,
+                        instruction: value,
+                        error: null,
+                      })
+                    },
+                  })),
+                assistBusy
+                  ? h('p', { className: 'pw-hint', role: 'status' }, t('workbench.aiAssistProgress'))
+                  : null,
+                aiAssist.error !== null
+                  ? h('div', { className: 'pw-alert', role: 'alert' }, describeError(aiAssist.error, t))
+                  : null,
+                h('div', { className: 'pw-actions' },
+                  h('button', {
+                    type: 'button',
+                    className: 'pw-btn pw-btnPrimary',
+                    disabled: assistBlocked
+                      || (aiAssist.scope === 'field' ? aiAssist.field.length === 0 : assistBlanks.length === 0),
+                    onClick: () => { void startAiAssist() },
+                  }, assistBusy ? t('workbench.aiAssistGenerating') : t('workbench.aiAssistStart')),
+                  h('button', {
+                    ref: aiAssistStopRef,
+                    type: 'button',
+                    className: 'pw-btn',
+                    onClick: assistBusy ? stopAiAssist : closeAiAssist,
+                  }, assistBusy ? t('workbench.aiAssistStop') : t('workbench.cancel'))))
+              : h('div', { className: 'pw-aiBody' },
+                h('div', { className: 'pw-aiConfirm' },
+                  h('p', { className: 'pw-aiLead' }, t('workbench.aiAssistPending', { count: assistPending.fields.length })),
+                  assistPending.fields.some(field => !aiAssistFieldBlank(draft, field))
+                    ? h('p', { className: 'pw-hint' }, t('workbench.aiAssistExistingNotice'))
+                    : null,
+                  assistIssues.length > 0
+                    ? h('div', { className: 'pw-aiIssues', role: 'alert' },
+                      assistIssues.map((issue, index) => h('p', { key: index }, issue)))
+                    : null,
+                  h('div', { className: 'pw-importFields' },
+                    assistPending.fields.map(field => {
+                      const definition = AI_ASSIST_DEFS.find(item => item.field === field)
+                      if (definition === undefined) return null
+                      return h(ImportPreviewField, {
+                        key: field,
+                        definition,
+                        draft: assistPending.draft,
+                        included: assistPending.included[field] === true,
+                        locked: assistBlocked,
+                        currentText: aiAssistCurrentText(draft, field),
+                        t,
+                        onToggle: toggleAiAssistField,
+                        onChange: updateAiAssistField,
+                        onDialogueChange: updateAiAssistDialogue,
+                        onAddDialogue: addAiAssistDialogue,
+                        onRemoveDialogue: removeAiAssistDialogue,
+                      })
+                    })),
+                  h('p', { className: 'pw-hint' }, t('workbench.aiAssistSelectedCount', {
+                    selected: assistSelectedFields.length,
+                    total: assistPending.fields.length,
+                  })),
+                  h('div', { className: 'pw-actions' },
+                    h('button', {
+                      ref: aiAssistApplyRef,
+                      type: 'button',
+                      className: 'pw-btn pw-btnPrimary',
+                      disabled: assistApplyDisabled,
+                      onClick: applyAiAssist,
+                    }, t('workbench.aiAssistApply')),
+                    h('button', {
+                      type: 'button',
+                      className: 'pw-btn',
+                      disabled: assistBlocked,
+                      onClick: returnToAiAssistConfig,
+                    }, t('workbench.aiAssistBack')),
+                    h('button', {
+                      type: 'button',
+                      className: 'pw-btn',
+                      disabled: assistBlocked,
+                      onClick: closeAiAssist,
+                    }, t('workbench.cancel')))))
+          )
         } else if (creating || selected !== undefined) {
           const title = creating ? t('workbench.newTitle') : t('workbench.editTitle')
           const locked = busy !== null || pending > 0
@@ -1626,7 +2035,16 @@
           editor = h('section', { className: 'pw-card pw-editor', 'aria-label': title },
             h('div', { className: 'pw-editorHeader' },
               h('h2', null, title),
-              dirty ? h('span', { className: 'pw-dirty' }, t('workbench.dirty')) : null),
+              h('div', { className: 'pw-editorHeaderMeta' },
+                h('button', {
+                  ref: aiAssistTriggerRef,
+                  type: 'button',
+                  className: 'pw-btn pw-btnAccent',
+                  disabled: locked,
+                  title: t('workbench.aiAssistTitle'),
+                  onClick: openAiAssist,
+                }, t('workbench.aiAssist')),
+                dirty ? h('span', { className: 'pw-dirty' }, t('workbench.dirty')) : null)),
             editorChildren)
         } else {
           editor = personas.length === 0

@@ -123,6 +123,12 @@
           body: JSON.stringify(input),
           signal,
         }),
+        aiAssistPersona: (input, signal) => request(`${BASE}/personas/ai-assist`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify(input),
+          signal,
+        }),
         importPersonas: (input) => mutate(`${BASE}/personas/import`, input),
         deletePersona: (id) => mutate(`${BASE}/personas/delete`, { id }),
         selectPersona: (sessionId, personaId) => mutate(`${BASE}/sessions/select`, { sessionId, personaId }),

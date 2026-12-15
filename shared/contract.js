@@ -41,5 +41,33 @@ export const IMPORT_VERSION = EXPORT_VERSION
 export const MAX_IMPORT_BYTES = 10 * 1024 * 1024
 export const AI_SOURCE_MAX = 20_000
 export const AI_TIMEOUT_MS = 120_000
+export const AI_ASSIST_INSTRUCTION_MAX = 500
+export const AI_ASSIST_FIELDS = [
+  'name',
+  'userAddress',
+  'selfAddress',
+  'identity',
+  'species',
+  'title',
+  'aliases',
+  'appearance',
+  'gender',
+  'birthday',
+  'relationship',
+  'personalitySurface',
+  'personalityCore',
+  'abilities',
+  'weaknesses',
+  'likes',
+  'dislikes',
+  'background',
+  'speechStyle',
+  'catchphrases',
+  'emotionFeedback',
+  'relationships',
+  'dialogues',
+  'tagsText',
+  'prompt',
+]
 export const AVATAR_MAX_BYTES = 256 * 1024
 export const AVATAR_DATA_MAX = 400_000

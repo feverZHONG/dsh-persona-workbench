@@ -74,6 +74,9 @@
       { field: 'favorite', label: 'workbench.favoriteLabel', kind: 'boolean' },
     ]
 
+    const AI_ASSIST_DEFS = IMPORT_FIELD_DEFS.filter(definition =>
+      AI_ASSIST_FIELDS.includes(definition.field))
+
     function aiImportShape(value) {
       if (typeof value === 'string') return ''
       if (typeof value === 'boolean') return false
@@ -132,17 +135,8 @@
       return { source, tooLong: source.length > AI_SOURCE_MAX }
     }
 
-    function aiDraftIssues(draft, t) {
-      const issues = []
-      const missing = []
-      for (const definition of IMPORT_FIELD_DEFS) {
-        if (definition.required !== true) continue
-        const value = draft[definition.field]
-        if (typeof value !== 'string' || value.trim().length === 0) missing.push(t(definition.label))
-      }
-      if (missing.length > 0) {
-        issues.push(t('workbench.aiMissingRequired', { fields: missing.join(', ') }))
-      }
+    function aiLimitIssues(draft, t, fieldFilter) {
+      const include = field => fieldFilter === undefined || fieldFilter.has(field)
       const exceeded = []
       const seen = new Set()
       const addExceeded = (label) => {
@@ -151,22 +145,25 @@
         exceeded.push(label)
       }
       for (const definition of IMPORT_FIELD_DEFS) {
+        if (!include(definition.field)) continue
         if (typeof definition.maxLength !== 'number') continue
         if (definition.kind !== 'text' && definition.kind !== 'textarea' && definition.kind !== 'combo') continue
         const value = draft[definition.field]
         if (typeof value === 'string' && value.length > definition.maxLength) addExceeded(t(definition.label))
       }
-      const tags = parseTagsText(draft.tagsText)
-      if (tags.length > LIMITS.tagCount || tags.some(tag => tag.length > LIMITS.tagLength)) {
-        addExceeded(t('workbench.tagsLabel'))
+      if (include('tagsText')) {
+        const tags = parseTagsText(draft.tagsText)
+        if (tags.length > LIMITS.tagCount || tags.some(tag => tag.length > LIMITS.tagLength)) {
+          addExceeded(t('workbench.tagsLabel'))
+        }
       }
-      if (Array.isArray(draft.dialogues) && (draft.dialogues.length > LIMITS.dialogueCount
+      if (include('dialogues') && Array.isArray(draft.dialogues) && (draft.dialogues.length > LIMITS.dialogueCount
         || draft.dialogues.some(item =>
           (typeof item.question === 'string' ? item.question.length : 0) > LIMITS.dialogueLength
           || (typeof item.answer === 'string' ? item.answer.length : 0) > LIMITS.dialogueLength))) {
         addExceeded(t('workbench.dialoguesLabel'))
       }
-      if (Array.isArray(draft.relationships) && (draft.relationships.length > LIMITS.relationshipCount
+      if (include('relationships') && Array.isArray(draft.relationships) && (draft.relationships.length > LIMITS.relationshipCount
         || draft.relationships.some(item =>
           (typeof item.name === 'string' ? item.name.length : 0) > LIMITS.relationshipFieldLength
           || (typeof item.alias === 'string' ? item.alias.length : 0) > LIMITS.relationshipFieldLength
@@ -175,7 +172,7 @@
         addExceeded(t('workbench.relationshipNetworkLabel'))
       }
       const emotionFeedback = draft.emotionFeedback
-      if (emotionFeedback !== null && typeof emotionFeedback === 'object' && !Array.isArray(emotionFeedback)) {
+      if (include('emotionFeedback') && emotionFeedback !== null && typeof emotionFeedback === 'object' && !Array.isArray(emotionFeedback)) {
         let emotionExceeded = typeof emotionFeedback.note === 'string' && emotionFeedback.note.length > LIMITS.emotionNoteLength
         for (const [emotion] of EMOTION_OPTIONS) {
           const tiers = emotionFeedback[emotion]
@@ -190,10 +187,193 @@
         }
         if (emotionExceeded) addExceeded(t('workbench.emotionFeedbackLabel'))
       }
-      if (exceeded.length > 0) {
-        issues.push(t('workbench.aiLimitsExceeded', { fields: exceeded.join(', ') }))
+      return exceeded.length > 0 ? [t('workbench.aiLimitsExceeded', { fields: exceeded.join(', ') })] : []
+    }
+
+    function aiDraftIssues(draft, t) {
+      const issues = []
+      const missing = []
+      for (const definition of IMPORT_FIELD_DEFS) {
+        if (definition.required !== true) continue
+        const value = draft[definition.field]
+        if (typeof value !== 'string' || value.trim().length === 0) missing.push(t(definition.label))
       }
+      if (missing.length > 0) {
+        issues.push(t('workbench.aiMissingRequired', { fields: missing.join(', ') }))
+      }
+      issues.push(...aiLimitIssues(draft, t))
       return issues
+    }
+
+    function aiFieldLimitIssues(draft, fields, t) {
+      return aiLimitIssues(draft, t, new Set(Array.isArray(fields) ? fields : []))
+    }
+
+    function aiAssistFieldBlank(draft, field) {
+      if (field === 'birthday') {
+        const birthday = draft.birthday
+        if (birthday === null || typeof birthday !== 'object' || Array.isArray(birthday)) return true
+        return !['year', 'month', 'day'].some(part => typeof birthday[part] === 'string' && birthday[part].trim().length > 0)
+      }
+      if (field === 'emotionFeedback') return !emotionFeedbackFilled(draft.emotionFeedback)
+      if (field === 'relationships') {
+        return !Array.isArray(draft.relationships) || !draft.relationships.some(item =>
+          item !== null && typeof item === 'object' && !Array.isArray(item)
+          && ['name', 'alias', 'relation', 'detail'].some(part =>
+            typeof item[part] === 'string' && item[part].trim().length > 0))
+      }
+      if (field === 'dialogues') {
+        return !Array.isArray(draft.dialogues) || !draft.dialogues.some(item =>
+          item !== null && typeof item === 'object' && !Array.isArray(item)
+          && ((typeof item.question === 'string' && item.question.trim().length > 0)
+            || (typeof item.answer === 'string' && item.answer.trim().length > 0)))
+      }
+      if (field === 'gender') {
+        const value = typeof draft.gender === 'string' ? draft.gender.trim() : ''
+        return value.length === 0 || value === 'undisclosed'
+      }
+      const value = draft[field]
+      return typeof value !== 'string' || value.trim().length === 0
+    }
+
+    function aiAssistBlankFields(draft) {
+      return AI_ASSIST_DEFS
+        .map(definition => definition.field)
+        .filter(field => aiAssistFieldBlank(draft, field))
+    }
+
+    function aiAssistModelKey(field) {
+      return field === 'tagsText' ? 'tags' : field
+    }
+
+    function aiAssistContextDraft(draft) {
+      const context = {}
+      for (const field of AI_ASSIST_FIELDS) {
+        if (Object.prototype.hasOwnProperty.call(draft, field)) context[field] = draft[field]
+      }
+      return context
+    }
+
+    function buildAiAssistPayload(draft, fields, mode, instruction, t) {
+      const targetFields = []
+      for (const field of Array.isArray(fields) ? fields : []) {
+        if (typeof field !== 'string' || !AI_ASSIST_FIELDS.includes(field) || targetFields.includes(field)) continue
+        targetFields.push(field)
+      }
+      const shape = {}
+      for (const field of targetFields) {
+        const key = aiAssistModelKey(field)
+        shape[key] = aiImportShape(PERSONA_JSON_TEMPLATE[key])
+      }
+      const guide = []
+      for (const field of targetFields) {
+        const definition = AI_ASSIST_DEFS.find(item => item.field === field)
+        if (definition === undefined) continue
+        const key = aiAssistModelKey(field)
+        const maxLength = typeof definition.maxLength === 'number' ? ` (max ${definition.maxLength} chars)` : ''
+        guide.push(`${key}: ${t(definition.label)}${maxLength}`)
+      }
+      if (targetFields.includes('birthday')) {
+        guide.push(
+          `birthday.year/month/day: ${t('workbench.birthdayYearLabel')}/${t('workbench.birthdayMonthLabel')}/${t('workbench.birthdayDayLabel')}`,
+        )
+      }
+      if (targetFields.includes('emotionFeedback')) {
+        guide.push(
+          `emotionFeedback.happy/sad/angry/fear/jealous/nervous: ${t('workbench.emotionHappy')}/${t('workbench.emotionSad')}/${t('workbench.emotionAngry')}/${t('workbench.emotionFear')}/${t('workbench.emotionJealous')}/${t('workbench.emotionNervous')}`,
+          `emotionFeedback.*.mild/strong/extreme: ${t('workbench.emotionTierMild')}/${t('workbench.emotionTierStrong')}/${t('workbench.emotionTierExtreme')}`,
+          `emotionFeedback.note: ${t('workbench.emotionFeedbackNoteLabel')}`,
+          `emotionFeedback: each cell max ${LIMITS.emotionCellLength} chars, note max ${LIMITS.emotionNoteLength} chars`,
+        )
+      }
+      if (targetFields.includes('relationships')) {
+        guide.push(
+          `relationships[].name/alias/relation/detail: ${t('workbench.relationshipNetworkName')}/${t('workbench.relationshipNetworkAlias')}/${t('workbench.relationshipNetworkRelation')}/${t('workbench.relationshipNetworkDetail')}`,
+          `relationships: max ${LIMITS.relationshipCount} items, name/alias/relation max ${LIMITS.relationshipFieldLength} chars, detail max ${LIMITS.relationshipDetailLength} chars`,
+        )
+      }
+      if (targetFields.includes('dialogues')) {
+        guide.push(
+          'dialogues[].question/answer: Q/A',
+          `dialogues: max ${LIMITS.dialogueCount} items, each question/answer max ${LIMITS.dialogueLength} chars`,
+        )
+      }
+      if (targetFields.includes('tagsText')) {
+        guide.push(`tags: max ${LIMITS.tagCount} items, each max ${LIMITS.tagLength} chars`)
+      }
+      return {
+        fields: targetFields,
+        mode: mode === 'fill' ? 'fill' : 'field',
+        instruction: typeof instruction === 'string' ? instruction.trim() : '',
+        schema: JSON.stringify(shape),
+        guide: guide.join('\n'),
+        draft: aiAssistContextDraft(draft),
+      }
+    }
+
+    function parseAiAssistResponse(text) {
+      try {
+        return parseProfileJson(text)
+      } catch (error) {
+        if (error && error.code === 'profile-invalid') throw errorWithCode('ai-assist-empty')
+        throw errorWithCode('ai-invalid-output')
+      }
+    }
+
+    function mergeAiAssistSelection(baseDraft, suggestionDraft, included) {
+      const next = {
+        ...baseDraft,
+        birthday: baseDraft.birthday !== null && typeof baseDraft.birthday === 'object' && !Array.isArray(baseDraft.birthday)
+          ? { ...baseDraft.birthday }
+          : { year: '', month: '', day: '' },
+        dialogues: Array.isArray(baseDraft.dialogues) ? baseDraft.dialogues.map(item => ({ ...item })) : [],
+        emotionFeedback: normalizeEmotionFeedback(baseDraft.emotionFeedback),
+        relationships: relationshipsFromPersona(baseDraft.relationships).map(item => ({ ...item })),
+      }
+      if (included === null || typeof included !== 'object') return next
+      for (const [field, selected] of Object.entries(included)) {
+        if (selected !== true) continue
+        if (field === 'birthday') {
+          next.birthday = suggestionDraft !== null && typeof suggestionDraft === 'object'
+            && suggestionDraft.birthday !== null && typeof suggestionDraft.birthday === 'object'
+            ? { ...suggestionDraft.birthday }
+            : { year: '', month: '', day: '' }
+        } else if (field === 'dialogues') {
+          next.dialogues = suggestionDraft !== null && typeof suggestionDraft === 'object'
+            && Array.isArray(suggestionDraft.dialogues)
+            ? suggestionDraft.dialogues.map(item => ({ ...item }))
+            : []
+        } else if (field === 'relationships') {
+          next.relationships = suggestionDraft !== null && typeof suggestionDraft === 'object'
+            ? relationshipsFromPersona(suggestionDraft.relationships).map(item => ({ ...item }))
+            : []
+        } else if (field === 'emotionFeedback') {
+          next.emotionFeedback = suggestionDraft !== null && typeof suggestionDraft === 'object'
+            ? normalizeEmotionFeedback(suggestionDraft.emotionFeedback)
+            : emptyEmotionFeedback()
+        } else if (Object.prototype.hasOwnProperty.call(EMPTY_DRAFT, field)) {
+          next[field] = suggestionDraft !== null && typeof suggestionDraft === 'object'
+            ? suggestionDraft[field]
+            : undefined
+        }
+      }
+      return next
+    }
+
+    function aiAssistCurrentText(draft, field) {
+      if (aiAssistFieldBlank(draft, field)) return ''
+      const value = draft[field]
+      if (typeof value === 'string') return value
+      if (field === 'birthday' && value !== null && typeof value === 'object') {
+        return [value.year, value.month, value.day]
+          .filter(part => typeof part === 'string' && part.trim().length > 0)
+          .join('-')
+      }
+      try {
+        return JSON.stringify(value, null, 2) ?? ''
+      } catch {
+        return ''
+      }
     }
 
     function draftFromImportPreview(preview) {

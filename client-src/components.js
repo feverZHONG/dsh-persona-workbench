@@ -376,7 +376,10 @@
     }
 
     function ImportPreviewField(props) {
-      const { definition, draft, included, locked, t, onToggle, onChange, onDialogueChange, onAddDialogue, onRemoveDialogue } = props
+      const {
+        definition, draft, included, locked, currentText, t,
+        onToggle, onChange, onDialogueChange, onAddDialogue, onRemoveDialogue,
+      } = props
       const label = t(definition.label)
       const requiredMark = definition.required === true
         ? h('span', { className: 'pw-required', title: t('workbench.required'), 'aria-hidden': true }, '*')
@@ -393,6 +396,11 @@
       if (definition.kind === 'boolean') {
         return h('div', { className: 'pw-importField pw-importFieldBoolean' }, head)
       }
+      const current = typeof currentText === 'string' && currentText.length > 0
+        ? h('details', { className: 'pw-aiCurrent' },
+          h('summary', null, t('workbench.aiAssistCurrentValue')),
+          h('pre', { className: 'pw-aiCurrentBody' }, currentText))
+        : null
       let control = null
       if (definition.kind === 'text') {
         control = h('input', {
@@ -495,5 +503,6 @@
       }
       return h('div', { className: 'pw-importField' },
         head,
+        current,
         control)
     }
