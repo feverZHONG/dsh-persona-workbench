@@ -62,6 +62,17 @@ assert.equal(aliases.draft.blockEmoji, true)
 assert.equal(aliases.draft.blockTime, true)
 assert.deepEqual(aliases.draft.dialogues, [{ question: '你好', answer: '你好呀。' }])
 
+const customAttributes = parseProfileJson(JSON.stringify({
+  角色名字: '自定义角色',
+  称呼: '你',
+  性别: '非二元',
+  角色关系: '搭档',
+  角色类型: '赛博格',
+}))
+assert.equal(customAttributes.draft.gender, '非二元')
+assert.equal(customAttributes.draft.relationship, '搭档')
+assert.equal(customAttributes.draft.characterType, '赛博格')
+
 assert.throws(
   () => parseProfileJson(JSON.stringify({ format: 'dsh-persona-workbench', personas: [{}, {}] })),
   error => error.code === 'profile-multiple',

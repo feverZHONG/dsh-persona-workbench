@@ -363,12 +363,29 @@ assert.equal(result.body.code, 'dialogue-incomplete')
 result = await request(saveRoute, 'POST', { name: 'Too many dialogues', userAddress: 'you', prompt: 'x', dialogues: Array.from({ length: 21 }, (_, index) => ({ question: `Q${index}`, answer: `A${index}` })) })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'dialogues-too-many')
-result = await request(saveRoute, 'POST', { name: 'Bad relationship', userAddress: 'you', prompt: 'x', relationship: 'enemy' })
+result = await request(saveRoute, 'POST', { name: 'Custom attributes', userAddress: 'you', gender: '非二元', relationship: '搭档', characterType: '赛博格', prompt: 'Custom values.' })
+assert.equal(result.status, 200)
+const customAttributes = result.body.personas.find(p => p.name === 'Custom attributes')
+assert.equal(customAttributes.gender, '非二元')
+assert.equal(customAttributes.relationship, '搭档')
+assert.equal(customAttributes.characterType, '赛博格')
+result = await request(selectRoute, 'POST', { sessionId: 's11', personaId: customAttributes.id })
+assert.equal(result.status, 200)
+assert.equal(textFor('s11').includes('Gender: 非二元'), true)
+assert.equal(textFor('s11').includes('Relationship with the user: 搭档'), true)
+assert.equal(textFor('s11').includes('Character type: 赛博格'), true)
+result = await request(previewRoute, 'POST', { name: 'Custom attributes', userAddress: 'you', gender: '非二元', relationship: '搭档', characterType: '赛博格', prompt: 'Custom values.' })
+assert.equal(result.status, 200)
+assert.equal(result.body.text, textFor('s11'))
+result = await request(saveRoute, 'POST', { name: 'Long gender', userAddress: 'you', prompt: 'x', gender: 'x'.repeat(81) })
 assert.equal(result.status, 400)
-assert.equal(result.body.code, 'relationship-invalid')
-result = await request(saveRoute, 'POST', { name: 'Bad character type', userAddress: 'you', prompt: 'x', characterType: 'wizard' })
+assert.equal(result.body.code, 'gender-too-long')
+result = await request(saveRoute, 'POST', { name: 'Long relationship', userAddress: 'you', prompt: 'x', relationship: 'x'.repeat(81) })
 assert.equal(result.status, 400)
-assert.equal(result.body.code, 'character-type-invalid')
+assert.equal(result.body.code, 'relationship-too-long')
+result = await request(saveRoute, 'POST', { name: 'Long character type', userAddress: 'you', prompt: 'x', characterType: 'x'.repeat(81) })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'character-type-too-long')
 result = await request(saveRoute, 'POST', { name: 'Long voice', userAddress: 'you', prompt: 'x', voice: 'x'.repeat(161) })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'voice-too-long')
@@ -509,6 +526,13 @@ result = await request(importRoute, 'POST', {
     blockEmoji: true,
     blockTime: true,
     prompt: 'Imported attributes.',
+  }, {
+    name: 'Imported Custom Attributes',
+    userAddress: 'friend',
+    gender: '非二元',
+    relationship: '搭档',
+    characterType: '赛博格',
+    prompt: 'Imported custom attributes.',
   }],
 })
 assert.equal(result.status, 200)
@@ -518,6 +542,10 @@ assert.equal(importedAttributes.characterType, 'ai-tool')
 assert.equal(importedAttributes.voice, 'tide')
 assert.equal(importedAttributes.blockEmoji, true)
 assert.equal(importedAttributes.blockTime, true)
+const importedCustomAttributes = result.body.personas.find(p => p.name === 'Imported Custom Attributes')
+assert.equal(importedCustomAttributes.gender, '非二元')
+assert.equal(importedCustomAttributes.relationship, '搭档')
+assert.equal(importedCustomAttributes.characterType, '赛博格')
 result = await request(selectRoute, 'POST', { sessionId: 's10', personaId: importedAttributes.id })
 assert.equal(result.status, 200)
 assert.equal(textFor('s10').includes('Relationship with the user: lover'), true)

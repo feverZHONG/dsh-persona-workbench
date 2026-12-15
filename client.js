@@ -8,7 +8,7 @@ window.__ModuleLoader__.load({
     const NS = 'persona-workbench'
     const PANEL_ID = 'persona-workbench'
     const BASE = 'persona-workbench'
-    const LIMITS = { name: 80, userAddress: 80, selfAddress: 80, deviceAddress: 80, identity: 240, description: 240, voice: 160, greeting: 2000, dialogueCount: 20, dialogueLength: 1000, prompt: 16000, tagCount: 10, tagLength: 32 }
+    const LIMITS = { name: 80, userAddress: 80, selfAddress: 80, deviceAddress: 80, identity: 240, description: 240, gender: 80, relationship: 80, characterType: 80, voice: 160, greeting: 2000, dialogueCount: 20, dialogueLength: 1000, prompt: 16000, tagCount: 10, tagLength: 32 }
     const EXPORT_FORMAT = 'dsh-persona-workbench'
     const EXPORT_VERSION = 5
     const IMPORT_MAX_BYTES = 10 * 1024 * 1024
@@ -20,7 +20,6 @@ window.__ModuleLoader__.load({
       ['undisclosed', 'workbench.genderUndisclosed'],
     ]
     const RELATIONSHIP_OPTIONS = [
-      ['', 'workbench.relationshipUnset'],
       ['lover', 'workbench.relationshipLover'],
       ['friend', 'workbench.relationshipFriend'],
       ['family', 'workbench.relationshipFamily'],
@@ -28,7 +27,6 @@ window.__ModuleLoader__.load({
       ['other', 'workbench.relationshipOther'],
     ]
     const CHARACTER_TYPE_OPTIONS = [
-      ['', 'workbench.characterTypeUnset'],
       ['original', 'workbench.characterTypeOriginal'],
       ['fanwork', 'workbench.characterTypeFanwork'],
       ['idol', 'workbench.characterTypeIdol'],
@@ -36,9 +34,20 @@ window.__ModuleLoader__.load({
       ['ai-tool', 'workbench.characterTypeAiTool'],
       ['other', 'workbench.characterTypeOther'],
     ]
-    const GENDER_VALUES = GENDER_OPTIONS.map(([value]) => value)
-    const RELATIONSHIP_VALUES = RELATIONSHIP_OPTIONS.map(([value]) => value).filter(value => value.length > 0)
-    const CHARACTER_TYPE_VALUES = CHARACTER_TYPE_OPTIONS.map(([value]) => value).filter(value => value.length > 0)
+    function optionDisplayText(value, options, t) {
+      if (typeof value !== 'string' || value.length === 0) return ''
+      const option = options.find(([token]) => token === value)
+      return option === undefined ? value : t(option[1])
+    }
+    function matchOptionInput(text, options, t) {
+      const trimmed = text.trim()
+      if (trimmed.length === 0) return ''
+      const needle = trimmed.toLowerCase()
+      for (const [value, labelKey] of options) {
+        if (value.toLowerCase() === needle || t(labelKey).toLowerCase() === needle) return value
+      }
+      return text
+    }
     const EMPTY_DRAFT = { name: '', userAddress: '', selfAddress: '', deviceAddress: '', identity: '', description: '', relationship: '', characterType: '', avatar: '', gender: 'undisclosed', greeting: '', dialogues: [], voice: '', blockEmoji: false, blockTime: false, tagsText: '', favorite: false, prompt: '' }
     function parseTagsText(text) {
       const tags = []
@@ -94,10 +103,10 @@ window.__ModuleLoader__.load({
         deviceAddress: typeof persona.deviceAddress === 'string' ? persona.deviceAddress : '',
         identity: typeof persona.identity === 'string' ? persona.identity : '',
         description: typeof persona.description === 'string' ? persona.description : '',
-        relationship: RELATIONSHIP_VALUES.includes(persona.relationship) ? persona.relationship : '',
-        characterType: CHARACTER_TYPE_VALUES.includes(persona.characterType) ? persona.characterType : '',
+        relationship: typeof persona.relationship === 'string' ? persona.relationship : '',
+        characterType: typeof persona.characterType === 'string' ? persona.characterType : '',
         avatar: typeof persona.avatar === 'string' ? persona.avatar : '',
-        gender: GENDER_VALUES.includes(persona.gender) ? persona.gender : 'undisclosed',
+        gender: typeof persona.gender === 'string' && persona.gender.length > 0 ? persona.gender : 'undisclosed',
         greeting: typeof persona.greeting === 'string' ? persona.greeting : '',
         dialogues: dialoguesFromPersona(persona.dialogues),
         voice: typeof persona.voice === 'string' ? persona.voice : '',
@@ -359,22 +368,28 @@ window.__ModuleLoader__.load({
         filled.add(field)
       }
       if ('gender' in fields && typeof fields.gender === 'string') {
-        const gender = GENDER_VALUE_MAP.get(normalizeProfileKey(fields.gender))
-        if (gender !== undefined) {
+        const rawGender = fields.gender.trim()
+        if (rawGender.length > 0) {
+          const mapped = GENDER_VALUE_MAP.get(normalizeProfileKey(rawGender))
+          const gender = mapped === undefined ? rawGender : mapped
           partial.gender = gender
           filled.add('gender')
         }
       }
       if ('relationship' in fields && typeof fields.relationship === 'string') {
-        const relationship = RELATIONSHIP_VALUE_MAP.get(normalizeProfileKey(fields.relationship))
-        if (relationship !== undefined) {
+        const rawRelationship = fields.relationship.trim()
+        if (rawRelationship.length > 0) {
+          const mapped = RELATIONSHIP_VALUE_MAP.get(normalizeProfileKey(rawRelationship))
+          const relationship = mapped === undefined ? rawRelationship : mapped
           partial.relationship = relationship
           filled.add('relationship')
         }
       }
       if ('characterType' in fields && typeof fields.characterType === 'string') {
-        const characterType = CHARACTER_TYPE_VALUE_MAP.get(normalizeProfileKey(fields.characterType))
-        if (characterType !== undefined) {
+        const rawCharacterType = fields.characterType.trim()
+        if (rawCharacterType.length > 0) {
+          const mapped = CHARACTER_TYPE_VALUE_MAP.get(normalizeProfileKey(rawCharacterType))
+          const characterType = mapped === undefined ? rawCharacterType : mapped
           partial.characterType = characterType
           filled.add('characterType')
         }
@@ -549,13 +564,17 @@ window.__ModuleLoader__.load({
       {
         field: 'gender',
         label: 'workbench.genderLabel',
-        kind: 'select',
+        kind: 'combo',
+        placeholderKey: 'workbench.genderPlaceholder',
+        maxLength: LIMITS.gender,
         options: GENDER_OPTIONS,
       },
       {
         field: 'characterType',
         label: 'workbench.characterTypeLabel',
-        kind: 'select',
+        kind: 'combo',
+        placeholderKey: 'workbench.characterTypePlaceholder',
+        maxLength: LIMITS.characterType,
         options: CHARACTER_TYPE_OPTIONS,
       },
       { field: 'identity', label: 'workbench.identityLabel', kind: 'text', maxLength: LIMITS.identity },
@@ -563,7 +582,9 @@ window.__ModuleLoader__.load({
       {
         field: 'relationship',
         label: 'workbench.relationshipLabel',
-        kind: 'select',
+        kind: 'combo',
+        placeholderKey: 'workbench.relationshipPlaceholder',
+        maxLength: LIMITS.relationship,
         options: RELATIONSHIP_OPTIONS,
       },
       { field: 'selfAddress', label: 'workbench.selfAddressLabel', kind: 'text', maxLength: LIMITS.selfAddress },
@@ -703,26 +724,28 @@ window.__ModuleLoader__.load({
       'workbench.avatarReplace': '更换图片',
       'workbench.avatarRemove': '移除图片',
       'workbench.genderLabel': '性别',
+      'workbench.genderPlaceholder': '选择或输入，例如：非二元',
       'workbench.genderMale': '男',
       'workbench.genderFemale': '女',
       'workbench.genderUndisclosed': '暂不透露',
+      'workbench.genderHint': '可从预设选择，也可直接输入自定义内容。',
       'workbench.relationshipLabel': '角色关系',
-      'workbench.relationshipUnset': '未设置',
+      'workbench.relationshipPlaceholder': '选择或输入，例如：搭档',
       'workbench.relationshipLover': '恋人',
       'workbench.relationshipFriend': '朋友',
       'workbench.relationshipFamily': '亲人',
       'workbench.relationshipPet': '宠物',
       'workbench.relationshipOther': '其他',
-      'workbench.relationshipHint': '可选。角色与用户的关系；填写后会写入上下文。',
+      'workbench.relationshipHint': '可选。可从预设选择或直接输入自定义关系；填写后会写入上下文。',
       'workbench.characterTypeLabel': '角色类型',
-      'workbench.characterTypeUnset': '未设置',
+      'workbench.characterTypePlaceholder': '选择或输入，例如：赛博格',
       'workbench.characterTypeOriginal': '原创角色',
       'workbench.characterTypeFanwork': '二创角色',
       'workbench.characterTypeIdol': '偶像明星',
       'workbench.characterTypeHistorical': '历史人物',
       'workbench.characterTypeAiTool': 'AI 工具',
       'workbench.characterTypeOther': '其他',
-      'workbench.characterTypeHint': '可选。角色类型；填写后会写入上下文。',
+      'workbench.characterTypeHint': '可选。可从预设选择或直接输入自定义类型；填写后会写入上下文。',
       'workbench.greetingLabel': '开场白',
       'workbench.greetingPlaceholder': '可选。角色开场时会说的话。',
       'workbench.greetingHint': '可选。只作为上下文提供给模型，不会自动发送到会话。',
@@ -857,8 +880,9 @@ window.__ModuleLoader__.load({
       'error.profileInvalidJson': '资料 JSON 不是有效的 JSON。',
       'error.profileInvalid': '没有从文件中识别出角色字段。',
       'error.profileMultiple': '该 JSON 包含多个人设；请使用“导入备份”，或只保留一个。',
-      'error.relationshipInvalid': '角色关系无效。',
-      'error.characterTypeInvalid': '角色类型无效。',
+      'error.genderTooLong': '性别过长。',
+      'error.relationshipTooLong': '角色关系过长。',
+      'error.characterTypeTooLong': '角色类型过长。',
       'error.voiceTooLong': '角色声音名称过长。',
       'error.payloadTooLarge': '请求内容过大。',
       'error.nameTaken': '已存在同名的人设。',
@@ -923,26 +947,28 @@ window.__ModuleLoader__.load({
       'workbench.avatarReplace': 'Replace image',
       'workbench.avatarRemove': 'Remove image',
       'workbench.genderLabel': 'Gender',
+      'workbench.genderPlaceholder': 'Choose or type, e.g. non-binary',
       'workbench.genderMale': 'Male',
       'workbench.genderFemale': 'Female',
       'workbench.genderUndisclosed': 'Undisclosed',
+      'workbench.genderHint': 'Pick a preset or type a custom value.',
       'workbench.relationshipLabel': 'Relationship',
-      'workbench.relationshipUnset': 'Not set',
+      'workbench.relationshipPlaceholder': 'Choose or type, e.g. partner',
       'workbench.relationshipLover': 'Lover',
       'workbench.relationshipFriend': 'Friend',
       'workbench.relationshipFamily': 'Family',
       'workbench.relationshipPet': 'Pet',
       'workbench.relationshipOther': 'Other',
-      'workbench.relationshipHint': 'Optional. The persona\'s relationship to the user; when set it is included in the context.',
+      'workbench.relationshipHint': 'Optional. Choose a preset or type a custom relationship; when set it is included in the context.',
       'workbench.characterTypeLabel': 'Character type',
-      'workbench.characterTypeUnset': 'Not set',
+      'workbench.characterTypePlaceholder': 'Choose or type, e.g. cyborg',
       'workbench.characterTypeOriginal': 'Original character',
       'workbench.characterTypeFanwork': 'Fan character',
       'workbench.characterTypeIdol': 'Idol or celebrity',
       'workbench.characterTypeHistorical': 'Historical figure',
       'workbench.characterTypeAiTool': 'AI tool',
       'workbench.characterTypeOther': 'Other',
-      'workbench.characterTypeHint': 'Optional. The character type; when set it is included in the context.',
+      'workbench.characterTypeHint': 'Optional. Choose a preset or type a custom character type; when set it is included in the context.',
       'workbench.greetingLabel': 'Opening line',
       'workbench.greetingPlaceholder': 'Optional. What the persona says when starting.',
       'workbench.greetingHint': 'Optional. Provided to the model as context; not sent automatically.',
@@ -1077,8 +1103,9 @@ window.__ModuleLoader__.load({
       'error.profileInvalidJson': 'The profile JSON is not valid JSON.',
       'error.profileInvalid': 'No persona fields were recognized in the file.',
       'error.profileMultiple': 'The JSON contains multiple personas; use Import backup or keep only one.',
-      'error.relationshipInvalid': 'The relationship is not valid.',
-      'error.characterTypeInvalid': 'The character type is not valid.',
+      'error.genderTooLong': 'The gender is too long.',
+      'error.relationshipTooLong': 'The relationship is too long.',
+      'error.characterTypeTooLong': 'The character type is too long.',
       'error.voiceTooLong': 'The character voice name is too long.',
       'error.payloadTooLarge': 'The request is too large.',
       'error.nameTaken': 'A persona with this name already exists.',
@@ -1118,8 +1145,9 @@ window.__ModuleLoader__.load({
       'profile-invalid-json': 'error.profileInvalidJson',
       'profile-invalid': 'error.profileInvalid',
       'profile-multiple': 'error.profileMultiple',
-      'relationship-invalid': 'error.relationshipInvalid',
-      'character-type-invalid': 'error.characterTypeInvalid',
+      'gender-too-long': 'error.genderTooLong',
+      'relationship-too-long': 'error.relationshipTooLong',
+      'character-type-too-long': 'error.characterTypeTooLong',
       'voice-too-long': 'error.voiceTooLong',
       'name-taken': 'error.nameTaken',
       conflict: 'error.conflict',
@@ -1415,6 +1443,7 @@ window.__ModuleLoader__.load({
 .pw-importField .pw-check { color:var(--dsw-alias-label-primary); font-size:13px; line-height:20px; font-weight:500; }
 .pw-importFieldName { color:inherit; }
 .pw-importDialogues { display:flex; flex-direction:column; gap:8px; }
+.pw-combo { display:flex; flex-direction:column; min-width:0; }
 `
 
     function PersonaGlyph({ size }) {
@@ -1523,6 +1552,26 @@ window.__ModuleLoader__.load({
         h('div', { className: 'pw-toolbarInner', role: 'group', 'aria-label': t('toolbar.label') }, children))
     }
 
+    function OptionCombo(props) {
+      const { id, value, options, placeholder, maxLength, disabled, t, ariaLabel, onChange } = props
+      return h('div', { className: 'pw-combo' },
+        h('input', {
+          id,
+          className: 'pw-input',
+          type: 'text',
+          value: optionDisplayText(value, options, t),
+          list: `${id}-options`,
+          placeholder,
+          maxLength,
+          disabled,
+          autoComplete: 'off',
+          'aria-label': ariaLabel,
+          onChange: (event) => onChange(matchOptionInput(event.target.value, options, t)),
+        }),
+        h('datalist', { id: `${id}-options` },
+          options.map(([token, labelKey]) => h('option', { key: token, value: t(labelKey) }))))
+    }
+
     function ImportPreviewField(props) {
       const { definition, draft, included, locked, t, onToggle, onChange, onDialogueChange, onAddDialogue, onRemoveDialogue } = props
       const label = t(definition.label)
@@ -1561,14 +1610,18 @@ window.__ModuleLoader__.load({
           'aria-label': label,
           onChange: (event) => onChange(definition.field, event.target.value),
         })
-      } else if (definition.kind === 'select') {
-        control = h('select', {
-          className: 'pw-input',
+      } else if (definition.kind === 'combo') {
+        control = h(OptionCombo, {
+          id: `pw-import-${definition.field}`,
           value: typeof draft[definition.field] === 'string' ? draft[definition.field] : '',
+          options: definition.options,
+          placeholder: definition.placeholderKey === undefined ? '' : t(definition.placeholderKey),
+          maxLength: definition.maxLength,
           disabled,
-          'aria-label': label,
-          onChange: (event) => onChange(definition.field, event.target.value),
-        }, definition.options.map(([value, labelKey]) => h('option', { key: value, value }, t(labelKey))))
+          t,
+          ariaLabel: label,
+          onChange: (value) => onChange(definition.field, value),
+        })
       } else if (definition.kind === 'avatar') {
         control = h('div', { className: 'pw-avatarRow' },
           typeof draft.avatar === 'string' && draft.avatar.length > 0
@@ -2755,48 +2808,55 @@ window.__ModuleLoader__.load({
           profileFields.push(h('div', { key: 'gender', className: 'pw-field' },
             h('label', { htmlFor: 'pw-gender' },
               h('span', null, t('workbench.genderLabel'))),
-            h('select', {
+            h(OptionCombo, {
               id: 'pw-gender',
-              className: 'pw-input',
-              disabled: locked,
               value: draft.gender,
-              onChange: (event) => {
+              options: GENDER_OPTIONS,
+              placeholder: t('workbench.genderPlaceholder'),
+              maxLength: LIMITS.gender,
+              disabled: locked,
+              t,
+              onChange: (value) => {
                 clearFieldMessages()
-                setDraft(current => ({ ...current, gender: event.target.value }))
+                setDraft(current => ({ ...current, gender: value }))
               },
-            },
-            GENDER_OPTIONS.map(([value, labelKey]) => h('option', { key: value, value }, t(labelKey))))))
+            }),
+            h('p', { className: 'pw-hint' }, t('workbench.genderHint'))))
 
           relationsFields.unshift(h('div', { key: 'relationship', className: 'pw-field' },
             h('label', { htmlFor: 'pw-relationship' },
               h('span', null, t('workbench.relationshipLabel'))),
-            h('select', {
+            h(OptionCombo, {
               id: 'pw-relationship',
-              className: 'pw-input',
-              disabled: locked,
               value: draft.relationship,
-              onChange: (event) => {
+              options: RELATIONSHIP_OPTIONS,
+              placeholder: t('workbench.relationshipPlaceholder'),
+              maxLength: LIMITS.relationship,
+              disabled: locked,
+              t,
+              onChange: (value) => {
                 clearFieldMessages()
-                setDraft(current => ({ ...current, relationship: event.target.value }))
+                setDraft(current => ({ ...current, relationship: value }))
               },
-            },
-            RELATIONSHIP_OPTIONS.map(([value, labelKey]) => h('option', { key: value, value }, t(labelKey)))),
+            }),
             h('p', { className: 'pw-hint' }, t('workbench.relationshipHint'))))
 
           profileFields.push(h('div', { key: 'characterType', className: 'pw-field' },
             h('label', { htmlFor: 'pw-character-type' },
               h('span', null, t('workbench.characterTypeLabel'))),
-            h('select', {
+            h(OptionCombo, {
               id: 'pw-character-type',
-              className: 'pw-input',
-              disabled: locked,
               value: draft.characterType,
-              onChange: (event) => {
+              options: CHARACTER_TYPE_OPTIONS,
+              placeholder: t('workbench.characterTypePlaceholder'),
+              maxLength: LIMITS.characterType,
+              disabled: locked,
+              t,
+              onChange: (value) => {
                 clearFieldMessages()
-                setDraft(current => ({ ...current, characterType: event.target.value }))
+                setDraft(current => ({ ...current, characterType: value }))
               },
-            },
-            CHARACTER_TYPE_OPTIONS.map(([value, labelKey]) => h('option', { key: value, value }, t(labelKey)))),
+            }),
             h('p', { className: 'pw-hint' }, t('workbench.characterTypeHint'))))
 
           profileFields.push(h('div', { key: 'identity', className: 'pw-field' },
@@ -3046,7 +3106,7 @@ window.__ModuleLoader__.load({
 
           const optionalFilledCount = [
             draft.avatar.length > 0,
-            draft.gender !== 'undisclosed',
+            draft.gender.length > 0 && draft.gender !== 'undisclosed',
             draft.identity.trim().length > 0,
             draft.description.trim().length > 0,
             draft.relationship.length > 0,
