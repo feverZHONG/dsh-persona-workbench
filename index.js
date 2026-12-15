@@ -12,6 +12,9 @@ const STATE_KEY = 'state'
 
 /** Request limits; the browser code enforces the same persona limits. */
 const MAX_BODY_BYTES = 64 * 1024
+const MAX_IMPORT_BODY_BYTES = 2 * 1024 * 1024
+const IMPORT_FORMAT = 'dsh-persona-workbench'
+const IMPORT_VERSION = 1
 const LIMITS = {
   name: 80,
   userAddress: 80,
@@ -29,6 +32,8 @@ const CONTEXT_ORDER = 90
 const ROUTES = {
   state: '/persona-workbench/state',
   save: '/persona-workbench/personas/save',
+  preview: '/persona-workbench/personas/preview',
+  import: '/persona-workbench/personas/import',
   delete: '/persona-workbench/personas/delete',
   select: '/persona-workbench/sessions/select',
 }
@@ -119,13 +124,13 @@ function sendMethodNotAllowed(res, allow) {
 }
 
 /** Collect a bounded request body as UTF-8 text; null when the ceiling is exceeded. */
-async function readBoundedBody(req) {
+async function readBoundedBody(req, limit = MAX_BODY_BYTES) {
   const chunks = []
   let size = 0
   for await (const chunk of req) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
     size += bytes.byteLength
-    if (size > MAX_BODY_BYTES) {
+    if (size > limit) {
       req.resume()
       return null
     }
@@ -145,11 +150,7 @@ function parseJsonBody(text) {
   return value
 }
 
-function parseSaveBody(body) {
-  const id = body.id === undefined || body.id === null ? undefined : body.id
-  if (id !== undefined && (typeof id !== 'string' || id.length === 0 || id.length > 100)) {
-    throw new ApiError(400, 'invalid-request', 'Persona id must be a non-empty string.')
-  }
+function parsePersonaFields(body, { requireStructuredFields = true } = {}) {
   if (typeof body.name !== 'string' || body.name.trim().length === 0) {
     throw new ApiError(400, 'name-required', 'Persona name is required.')
   }
@@ -157,17 +158,23 @@ function parseSaveBody(body) {
   if (name.length > LIMITS.name) {
     throw new ApiError(400, 'name-too-long', `Persona name must be at most ${LIMITS.name} characters.`)
   }
-  if (typeof body.userAddress !== 'string' || body.userAddress.trim().length === 0) {
+  if (body.userAddress !== undefined && body.userAddress !== null && typeof body.userAddress !== 'string') {
+    throw new ApiError(400, 'invalid-request', 'How the persona addresses the user must be a string.')
+  }
+  if (requireStructuredFields && (typeof body.userAddress !== 'string' || body.userAddress.trim().length === 0)) {
     throw new ApiError(400, 'user-address-required', 'How the persona addresses the user is required.')
   }
-  const userAddress = body.userAddress.trim()
+  const userAddress = typeof body.userAddress === 'string' ? body.userAddress.trim() : ''
   if (userAddress.length > LIMITS.userAddress) {
     throw new ApiError(400, 'user-address-too-long', `How the persona addresses the user must be at most ${LIMITS.userAddress} characters.`)
   }
-  if (typeof body.identity !== 'string' || body.identity.trim().length === 0) {
+  if (body.identity !== undefined && body.identity !== null && typeof body.identity !== 'string') {
+    throw new ApiError(400, 'invalid-request', 'Persona identity must be a string.')
+  }
+  if (requireStructuredFields && (typeof body.identity !== 'string' || body.identity.trim().length === 0)) {
     throw new ApiError(400, 'identity-required', 'Persona identity is required.')
   }
-  const identity = body.identity.trim()
+  const identity = typeof body.identity === 'string' ? body.identity.trim() : ''
   if (identity.length > LIMITS.identity) {
     throw new ApiError(400, 'identity-too-long', `Persona identity must be at most ${LIMITS.identity} characters.`)
   }
@@ -185,12 +192,43 @@ function parseSaveBody(body) {
   if (prompt.length > LIMITS.prompt) {
     throw new ApiError(400, 'prompt-too-long', `Persona instructions must be at most ${LIMITS.prompt} characters.`)
   }
+  return { name, userAddress, identity, description, prompt }
+}
+
+function parseSaveBody(body) {
+  const id = body.id === undefined || body.id === null ? undefined : body.id
+  if (id !== undefined && (typeof id !== 'string' || id.length === 0 || id.length > 100)) {
+    throw new ApiError(400, 'invalid-request', 'Persona id must be a non-empty string.')
+  }
+  const fields = parsePersonaFields(body)
   const expectedRevision = body.expectedRevision
   if (expectedRevision !== undefined && expectedRevision !== null
     && (!Number.isInteger(expectedRevision) || expectedRevision < 1)) {
     throw new ApiError(400, 'invalid-request', 'Persona revision must be a positive integer.')
   }
-  return { id, name, userAddress, identity, description, prompt, expectedRevision: expectedRevision ?? undefined }
+  return { id, ...fields, expectedRevision: expectedRevision ?? undefined }
+}
+
+function parseImportBody(body) {
+  if (body.format !== IMPORT_FORMAT || body.version !== IMPORT_VERSION) {
+    throw new ApiError(400, 'invalid-import', 'Unsupported persona import format or version.')
+  }
+  if (!Array.isArray(body.personas) || body.personas.length === 0) {
+    throw new ApiError(400, 'invalid-import', 'The import file does not contain any personas.')
+  }
+  return body.personas.map((candidate, index) => {
+    if (!isRecord(candidate)) {
+      throw new ApiError(400, 'invalid-import', `Persona ${index + 1} must be an object.`)
+    }
+    try {
+      return parsePersonaFields(candidate, { requireStructuredFields: false })
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw new ApiError(400, error.code, `Persona ${index + 1}: ${error.message}`)
+      }
+      throw error
+    }
+  })
 }
 
 function parseDeleteBody(body) {
@@ -311,6 +349,39 @@ export async function apply(ctx) {
     return done.then(() => savedId)
   }
 
+  function importPersonas(inputs) {
+    const now = new Date().toISOString()
+    let result
+    const done = mutate((current) => {
+      const taken = new Set(current.personas.map(persona => persona.name.toLowerCase()))
+      const imported = []
+      const skippedNames = []
+      for (const input of inputs) {
+        const key = input.name.toLowerCase()
+        if (taken.has(key)) {
+          skippedNames.push(input.name)
+          continue
+        }
+        taken.add(key)
+        imported.push({
+          id: randomUUID(),
+          name: input.name,
+          userAddress: input.userAddress,
+          identity: input.identity,
+          description: input.description,
+          prompt: input.prompt,
+          revision: 1,
+          createdAt: now,
+          updatedAt: now,
+        })
+      }
+      result = { importedCount: imported.length, skippedNames }
+      if (imported.length === 0) return current
+      return { personas: [...current.personas, ...imported], selections: current.selections }
+    })
+    return done.then(() => result)
+  }
+
   function deletePersona(id) {
     return mutate((current) => {
       if (!current.personas.some(persona => persona.id === id)) {
@@ -366,7 +437,8 @@ export async function apply(ctx) {
     return peer?.principal?.kind === 'owner'
   }
 
-  function registerPostRoute(path, handle) {
+  function registerPostRoute(path, handle, options = {}) {
+    const maxBodyBytes = options.maxBodyBytes ?? MAX_BODY_BYTES
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact',
       auth: 'required',
@@ -388,7 +460,7 @@ export async function apply(ctx) {
           }
           let text
           try {
-            text = await readBoundedBody(req)
+            text = await readBoundedBody(req, maxBodyBytes)
           } catch {
             sendJson(res, 400, { code: 'invalid-request', message: 'Request body unreadable.' })
             return
@@ -433,6 +505,12 @@ export async function apply(ctx) {
     const savedPersonaId = await savePersona(parseSaveBody(body))
     return { savedPersonaId }
   })
+  registerPostRoute(ROUTES.preview, async (body) => {
+    return { text: personaContextText(parsePersonaFields(body)) }
+  })
+  registerPostRoute(ROUTES.import, async (body) => {
+    return await importPersonas(parseImportBody(body))
+  }, { maxBodyBytes: MAX_IMPORT_BODY_BYTES })
   registerPostRoute(ROUTES.delete, async (body) => {
     await deletePersona(parseDeleteBody(body))
   })

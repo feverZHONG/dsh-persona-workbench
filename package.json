@@ -1,9 +1,9 @@
 {
   "name": "@local/persona-workbench",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
-  "description": "Role persona workbench with required name, address, and identity fields, a left-sidebar entry, per-session quick toolbar, and compaction-safe dynamic context.",
+  "description": "Role persona workbench with required name, address, and identity fields, injected-context preview, JSON import/export, a left-sidebar entry, per-session quick toolbar, and compaction-safe dynamic context.",
   "license": "MIT",
   "exports": {
     ".": "./index.js",

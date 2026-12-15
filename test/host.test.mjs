@@ -3,6 +3,8 @@ import { apply } from '../index.js'
 
 const STATE = '/persona-workbench/state'
 const SAVE = '/persona-workbench/personas/save'
+const PREVIEW = '/persona-workbench/personas/preview'
+const IMPORT = '/persona-workbench/personas/import'
 const DELETE = '/persona-workbench/personas/delete'
 const SELECT = '/persona-workbench/sessions/select'
 
@@ -94,9 +96,11 @@ function requestAs(route, method, body, peer) {
 const rt = await createRuntime(undefined)
 const stateRoute = rt.routes.get(STATE)
 const saveRoute = rt.routes.get(SAVE)
+const previewRoute = rt.routes.get(PREVIEW)
+const importRoute = rt.routes.get(IMPORT)
 const deleteRoute = rt.routes.get(DELETE)
 const selectRoute = rt.routes.get(SELECT)
-assert.ok(stateRoute && saveRoute && deleteRoute && selectRoute)
+assert.ok(stateRoute && saveRoute && previewRoute && importRoute && deleteRoute && selectRoute)
 assert.equal(rt.contexts.length, 1)
 const context = rt.contexts[0]
 assert.equal(context.name, 'persona-workbench:persona')
@@ -152,6 +156,14 @@ assert.equal(textFor('s1').includes('Persona identity: code reviewer'), true)
 assert.equal(textFor('s1').includes('Address the user as: colleague'), true)
 assert.equal(textFor('s2'), '')
 assert.equal(textFor('s1'), context.text({ session: { id: 's1' } }))
+
+// The preview route must produce exactly the text the runtime context injects.
+result = await request(previewRoute, 'POST', { name: 'Reviewer', userAddress: 'colleague', identity: 'code reviewer', description: 'Finds risks', prompt: 'You review code calmly.' })
+assert.equal(result.status, 200)
+assert.equal(result.body.text, textFor('s1'))
+result = await request(previewRoute, 'POST', { name: 'Bad preview', userAddress: 'you', prompt: 'x' })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'identity-required')
 
 // Update in place: the same session selection now reads the new prompt and metadata.
 result = await request(saveRoute, 'POST', { id: reviewer.id, name: 'Reviewer', userAddress: 'boss', identity: 'senior code reviewer', description: 'Finds risks', prompt: 'You review code with fresh eyes.' })
@@ -212,6 +224,66 @@ assert.deepEqual(concurrent.map(item => item.status), [200, 200])
 result = await request(stateRoute, 'GET')
 assert.deepEqual(result.body.personas.map(p => p.name).sort(), ['Analyst', 'Architect', 'Editor'])
 
+// Import merges new personas atomically and skips names that already exist.
+result = await request(importRoute, 'POST', {
+  format: 'dsh-persona-workbench',
+  version: 1,
+  personas: [
+    { name: 'Editor', userAddress: 'author', identity: 'duplicate editor', prompt: 'Should be skipped.' },
+    { name: 'Imported One', userAddress: 'friend', identity: 'imported helper', description: 'Imported', prompt: 'You are imported.' },
+    { name: 'imported one', userAddress: 'friend', identity: 'duplicate in file', prompt: 'Should be skipped too.' },
+    { name: 'Imported Two', userAddress: 'friend', identity: 'second imported helper', prompt: 'Second imported.' },
+  ],
+})
+assert.equal(result.status, 200)
+assert.equal(result.body.importedCount, 2)
+assert.deepEqual(result.body.skippedNames, ['Editor', 'imported one'])
+assert.equal(result.body.personas.some(p => p.name === 'Imported One'), true)
+assert.equal(result.body.personas.some(p => p.name === 'Imported Two'), true)
+const importedOne = result.body.personas.find(p => p.name === 'Imported One')
+assert.ok(importedOne.id.length > 0)
+assert.equal(importedOne.revision, 1)
+assert.equal(importedOne.userAddress, 'friend')
+assert.equal(importedOne.identity, 'imported helper')
+result = await request(selectRoute, 'POST', { sessionId: 's3', personaId: importedOne.id })
+assert.equal(result.status, 200)
+assert.equal(textFor('s3').includes('Persona identity: imported helper'), true)
+assert.equal(textFor('s3').includes('You are imported.'), true)
+
+// A malformed entry rejects the whole import and leaves no partial inserts.
+result = await request(importRoute, 'POST', {
+  format: 'dsh-persona-workbench',
+  version: 1,
+  personas: [
+    { name: 'Should Not Land', userAddress: 'you', identity: 'valid', prompt: 'x' },
+    { name: 'Broken Import', userAddress: 'you', identity: 'x', prompt: ' ' },
+  ],
+})
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'prompt-required')
+result = await request(stateRoute, 'GET')
+assert.equal(result.body.personas.some(p => p.name === 'Should Not Land'), false)
+
+// Wrong envelope version is refused.
+result = await request(importRoute, 'POST', {
+  format: 'dsh-persona-workbench',
+  version: 2,
+  personas: [{ name: 'Wrong', userAddress: 'you', identity: 'x', prompt: 'x' }],
+})
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'invalid-import')
+
+// Legacy entries without required structured fields can still be imported.
+result = await request(importRoute, 'POST', {
+  format: 'dsh-persona-workbench',
+  version: 1,
+  personas: [{ name: 'Imported Legacy', prompt: 'Legacy import.' }],
+})
+assert.equal(result.status, 200)
+const importedLegacy = result.body.personas.find(p => p.name === 'Imported Legacy')
+assert.equal(importedLegacy.userAddress, '')
+assert.equal(importedLegacy.identity, '')
+
 // Validation and access control.
 result = await request(saveRoute, 'POST', { name: 'Too long', userAddress: 'you', identity: 'reviewer', prompt: 'x' }, { contentType: 'text/plain' })
 assert.equal(result.status, 415)
@@ -254,5 +326,21 @@ result = await request(legacy.routes.get(SAVE), 'POST', {
 assert.equal(result.status, 200)
 assert.equal(legacy.contexts[0].text({ session: { id: 's9' } }).includes('Persona identity: legacy helper'), true)
 assert.equal(legacy.contexts[0].text({ session: { id: 's9' } }).includes('Address the user as: you'), true)
+
+// Import accepts payloads larger than the normal 64 KB request limit.
+const largeRuntime = await createRuntime(undefined)
+const largePrompt = 'x'.repeat(15_000)
+result = await request(largeRuntime.routes.get(IMPORT), 'POST', {
+  format: 'dsh-persona-workbench',
+  version: 1,
+  personas: Array.from({ length: 5 }, (_, index) => ({
+    name: `Large ${index}`,
+    userAddress: 'you',
+    identity: 'large persona',
+    prompt: largePrompt,
+  })),
+})
+assert.equal(result.status, 200)
+assert.equal(result.body.importedCount, 5)
 
 console.log('host tests passed')

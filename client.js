@@ -9,6 +9,9 @@ window.__ModuleLoader__.load({
     const PANEL_ID = 'persona-workbench'
     const BASE = 'persona-workbench'
     const LIMITS = { name: 80, userAddress: 80, identity: 240, description: 240, prompt: 16000 }
+    const EXPORT_FORMAT = 'dsh-persona-workbench'
+    const EXPORT_VERSION = 1
+    const IMPORT_MAX_BYTES = 2 * 1024 * 1024
     const EMPTY_DRAFT = { name: '', userAddress: '', identity: '', description: '', prompt: '' }
     function draftFromPersona(persona) {
       return {
@@ -62,6 +65,18 @@ window.__ModuleLoader__.load({
       'workbench.promptLabel': '人设内容',
       'workbench.promptPlaceholder': '描述角色的身份、语气、关注点、行为方式和边界……',
       'workbench.promptHint': '将作为动态上下文注入当前会话；上下文压缩后会自动重新生效。',
+      'workbench.preview': '预览注入内容',
+      'workbench.previewing': '正在生成预览…',
+      'workbench.previewTitle': '最终注入内容预览',
+      'workbench.previewClose': '关闭预览',
+      'workbench.previewHint': '这是当前表单保存后，会话下一次请求时收到的动态上下文（包含固定安全边界）。',
+      'workbench.import': '导入 JSON',
+      'workbench.importing': '导入中…',
+      'workbench.importTitle': '从 JSON 文件导入人设；同名项会跳过',
+      'workbench.export': '导出 JSON',
+      'workbench.exportTitle': '导出已保存的全部人设（不含草稿与会话选择）',
+      'workbench.imported': '已导入 {count} 个人设；跳过 {skipped} 个同名项。',
+      'workbench.exported': '已导出 {count} 个人设。',
       'workbench.save': '保存',
       'workbench.saving': '保存中…',
       'workbench.discard': '放弃修改',
@@ -100,6 +115,9 @@ window.__ModuleLoader__.load({
       'error.identityTooLong': '身份过长。',
       'error.descriptionTooLong': '说明过长。',
       'error.promptTooLong': '人设内容过长。',
+      'error.importInvalidJson': '导入文件不是有效的 JSON。',
+      'error.importInvalid': '导入文件格式不正确，或其中的人设字段不完整。',
+      'error.payloadTooLarge': '请求内容过大。',
       'error.nameTaken': '已存在同名的人设。',
       'error.conflict': '该人设已在其他标签页更新，请放弃当前修改后重新编辑。',
       'error.personaNotFound': '该人设已不存在。',
@@ -137,6 +155,18 @@ window.__ModuleLoader__.load({
       'workbench.promptLabel': 'Persona instructions',
       'workbench.promptPlaceholder': 'Describe the role, voice, focus, behavior, and boundaries…',
       'workbench.promptHint': 'Injected as dynamic context for this session and restored automatically after compaction.',
+      'workbench.preview': 'Preview injected context',
+      'workbench.previewing': 'Generating preview…',
+      'workbench.previewTitle': 'Final injected context preview',
+      'workbench.previewClose': 'Close preview',
+      'workbench.previewHint': 'This is the dynamic context the session receives on its next request after the current form is saved, including the fixed safety boundary.',
+      'workbench.import': 'Import JSON',
+      'workbench.importing': 'Importing…',
+      'workbench.importTitle': 'Import personas from a JSON file; existing names are skipped',
+      'workbench.export': 'Export JSON',
+      'workbench.exportTitle': 'Export all saved personas (excludes drafts and session selections)',
+      'workbench.imported': 'Imported {count} persona(s); skipped {skipped} with an existing name.',
+      'workbench.exported': 'Exported {count} persona(s).',
       'workbench.save': 'Save',
       'workbench.saving': 'Saving…',
       'workbench.discard': 'Discard changes',
@@ -175,6 +205,9 @@ window.__ModuleLoader__.load({
       'error.identityTooLong': 'The identity is too long.',
       'error.descriptionTooLong': 'The description is too long.',
       'error.promptTooLong': 'The persona instructions are too long.',
+      'error.importInvalidJson': 'The import file is not valid JSON.',
+      'error.importInvalid': 'The import file is not a valid persona-workbench JSON file, or a persona is missing required fields.',
+      'error.payloadTooLarge': 'The request is too large.',
       'error.nameTaken': 'A persona with this name already exists.',
       'error.conflict': 'This persona was updated elsewhere. Discard your changes and reopen it.',
       'error.personaNotFound': 'This persona no longer exists.',
@@ -196,13 +229,15 @@ window.__ModuleLoader__.load({
       'identity-too-long': 'error.identityTooLong',
       'description-too-long': 'error.descriptionTooLong',
       'prompt-too-long': 'error.promptTooLong',
+      'invalid-import': 'error.importInvalid',
+      'import-invalid-json': 'error.importInvalidJson',
       'name-taken': 'error.nameTaken',
       conflict: 'error.conflict',
       'persona-not-found': 'error.personaNotFound',
       'invalid-request': 'error.invalidRequest',
       'session-required': 'error.sessionRequired',
       forbidden: 'error.forbidden',
-      'payload-too-large': 'error.generic',
+      'payload-too-large': 'error.payloadTooLarge',
       'unsupported-media-type': 'error.generic',
       internal: 'error.generic',
       network: 'error.network',
@@ -233,13 +268,14 @@ window.__ModuleLoader__.load({
       const selections = payload && typeof payload.selections === 'object' && payload.selections !== null
         ? payload.selections
         : {}
-      return {
-        personas,
-        selections,
-        ...(payload && typeof payload.savedPersonaId === 'string'
-          ? { savedPersonaId: payload.savedPersonaId }
-          : {}),
+      const normalized = { personas, selections }
+      if (payload && typeof payload.savedPersonaId === 'string') normalized.savedPersonaId = payload.savedPersonaId
+      if (payload && typeof payload.text === 'string') normalized.text = payload.text
+      if (payload && Number.isInteger(payload.importedCount)) normalized.importedCount = payload.importedCount
+      if (payload && Array.isArray(payload.skippedNames)) {
+        normalized.skippedNames = payload.skippedNames.filter(name => typeof name === 'string')
       }
+      return normalized
     }
 
     function createWorkbenchStore() {
@@ -326,7 +362,7 @@ window.__ModuleLoader__.load({
             headers: { 'content-type': 'application/json', accept: 'application/json' },
             body: JSON.stringify(body),
           })
-          const { savedPersonaId, ...nextState } = payload
+          const nextState = { personas: payload.personas, selections: payload.selections }
           update({ status: 'ready', ...nextState, error: null })
           if (channel !== null) channel.postMessage({ type: 'changed' })
           return payload
@@ -346,6 +382,12 @@ window.__ModuleLoader__.load({
         load,
         refresh,
         savePersona: (input) => mutate(`${BASE}/personas/save`, input),
+        previewPersona: (input) => request(`${BASE}/personas/preview`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify(input),
+        }),
+        importPersonas: (input) => mutate(`${BASE}/personas/import`, input),
         deletePersona: (id) => mutate(`${BASE}/personas/delete`, { id }),
         selectPersona: (sessionId, personaId) => mutate(`${BASE}/sessions/select`, { sessionId, personaId }),
         focusPersona: (personaId) => {
@@ -371,6 +413,7 @@ window.__ModuleLoader__.load({
 .pw-content { max-width:calc(960px + 2 * clamp(24px, 4vw, 48px)); margin:0 auto; padding:28px clamp(24px, 4vw, 48px) 48px; box-sizing:border-box; min-height:100%; }
 .pw-heading { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:24px; }
 .pw-headingText { min-width:0; }
+.pw-pageMessages { display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
 .pw-heading h1 { margin:0; font-size:20px; line-height:28px; font-weight:500; }
 .pw-subtitle { margin:8px 0 0; max-width:760px; color:var(--dsw-alias-label-secondary); font-size:13px; line-height:1.7; }
 .pw-grid { display:grid; grid-template-columns:minmax(220px, 300px) minmax(0, 1fr); gap:24px; align-items:start; }
@@ -402,6 +445,10 @@ window.__ModuleLoader__.load({
 .pw-input:disabled, .pw-textarea:disabled { opacity:.6; cursor:default; }
 .pw-textarea { min-height:240px; resize:vertical; line-height:1.7; }
 .pw-hint { margin:0; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-preview { display:flex; flex-direction:column; gap:8px; padding:12px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-base); }
+.pw-previewHeader { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.pw-previewHeader h3 { margin:0; font-size:13px; line-height:20px; font-weight:500; }
+.pw-previewBody { margin:0; padding:10px; max-height:280px; overflow:auto; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
 .pw-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .pw-btn { display:inline-flex; align-items:center; justify-content:center; height:32px; padding:0 12px; box-sizing:border-box; border:1px solid var(--dsw-alias-border-l2); border-radius:8px; background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; line-height:20px; cursor:pointer; white-space:nowrap; }
 .pw-btn:hover:not(:disabled) { background:var(--dsw-alias-bg-layer-2); }
@@ -545,7 +592,7 @@ window.__ModuleLoader__.load({
     }
 
     function PersonaWorkbenchPage(props) {
-      const { usePersonaWorkbench, savePersona, deletePersona, retryLoad, clearFocusPersona, t } = props
+      const { usePersonaWorkbench, savePersona, previewPersona, importPersonas, deletePersona, retryLoad, clearFocusPersona, t } = props
       const state = usePersonaWorkbench(snapshot => snapshot)
       const { status, personas, selections, pending, focusPersonaId } = state
       const [selectedId, setSelectedId] = useState(workbenchDraftMemory.selectedId)
@@ -557,8 +604,10 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(null)
       const [actionError, setActionError] = useState(null)
       const [notice, setNotice] = useState(null)
+      const [previewText, setPreviewText] = useState(null)
       const confirmCancelRef = useRef(null)
       const deleteButtonRef = useRef(null)
+      const fileInputRef = useRef(null)
       const focusDeleteAfterCancelRef = useRef(false)
 
       const selected = creating || selectedId === null
@@ -578,6 +627,10 @@ window.__ModuleLoader__.load({
         workbenchDraftMemory.draft = draft
         workbenchDraftMemory.baseRevision = baseRevision
       }, [selectedId, creating, draft, baseRevision])
+
+      useEffect(() => {
+        setPreviewText(null)
+      }, [selectedId, creating, draft])
 
       useEffect(() => {
         if (!dirty) return
@@ -803,6 +856,116 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const handlePreview = async () => {
+        if (busy !== null) return
+        const name = draft.name.trim()
+        const userAddress = draft.userAddress.trim()
+        const identity = draft.identity.trim()
+        const prompt = draft.prompt.trim()
+        if (name.length === 0) {
+          setActionError(errorWithCode('name-required'))
+          return
+        }
+        if (userAddress.length === 0) {
+          setActionError(errorWithCode('user-address-required'))
+          return
+        }
+        if (identity.length === 0) {
+          setActionError(errorWithCode('identity-required'))
+          return
+        }
+        if (prompt.length === 0) {
+          setActionError(errorWithCode('prompt-required'))
+          return
+        }
+        setPreviewText(null)
+        setBusy('preview')
+        setActionError(null)
+        setNotice(null)
+        try {
+          const payload = await previewPersona({
+            name,
+            userAddress,
+            identity,
+            description: draft.description.trim(),
+            prompt,
+          })
+          if (typeof payload.text !== 'string') {
+            setActionError(errorWithCode('generic'))
+            return
+          }
+          setPreviewText(payload.text)
+        } catch (error) {
+          setActionError(error)
+        } finally {
+          setBusy(null)
+        }
+      }
+
+      const handleImportFile = async (event) => {
+        const input = event.target
+        const file = input.files && input.files[0]
+        input.value = ''
+        if (!file || busy !== null) return
+        setActionError(null)
+        setNotice(null)
+        if (file.size > IMPORT_MAX_BYTES) {
+          setActionError(errorWithCode('payload-too-large'))
+          return
+        }
+        setBusy('import')
+        try {
+          let payload
+          try {
+            const text = (await file.text()).replace(/^\uFEFF/, '')
+            payload = JSON.parse(text)
+          } catch {
+            setActionError(errorWithCode('import-invalid-json'))
+            return
+          }
+          if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
+            setActionError(errorWithCode('invalid-import'))
+            return
+          }
+          const result = await importPersonas(payload)
+          const count = Number.isInteger(result.importedCount) ? result.importedCount : 0
+          const skipped = Array.isArray(result.skippedNames) ? result.skippedNames.length : 0
+          setNotice(t('workbench.imported', { count, skipped }))
+        } catch (error) {
+          setActionError(error)
+        } finally {
+          setBusy(null)
+        }
+      }
+
+      const handleExportJson = () => {
+        if (personas.length === 0 || busy !== null || pending > 0) return
+        const payload = {
+          format: EXPORT_FORMAT,
+          version: EXPORT_VERSION,
+          exportedAt: new Date().toISOString(),
+          personas: personas.map(persona => ({
+            name: persona.name,
+            userAddress: persona.userAddress,
+            identity: persona.identity,
+            description: persona.description,
+            prompt: persona.prompt,
+          })),
+        }
+        const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], { type: 'application/json' })
+        const url = URL.createObjectURL(blob)
+        const anchor = document.createElement('a')
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+        anchor.href = url
+        anchor.download = `persona-workbench-${stamp}.json`
+        document.body.appendChild(anchor)
+        anchor.click()
+        anchor.remove()
+        window.setTimeout(() => URL.revokeObjectURL(url), 0)
+        setActionError(null)
+        setNotice(t('workbench.exported', { count: personas.length }))
+      }
+
       const handleDeleteClick = () => {
         if (selected === undefined || busy !== null) return
         setLeaveTarget(null)
@@ -854,16 +1017,40 @@ window.__ModuleLoader__.load({
         setConfirmDelete(false)
       }
 
+      const headerDisabled = status !== 'ready' || busy !== null || pending > 0
       const header = h('header', { className: 'pw-heading' },
         h('div', { className: 'pw-headingText' },
           h('h1', null, t('workbench.title')),
           h('p', { className: 'pw-subtitle' }, t('workbench.subtitle'))),
-        h('button', {
-          type: 'button',
-          className: 'pw-btn pw-btnPrimary',
-          disabled: status !== 'ready' || busy !== null || pending > 0 || creating,
-          onClick: requestNew,
-        }, t('workbench.new')))
+        h('div', { className: 'pw-actions' },
+          h('button', {
+            type: 'button',
+            className: 'pw-btn',
+            disabled: headerDisabled,
+            title: t('workbench.importTitle'),
+            onClick: () => { if (fileInputRef.current !== null) fileInputRef.current.click() },
+          }, busy === 'import' ? t('workbench.importing') : t('workbench.import')),
+          h('button', {
+            type: 'button',
+            className: 'pw-btn',
+            disabled: headerDisabled || personas.length === 0,
+            title: t('workbench.exportTitle'),
+            onClick: handleExportJson,
+          }, t('workbench.export')),
+          h('button', {
+            type: 'button',
+            className: 'pw-btn pw-btnPrimary',
+            disabled: headerDisabled || creating,
+            onClick: requestNew,
+          }, t('workbench.new')),
+          h('input', {
+            ref: fileInputRef,
+            type: 'file',
+            accept: 'application/json,.json',
+            style: { display: 'none' },
+            disabled: headerDisabled,
+            onChange: (event) => { void handleImportFile(event) },
+          })))
 
       let body
       if (status === 'loading' || status === 'error') {
@@ -912,11 +1099,12 @@ window.__ModuleLoader__.load({
         if (creating || selected !== undefined) {
           const title = creating ? t('workbench.newTitle') : t('workbench.editTitle')
           const locked = busy !== null || pending > 0
-          const canSave = !locked && dirty
-            && draft.name.trim().length > 0
+          const requiredFieldsReady = draft.name.trim().length > 0
             && draft.userAddress.trim().length > 0
             && draft.identity.trim().length > 0
             && draft.prompt.trim().length > 0
+          const canSave = !locked && dirty && requiredFieldsReady
+          const canPreview = !locked && requiredFieldsReady
           const editorChildren = []
 
           if (leaveTarget !== null) {
@@ -1035,6 +1223,20 @@ window.__ModuleLoader__.load({
             }),
             h('p', { className: 'pw-hint' }, t('workbench.promptHint'))))
 
+          if (previewText !== null) {
+            editorChildren.push(h('div', { key: 'previewPanel', className: 'pw-preview', role: 'region', 'aria-label': t('workbench.previewTitle') },
+              h('div', { className: 'pw-previewHeader' },
+                h('h3', null, t('workbench.previewTitle')),
+                h('button', {
+                  type: 'button',
+                  className: 'pw-link',
+                  disabled: locked,
+                  onClick: () => { setPreviewText(null) },
+                }, t('workbench.previewClose'))),
+              h('pre', { className: 'pw-previewBody' }, previewText),
+              h('p', { className: 'pw-hint' }, t('workbench.previewHint'))))
+          }
+
           if (confirmDelete && !creating && selected !== undefined) {
             editorChildren.push(h('div', {
               key: 'deleteConfirm',
@@ -1072,6 +1274,13 @@ window.__ModuleLoader__.load({
                 disabled: !canSave,
                 onClick: () => { void handleSave() },
               }, busy === 'save' ? t('workbench.saving') : t('workbench.save')),
+              h('button', {
+                key: 'preview',
+                type: 'button',
+                className: 'pw-btn',
+                disabled: !canPreview,
+                onClick: () => { void handlePreview() },
+              }, busy === 'preview' ? t('workbench.previewing') : t('workbench.preview')),
               h('button', {
                 key: 'discard',
                 type: 'button',
@@ -1119,10 +1328,15 @@ window.__ModuleLoader__.load({
         body = h('div', { className: 'pw-grid' }, listPane, editor)
       }
 
+      const pageMessages = !creating && selected === undefined && (actionError !== null || notice !== null)
+        ? h('div', { className: 'pw-pageMessages' },
+          actionError !== null ? h('div', { key: 'pageError', className: 'pw-alert', role: 'alert' }, describeError(actionError, t)) : null,
+          notice !== null ? h('div', { key: 'pageNotice', className: 'pw-notice', role: 'status' }, notice) : null)
+        : null
       return h('div', { className: 'pw-page' },
         h('style', null, CSS),
         h('div', { className: 'pw-scroll' },
-          h('div', { className: 'pw-content' }, header, body)))
+          h('div', { className: 'pw-content' }, header, pageMessages, body)))
     }
 
     function apply(ctx) {
@@ -1172,6 +1386,8 @@ window.__ModuleLoader__.load({
         inject: () => ({
           hooks: { personaWorkbench: store.source },
           savePersona: store.savePersona,
+          previewPersona: store.previewPersona,
+          importPersonas: store.importPersonas,
           deletePersona: store.deletePersona,
           retryLoad: store.load,
           clearFocusPersona: store.clearFocusPersona,
