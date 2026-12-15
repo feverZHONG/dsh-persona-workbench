@@ -29,6 +29,7 @@
 
     const IMPORT_FIELD_DEFS = [
       { field: 'name', label: 'workbench.nameLabel', kind: 'text', required: true, maxLength: LIMITS.name },
+      { field: 'origin', label: 'workbench.originLabel', kind: 'text', maxLength: LIMITS.origin },
       { field: 'userAddress', label: 'workbench.userAddressLabel', kind: 'text', required: true, maxLength: LIMITS.userAddress },
       { field: 'prompt', label: 'workbench.promptLabel', kind: 'textarea', required: true, maxLength: LIMITS.prompt, tall: true },
       { field: 'species', label: 'workbench.speciesLabel', kind: 'text', maxLength: LIMITS.species },
@@ -103,7 +104,8 @@
         const required = definition.required === true ? ' (required)' : ''
         const maxLength = typeof definition.maxLength === 'number' ? ` (max ${definition.maxLength} chars)` : ''
         const catchAll = definition.field === 'prompt' ? ' (catch-all ONLY for persona-relevant details not captured by another field; do not repeat dedicated-field content)' : ''
-        return `${key}: ${t(definition.label)}${required}${maxLength}${catchAll}`
+        const origin = definition.field === 'origin' ? ' (only when explicitly stated in the source)' : ''
+        return `${key}: ${t(definition.label)}${required}${maxLength}${origin}${catchAll}`
       })
       fieldLabels.push(
         `birthday.year/month/day: ${t('workbench.birthdayYearLabel')}/${t('workbench.birthdayMonthLabel')}/${t('workbench.birthdayDayLabel')}`,

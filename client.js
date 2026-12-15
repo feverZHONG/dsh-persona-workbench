@@ -15,6 +15,7 @@ window.__ModuleLoader__.load({
 // build inlines it into client.js after stripping the export keywords.
 const LIMITS = {
   name: 80,
+  origin: 160,
   userAddress: 80,
   selfAddress: 80,
   identity: 240,
@@ -48,7 +49,7 @@ const LIMITS = {
 }
 
 const EXPORT_FORMAT = 'dsh-persona-workbench'
-const EXPORT_VERSION = 10
+const EXPORT_VERSION = 11
 const IMPORT_FORMAT = EXPORT_FORMAT
 const IMPORT_VERSION = EXPORT_VERSION
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024
@@ -86,7 +87,7 @@ const AI_ASSIST_FIELDS = [
 const AVATAR_MAX_BYTES = 256 * 1024
 const AVATAR_DATA_MAX = 400_000
 const CONTEXT_GROUP_FIELDS = {
-  identity: ['identity', 'species', 'title', 'aliases', 'gender', 'birthday'],
+  identity: ['identity', 'species', 'title', 'aliases', 'origin', 'gender', 'birthday'],
   appearance: ['appearance'],
   personality: ['personalitySurface', 'personalityCore'],
   abilities: ['abilities', 'weaknesses'],
@@ -165,6 +166,7 @@ function estimateContextTokens(text) {
     }
     const EMPTY_DRAFT = {
       name: '',
+      origin: '',
       userAddress: '',
       selfAddress: '',
       identity: '',
@@ -422,6 +424,11 @@ function estimateContextTokens(text) {
     function tagsToText(tags) {
       return Array.isArray(tags) ? tags.join(', ') : ''
     }
+    function personaOptionLabel(persona) {
+      const name = typeof persona.name === 'string' ? persona.name : ''
+      const origin = typeof persona.origin === 'string' ? persona.origin.trim() : ''
+      return origin.length > 0 ? `${name} · ${origin}` : name
+    }
     function uniqueCopyName(baseName, personas, suffix) {
       const taken = new Set(personas.map(persona => persona.name.toLowerCase()))
       for (let index = 1; index < 10000; index += 1) {
@@ -455,6 +462,7 @@ function estimateContextTokens(text) {
     function draftFromPersona(persona) {
       return {
         name: persona.name,
+        origin: typeof persona.origin === 'string' ? persona.origin : '',
         userAddress: typeof persona.userAddress === 'string' ? persona.userAddress : '',
         selfAddress: typeof persona.selfAddress === 'string' ? persona.selfAddress : '',
         identity: typeof persona.identity === 'string' ? persona.identity : '',
@@ -496,6 +504,7 @@ function estimateContextTokens(text) {
     }
     function sameDraft(a, b) {
       return a.name === b.name
+        && a.origin === b.origin
         && a.userAddress === b.userAddress
         && a.selfAddress === b.selfAddress
         && a.identity === b.identity
@@ -534,6 +543,7 @@ function estimateContextTokens(text) {
 
     const PERSONA_JSON_TEMPLATE = {
       name: 'Lia',
+      origin: 'Example Work',
       userAddress: 'you',
       selfAddress: 'Lia',
       identity: 'friendly companion',
@@ -607,6 +617,7 @@ function estimateContextTokens(text) {
 
     const PROFILE_FIELD_ALIASES = makeNormalizedMap({
       name: ['name', 'nickname', '角色名字', '角色名', '名字', '昵称', '名称'],
+      origin: ['origin', 'source', 'work', 'workTitle', 'series', 'franchise', '原出处', '出处', '作品', '来源', '原作', '来自'],
       avatar: ['avatar', 'image', '角色头像', '头像', '形象'],
       gender: ['gender', 'sex', '角色性别', '性别'],
       species: ['species', 'race', '种族', '物种'],
@@ -871,7 +882,7 @@ function estimateContextTokens(text) {
       const partial = {}
       const filled = new Set()
       const stringFields = [
-        'name', 'userAddress', 'selfAddress', 'identity',
+        'name', 'origin', 'userAddress', 'selfAddress', 'identity',
         'species', 'title', 'aliases', 'appearance',
         'personalitySurface', 'personalityCore', 'abilities', 'weaknesses', 'likes', 'dislikes',
         'background', 'speechStyle', 'catchphrases', 'prompt', 'voice',
@@ -1004,7 +1015,7 @@ function estimateContextTokens(text) {
       let firstFieldSeen = false
       let currentField = null
       let currentLines = []
-      const singleLineFields = new Set(['name', 'userAddress', 'selfAddress', 'identity', 'species', 'title', 'aliases', 'gender', 'relationship', 'voice', 'blockEmoji', 'blockTime', 'favorite'])
+      const singleLineFields = new Set(['name', 'origin', 'userAddress', 'selfAddress', 'identity', 'species', 'title', 'aliases', 'gender', 'relationship', 'voice', 'blockEmoji', 'blockTime', 'favorite'])
       const flush = () => {
         if (currentField === null) return
         if (!Object.prototype.hasOwnProperty.call(fields, currentField)) fields[currentField] = []
@@ -1131,6 +1142,7 @@ function estimateContextTokens(text) {
 
     const IMPORT_FIELD_DEFS = [
       { field: 'name', label: 'workbench.nameLabel', kind: 'text', required: true, maxLength: LIMITS.name },
+      { field: 'origin', label: 'workbench.originLabel', kind: 'text', maxLength: LIMITS.origin },
       { field: 'userAddress', label: 'workbench.userAddressLabel', kind: 'text', required: true, maxLength: LIMITS.userAddress },
       { field: 'prompt', label: 'workbench.promptLabel', kind: 'textarea', required: true, maxLength: LIMITS.prompt, tall: true },
       { field: 'species', label: 'workbench.speciesLabel', kind: 'text', maxLength: LIMITS.species },
@@ -1205,7 +1217,8 @@ function estimateContextTokens(text) {
         const required = definition.required === true ? ' (required)' : ''
         const maxLength = typeof definition.maxLength === 'number' ? ` (max ${definition.maxLength} chars)` : ''
         const catchAll = definition.field === 'prompt' ? ' (catch-all ONLY for persona-relevant details not captured by another field; do not repeat dedicated-field content)' : ''
-        return `${key}: ${t(definition.label)}${required}${maxLength}${catchAll}`
+        const origin = definition.field === 'origin' ? ' (only when explicitly stated in the source)' : ''
+        return `${key}: ${t(definition.label)}${required}${maxLength}${origin}${catchAll}`
       })
       fieldLabels.push(
         `birthday.year/month/day: ${t('workbench.birthdayYearLabel')}/${t('workbench.birthdayMonthLabel')}/${t('workbench.birthdayDayLabel')}`,
@@ -1531,7 +1544,7 @@ function estimateContextTokens(text) {
     }
 
     const CHARACTER_CARD_EXTENSION_KEY = 'dsh-persona-workbench'
-    const CHARACTER_CARD_EXTENSION_VERSION = 2
+    const CHARACTER_CARD_EXTENSION_VERSION = 3
     const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
     function isCardRecord(value) {
@@ -1883,6 +1896,7 @@ function estimateContextTokens(text) {
       const sections = []
       pushCardLine(sections, 'Addresses the user as', draft.userAddress)
       pushCardLine(sections, 'Refers to itself as', draft.selfAddress)
+      pushCardLine(sections, 'Source', draft.origin)
       pushCardLine(sections, 'Identity', draft.identity)
       pushCardLine(sections, 'Species', draft.species)
       pushCardLine(sections, 'Title', draft.title)
@@ -1926,6 +1940,7 @@ function estimateContextTokens(text) {
     function characterCardExtensionPersona(draft, includeAvatar) {
       const fields = {
         name: draft.name,
+        origin: draft.origin,
         userAddress: draft.userAddress,
         selfAddress: draft.selfAddress,
         identity: draft.identity,
@@ -2562,6 +2577,11 @@ function estimateContextTokens(text) {
       'workbench.editTitle': '编辑角色人设',
       'workbench.nameLabel': '昵称',
       'workbench.namePlaceholder': '例如：莉娅',
+      'workbench.nameHint': '允许与其他角色重名；同名时可用原出处区分。',
+      'workbench.originLabel': '原出处',
+      'workbench.originPlaceholder': '例如：作品、系列或来源',
+      'workbench.originHint': '可选。用于区分同名角色；填写角色来自的作品、系列或来源。',
+      'workbench.originRow': '原出处：{origin}',
       'workbench.userAddressLabel': '称呼',
       'workbench.userAddressPlaceholder': '例如：老师、老板、你',
       'workbench.userAddressHint': '必填。角色会这样称呼你；上下文会要求只使用这个称呼。',
@@ -2753,7 +2773,7 @@ function estimateContextTokens(text) {
       'workbench.previewNearLimit': '接近或超过字段上限：{fields}',
       'workbench.import': '导入备份',
       'workbench.importing': '导入中…',
-      'workbench.importTitle': '从备份 JSON 合并人设；同名项会跳过',
+      'workbench.importTitle': '从备份 JSON 合并人设；完全相同的人设会跳过',
       'workbench.importProfile': '导入资料',
       'workbench.importProfileBusy': '解析中…',
       'workbench.importProfileTitle': '从 JSON / Markdown / TXT 或角色卡 JSON/PNG 生成新草稿',
@@ -2830,7 +2850,7 @@ function estimateContextTokens(text) {
       'workbench.aiAssistFieldRefineHint': '该字段当前有内容，将生成润色建议；默认不勾选，确认后才会替换。',
       'workbench.export': '导出 JSON',
       'workbench.exportTitle': '导出已保存的全部人设（不含草稿与会话选择）',
-      'workbench.imported': '已导入 {count} 个人设；跳过 {skipped} 个同名项。',
+      'workbench.imported': '已导入 {count} 个人设；跳过 {skipped} 个完全相同的人设。',
       'workbench.exported': '已导出 {count} 个人设。',
       'workbench.save': '保存',
       'workbench.saving': '保存中…',
@@ -2947,7 +2967,6 @@ function estimateContextTokens(text) {
       'error.aiFilesUnsupported': '仅支持 .json、.md、.markdown 或 .txt 文件。',
       'error.voiceTooLong': '角色声音名称过长。',
       'error.payloadTooLarge': '请求内容过大。',
-      'error.nameTaken': '已存在同名的人设。',
       'error.conflict': '该人设已在其他标签页更新，请放弃当前修改后重新编辑。',
       'error.personaNotFound': '该人设已不存在。',
       'error.invalidRequest': '请求内容无效。',
@@ -2991,6 +3010,11 @@ function estimateContextTokens(text) {
       'workbench.editTitle': 'Edit role persona',
       'workbench.nameLabel': 'Nickname',
       'workbench.namePlaceholder': 'For example: Lia',
+      'workbench.nameHint': 'Duplicate names are allowed; use the source to tell same-name personas apart.',
+      'workbench.originLabel': 'Source',
+      'workbench.originPlaceholder': 'For example: a work, series, or source',
+      'workbench.originHint': 'Optional. Distinguishes personas with the same name; enter the work, series, or source.',
+      'workbench.originRow': 'Source: {origin}',
       'workbench.userAddressLabel': 'Form of address',
       'workbench.userAddressPlaceholder': 'For example: teacher, boss, or you',
       'workbench.userAddressHint': 'Required. How the persona addresses you; the context requires this form only.',
@@ -3182,7 +3206,7 @@ function estimateContextTokens(text) {
       'workbench.previewNearLimit': 'Near or over field limits: {fields}',
       'workbench.import': 'Import backup',
       'workbench.importing': 'Importing…',
-      'workbench.importTitle': 'Import and merge personas from a backup JSON file; existing names are skipped',
+      'workbench.importTitle': 'Import and merge personas from a backup JSON file; exact duplicates are skipped',
       'workbench.importProfile': 'Import profile',
       'workbench.importProfileBusy': 'Reading…',
       'workbench.importProfileTitle': 'Generate a new draft from JSON, Markdown, TXT, or a character card JSON/PNG file',
@@ -3259,7 +3283,7 @@ function estimateContextTokens(text) {
       'workbench.aiAssistFieldRefineHint': 'This field already has content. AI will suggest a refinement; it is unchecked by default and replaces the field only after confirmation.',
       'workbench.export': 'Export JSON',
       'workbench.exportTitle': 'Export all saved personas (excludes drafts and session selections)',
-      'workbench.imported': 'Imported {count} persona(s); skipped {skipped} with an existing name.',
+      'workbench.imported': 'Imported {count} persona(s); skipped {skipped} exact duplicate(s).',
       'workbench.exported': 'Exported {count} persona(s).',
       'workbench.save': 'Save',
       'workbench.saving': 'Saving…',
@@ -3376,7 +3400,6 @@ function estimateContextTokens(text) {
       'error.aiFilesUnsupported': 'Only .json, .md, .markdown, and .txt files are supported.',
       'error.voiceTooLong': 'The character voice name is too long.',
       'error.payloadTooLarge': 'The request is too large.',
-      'error.nameTaken': 'A persona with this name already exists.',
       'error.conflict': 'This persona was updated elsewhere. Discard your changes and reopen it.',
       'error.personaNotFound': 'This persona no longer exists.',
       'error.invalidRequest': 'The request is not valid.',
@@ -3456,7 +3479,6 @@ function estimateContextTokens(text) {
       'ai-cancelled': 'error.aiCancelled',
       'ai-timeout': 'error.aiTimedOut',
       'ai-truncated': 'error.aiTruncated',
-      'name-taken': 'error.nameTaken',
       conflict: 'error.conflict',
       'persona-not-found': 'error.personaNotFound',
       'invalid-request': 'error.invalidRequest',
@@ -3696,6 +3718,7 @@ function estimateContextTokens(text) {
 .pw-rowTitle { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; line-height:20px; font-weight:500; }
 .pw-rowStar { color:var(--dsw-alias-state-warn-primary); }
 .pw-rowMeta { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+.pw-rowOrigin { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-label-secondary); font-size:11px; line-height:16px; }
 .pw-rowTags { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-brand-primary); font-size:11px; line-height:16px; }
 .pw-rowUsage { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
 .pw-editor { display:flex; flex-direction:column; gap:16px; padding:20px; min-width:0; }
@@ -3978,11 +4001,11 @@ function estimateContextTokens(text) {
           disabled,
           'aria-busy': disabled,
           'aria-label': t('toolbar.label'),
-          title: active === undefined ? t('toolbar.none') : active.name,
+          title: active === undefined ? t('toolbar.none') : personaOptionLabel(active),
           onChange: (event) => { applySelection(event.target.value === '' ? null : event.target.value) },
         },
         h('option', { value: '' }, t('toolbar.none')),
-        state.personas.map(persona => h('option', { key: persona.id, value: persona.id }, persona.name))))
+        state.personas.map(persona => h('option', { key: persona.id, value: persona.id }, personaOptionLabel(persona)))))
         if (disabled) {
           children.push(h('span', { key: 'switching', className: 'pw-toolbarStatus', role: 'status' }, t('toolbar.switching')))
         }
@@ -4737,8 +4760,24 @@ function estimateContextTokens(text) {
         field: 'name',
         labelKey: 'workbench.nameLabel',
         placeholderKey: 'workbench.namePlaceholder',
+        hintKey: 'workbench.nameHint',
         limit: LIMITS.name,
         required: true,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      coreFields.push(buildEditorTextField({
+        key: 'origin',
+        id: 'pw-origin',
+        field: 'origin',
+        labelKey: 'workbench.originLabel',
+        placeholderKey: 'workbench.originPlaceholder',
+        hintKey: 'workbench.originHint',
+        limit: LIMITS.origin,
         draft,
         locked,
         t,
@@ -5313,6 +5352,7 @@ function estimateContextTokens(text) {
       }))
 
       const optionalFilledCount = [
+        draft.origin.trim().length > 0,
         draft.avatar.length > 0,
         draft.gender.length > 0 && draft.gender !== 'undisclosed',
         draft.identity.trim().length > 0,
@@ -5565,6 +5605,7 @@ function estimateContextTokens(text) {
               : ''
           return [
             persona.name,
+            persona.origin,
             persona.userAddress,
             persona.selfAddress,
             persona.identity,
@@ -5822,6 +5863,7 @@ function estimateContextTokens(text) {
             id: selectedId === null ? undefined : selectedId,
             expectedRevision: baseRevision === null ? undefined : baseRevision,
             name,
+            origin: draft.origin.trim(),
             userAddress,
             selfAddress,
             identity,
@@ -5871,7 +5913,7 @@ function estimateContextTokens(text) {
           workbenchDraftMemory.draft = savedDraft
           workbenchDraftMemory.baseRevision = saved.revision
           workbenchDraftMemory.dirty = false
-          setNotice(t('workbench.saved', { name: saved.name }))
+          setNotice(t('workbench.saved', { name: personaOptionLabel(saved) }))
         } catch (error) {
           if (error && error.code === 'conflict') await refreshPersonas()
           setActionError(error)
@@ -5921,6 +5963,7 @@ function estimateContextTokens(text) {
         try {
           const payload = await previewPersona({
             name,
+            origin: draft.origin.trim(),
             userAddress,
             selfAddress,
             identity,
@@ -6709,6 +6752,7 @@ function estimateContextTokens(text) {
           exportedAt: new Date().toISOString(),
           personas: personas.map(persona => ({
             name: persona.name,
+            origin: persona.origin,
             userAddress: persona.userAddress,
             selfAddress: persona.selfAddress,
             identity: persona.identity,
@@ -6880,7 +6924,7 @@ function estimateContextTokens(text) {
 
       const handleDeleteConfirm = async () => {
         if (selected === undefined || busy !== null) return
-        const name = selected.name
+        const name = personaOptionLabel(selected)
         setBusy('delete')
         setActionError(null)
         setNotice(null)
@@ -7042,12 +7086,15 @@ function estimateContextTokens(text) {
               disabled: busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null || history !== null,
               onClick: () => { requestSelect(persona.id) },
             },
-            h('span', { className: 'pw-rowTitle', title: persona.name },
+            h('span', { className: 'pw-rowTitle', title: personaOptionLabel(persona) },
               typeof persona.avatar === 'string' && persona.avatar.length > 0
                 ? h('img', { className: 'pw-rowAvatarInline', src: persona.avatar, alt: '', 'aria-hidden': true })
                 : null,
               persona.favorite === true ? h('span', { className: 'pw-rowStar', 'aria-hidden': true }, '★ ') : null,
               persona.name),
+            typeof persona.origin === 'string' && persona.origin.length > 0
+              ? h('span', { className: 'pw-rowOrigin', title: persona.origin }, t('workbench.originRow', { origin: persona.origin }))
+              : null,
             h('span', { className: 'pw-rowMeta', title: summary }, summary),
             tags.length > 0 ? h('span', { className: 'pw-rowTags', title: tags.join(', ') }, tagSummary) : null,
             count > 0 ? h('span', { className: 'pw-rowUsage' }, t('workbench.usage', { count })) : null)
@@ -7668,7 +7715,7 @@ function estimateContextTokens(text) {
                 cancelDelete()
               },
             },
-              h('p', null, t('workbench.deleteConfirm', { name: selected.name })),
+              h('p', null, t('workbench.deleteConfirm', { name: personaOptionLabel(selected) })),
               dirty ? h('p', null, t('workbench.deleteConfirmDirty')) : null,
               h('div', { className: 'pw-actions' },
                 h('button', {
@@ -7941,6 +7988,7 @@ function estimateContextTokens(text) {
         requestPersonaSpeech,
         historyDraftFromEntry,
         historyDiff,
+        personaOptionLabel,
         normalizePayload,
         draftFromImportPreview,
         createWorkbenchStore,

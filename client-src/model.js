@@ -14,6 +14,7 @@
     }
     const EMPTY_DRAFT = {
       name: '',
+      origin: '',
       userAddress: '',
       selfAddress: '',
       identity: '',
@@ -271,6 +272,11 @@
     function tagsToText(tags) {
       return Array.isArray(tags) ? tags.join(', ') : ''
     }
+    function personaOptionLabel(persona) {
+      const name = typeof persona.name === 'string' ? persona.name : ''
+      const origin = typeof persona.origin === 'string' ? persona.origin.trim() : ''
+      return origin.length > 0 ? `${name} · ${origin}` : name
+    }
     function uniqueCopyName(baseName, personas, suffix) {
       const taken = new Set(personas.map(persona => persona.name.toLowerCase()))
       for (let index = 1; index < 10000; index += 1) {
@@ -304,6 +310,7 @@
     function draftFromPersona(persona) {
       return {
         name: persona.name,
+        origin: typeof persona.origin === 'string' ? persona.origin : '',
         userAddress: typeof persona.userAddress === 'string' ? persona.userAddress : '',
         selfAddress: typeof persona.selfAddress === 'string' ? persona.selfAddress : '',
         identity: typeof persona.identity === 'string' ? persona.identity : '',
@@ -345,6 +352,7 @@
     }
     function sameDraft(a, b) {
       return a.name === b.name
+        && a.origin === b.origin
         && a.userAddress === b.userAddress
         && a.selfAddress === b.selfAddress
         && a.identity === b.identity
@@ -383,6 +391,7 @@
 
     const PERSONA_JSON_TEMPLATE = {
       name: 'Lia',
+      origin: 'Example Work',
       userAddress: 'you',
       selfAddress: 'Lia',
       identity: 'friendly companion',

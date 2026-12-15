@@ -50,6 +50,7 @@ const {
   requestPersonaSpeech,
   historyDraftFromEntry,
   historyDiff,
+  personaOptionLabel,
   normalizePayload,
   draftFromImportPreview,
   createWorkbenchStore,
@@ -57,6 +58,7 @@ const {
 
 const template = parseProfileJson(JSON.stringify(PERSONA_JSON_TEMPLATE))
 assert.equal(template.draft.name, 'Lia')
+assert.equal(template.draft.origin, 'Example Work')
 assert.equal(template.draft.userAddress, 'you')
 assert.equal(template.draft.relationship, 'friend')
 assert.equal(template.draft.gender, 'undisclosed')
@@ -99,6 +101,7 @@ const aiShape = JSON.parse(aiPayload.schema)
 assert.equal(aiPayload.source, '角色资料')
 assert.deepEqual(Object.keys(aiShape), Object.keys(PERSONA_JSON_TEMPLATE))
 assert.equal(aiShape.name, '')
+assert.equal(aiShape.origin, '')
 assert.equal(aiShape.aliases, '')
 assert.equal(aiShape.background, '')
 assert.equal(aiShape.personalityCore, '')
@@ -112,6 +115,7 @@ assert.equal(aiPayload.schema.includes('Lia'), false)
 assert.equal(aiPayload.schema.includes('INTJ'), false)
 assert.equal(aiPayload.schema.includes('Alex'), false)
 assert.equal(aiPayload.guide.includes('name: workbench.nameLabel'), true)
+assert.equal(aiPayload.guide.includes('origin: workbench.originLabel (max 160 chars) (only when explicitly stated in the source)'), true)
 assert.equal(aiPayload.guide.includes('(required) (max 80 chars)'), true)
 assert.equal(aiPayload.guide.includes('(catch-all ONLY for persona-relevant details not captured by another field; do not repeat dedicated-field content)'), true)
 assert.equal(aiPayload.guide.includes('tags: workbench.tagsLabel'), true)
@@ -373,6 +377,7 @@ const sourcePngDataUrl = `data:image/png;base64,${Buffer.from(sourcePng).toStrin
 const exportedCard = buildCharacterCard(template.draft)
 assert.equal(exportedCard.spec, 'chara_card_v2')
 assert.equal(exportedCard.data.description.includes('Appearance:'), true)
+assert.equal(exportedCard.data.description.includes('Source: Example Work'), true)
 assert.equal(exportedCard.data.description.includes('Relationship network:'), true)
 assert.equal(exportedCard.data.description.includes('Emotional feedback:'), true)
 assert.equal(exportedCard.data.personality.includes('Surface personality:'), true)
@@ -383,6 +388,8 @@ assert.equal(exportedCard.data.first_mes, '')
 assert.equal(exportedCard.data.mes_example.startsWith('<START>\n{{user}}:'), true)
 assert.deepEqual(exportedCard.data.tags, ['example', 'friendly'])
 assert.equal(exportedCard.data.extensions['dsh-persona-workbench'].persona.prompt, template.draft.prompt)
+assert.equal(exportedCard.data.extensions['dsh-persona-workbench'].version, 3)
+assert.equal(exportedCard.data.extensions['dsh-persona-workbench'].persona.origin, 'Example Work')
 assert.deepEqual(
   exportedCard.data.extensions['dsh-persona-workbench'].persona.contextGroups,
   template.draft.contextGroups,
@@ -421,6 +428,7 @@ assert.throws(
 
 const aliases = parseProfileJson(JSON.stringify({
   角色名字: '莉娅',
+  原出处: '星海档案',
   称呼: '你',
   角色关系: '恋人',
   角色声音: 'stella',
@@ -440,6 +448,7 @@ const aliases = parseProfileJson(JSON.stringify({
   对话风格: [{ question: '你好', answer: '你好呀。' }],
 }))
 assert.equal(aliases.draft.name, '莉娅')
+assert.equal(aliases.draft.origin, '星海档案')
 assert.equal(aliases.draft.userAddress, '你')
 assert.equal(aliases.draft.relationship, 'lover')
 assert.equal(aliases.draft.voice, 'stella')
@@ -546,6 +555,9 @@ assert.throws(
 
 const markdown = parseProfileText(`# 莉娅
 
+## 原出处
+星海档案
+
 ## 角色头像
 ![avatar](data:image/png;base64,AAAA)
 
@@ -628,6 +640,7 @@ Q2: 你来自哪里？
 A2: 我来自星海。
 `)
 assert.equal(markdown.draft.name, '莉娅')
+assert.equal(markdown.draft.origin, '星海档案')
 assert.equal(markdown.draft.prompt, '温柔、认真，喜欢把复杂的事讲清楚。')
 assert.equal(markdown.draft.relationship, 'friend')
 assert.equal(markdown.draft.voice, 'stella')
@@ -787,8 +800,12 @@ assert.throws(
 )
 
 const historyT = key => key
+assert.equal(personaOptionLabel({ name: 'Echo', origin: 'Work A' }), 'Echo · Work A')
+assert.equal(personaOptionLabel({ name: 'Echo', origin: '   ' }), 'Echo')
+assert.equal(personaOptionLabel({ name: 'Echo' }), 'Echo')
 const currentHistoryDraft = {
   ...template.draft,
+  origin: 'New Work',
   prompt: 'New prompt.',
   voice: 'tide',
   tagsText: 'new, tags',
@@ -800,6 +817,7 @@ const historyEntry = {
   savedAt: '2026-12-15T00:00:00.000Z',
   fields: {
     name: template.draft.name,
+    origin: 'Old Work',
     userAddress: 'you',
     prompt: 'Old prompt.',
     voice: 'stella',
@@ -810,6 +828,7 @@ const historyEntry = {
 }
 const restoredHistoryDraft = historyDraftFromEntry(historyEntry, currentHistoryDraft)
 assert.equal(restoredHistoryDraft.name, template.draft.name)
+assert.equal(restoredHistoryDraft.origin, 'Old Work')
 assert.equal(restoredHistoryDraft.prompt, 'Old prompt.')
 assert.equal(restoredHistoryDraft.voice, 'stella')
 assert.equal(restoredHistoryDraft.tagsText, 'old')
@@ -826,6 +845,12 @@ assert.deepEqual(historyRowsByField.get('prompt'), {
 })
 assert.equal(historyRowsByField.get('voice').before, 'stella')
 assert.equal(historyRowsByField.get('voice').after, 'tide')
+assert.deepEqual(historyRowsByField.get('origin'), {
+  field: 'origin',
+  label: 'workbench.originLabel',
+  before: 'Old Work',
+  after: 'New Work',
+})
 assert.equal(historyRowsByField.get('tagsText').before, 'old')
 assert.equal(historyRowsByField.get('tagsText').after, 'new, tags')
 assert.equal(historyRowsByField.has('contextGroups'), true)

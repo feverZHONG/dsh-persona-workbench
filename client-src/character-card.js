@@ -1,5 +1,5 @@
     const CHARACTER_CARD_EXTENSION_KEY = 'dsh-persona-workbench'
-    const CHARACTER_CARD_EXTENSION_VERSION = 2
+    const CHARACTER_CARD_EXTENSION_VERSION = 3
     const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
     function isCardRecord(value) {
@@ -351,6 +351,7 @@
       const sections = []
       pushCardLine(sections, 'Addresses the user as', draft.userAddress)
       pushCardLine(sections, 'Refers to itself as', draft.selfAddress)
+      pushCardLine(sections, 'Source', draft.origin)
       pushCardLine(sections, 'Identity', draft.identity)
       pushCardLine(sections, 'Species', draft.species)
       pushCardLine(sections, 'Title', draft.title)
@@ -394,6 +395,7 @@
     function characterCardExtensionPersona(draft, includeAvatar) {
       const fields = {
         name: draft.name,
+        origin: draft.origin,
         userAddress: draft.userAddress,
         selfAddress: draft.selfAddress,
         identity: draft.identity,

@@ -47,8 +47,24 @@
         field: 'name',
         labelKey: 'workbench.nameLabel',
         placeholderKey: 'workbench.namePlaceholder',
+        hintKey: 'workbench.nameHint',
         limit: LIMITS.name,
         required: true,
+        draft,
+        locked,
+        t,
+        clearFieldMessages,
+        setDraft,
+      }))
+
+      coreFields.push(buildEditorTextField({
+        key: 'origin',
+        id: 'pw-origin',
+        field: 'origin',
+        labelKey: 'workbench.originLabel',
+        placeholderKey: 'workbench.originPlaceholder',
+        hintKey: 'workbench.originHint',
+        limit: LIMITS.origin,
         draft,
         locked,
         t,
@@ -623,6 +639,7 @@
       }))
 
       const optionalFilledCount = [
+        draft.origin.trim().length > 0,
         draft.avatar.length > 0,
         draft.gender.length > 0 && draft.gender !== 'undisclosed',
         draft.identity.trim().length > 0,

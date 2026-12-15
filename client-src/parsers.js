@@ -28,6 +28,7 @@
 
     const PROFILE_FIELD_ALIASES = makeNormalizedMap({
       name: ['name', 'nickname', '角色名字', '角色名', '名字', '昵称', '名称'],
+      origin: ['origin', 'source', 'work', 'workTitle', 'series', 'franchise', '原出处', '出处', '作品', '来源', '原作', '来自'],
       avatar: ['avatar', 'image', '角色头像', '头像', '形象'],
       gender: ['gender', 'sex', '角色性别', '性别'],
       species: ['species', 'race', '种族', '物种'],
@@ -292,7 +293,7 @@
       const partial = {}
       const filled = new Set()
       const stringFields = [
-        'name', 'userAddress', 'selfAddress', 'identity',
+        'name', 'origin', 'userAddress', 'selfAddress', 'identity',
         'species', 'title', 'aliases', 'appearance',
         'personalitySurface', 'personalityCore', 'abilities', 'weaknesses', 'likes', 'dislikes',
         'background', 'speechStyle', 'catchphrases', 'prompt', 'voice',
@@ -425,7 +426,7 @@
       let firstFieldSeen = false
       let currentField = null
       let currentLines = []
-      const singleLineFields = new Set(['name', 'userAddress', 'selfAddress', 'identity', 'species', 'title', 'aliases', 'gender', 'relationship', 'voice', 'blockEmoji', 'blockTime', 'favorite'])
+      const singleLineFields = new Set(['name', 'origin', 'userAddress', 'selfAddress', 'identity', 'species', 'title', 'aliases', 'gender', 'relationship', 'voice', 'blockEmoji', 'blockTime', 'favorite'])
       const flush = () => {
         if (currentField === null) return
         if (!Object.prototype.hasOwnProperty.call(fields, currentField)) fields[currentField] = []

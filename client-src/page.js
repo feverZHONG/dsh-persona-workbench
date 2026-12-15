@@ -207,6 +207,7 @@
               : ''
           return [
             persona.name,
+            persona.origin,
             persona.userAddress,
             persona.selfAddress,
             persona.identity,
@@ -464,6 +465,7 @@
             id: selectedId === null ? undefined : selectedId,
             expectedRevision: baseRevision === null ? undefined : baseRevision,
             name,
+            origin: draft.origin.trim(),
             userAddress,
             selfAddress,
             identity,
@@ -513,7 +515,7 @@
           workbenchDraftMemory.draft = savedDraft
           workbenchDraftMemory.baseRevision = saved.revision
           workbenchDraftMemory.dirty = false
-          setNotice(t('workbench.saved', { name: saved.name }))
+          setNotice(t('workbench.saved', { name: personaOptionLabel(saved) }))
         } catch (error) {
           if (error && error.code === 'conflict') await refreshPersonas()
           setActionError(error)
@@ -563,6 +565,7 @@
         try {
           const payload = await previewPersona({
             name,
+            origin: draft.origin.trim(),
             userAddress,
             selfAddress,
             identity,
@@ -1351,6 +1354,7 @@
           exportedAt: new Date().toISOString(),
           personas: personas.map(persona => ({
             name: persona.name,
+            origin: persona.origin,
             userAddress: persona.userAddress,
             selfAddress: persona.selfAddress,
             identity: persona.identity,
@@ -1522,7 +1526,7 @@
 
       const handleDeleteConfirm = async () => {
         if (selected === undefined || busy !== null) return
-        const name = selected.name
+        const name = personaOptionLabel(selected)
         setBusy('delete')
         setActionError(null)
         setNotice(null)
@@ -1684,12 +1688,15 @@
               disabled: busy !== null || pending > 0 || importPreview !== null || aiImport !== null || aiAssist !== null || history !== null,
               onClick: () => { requestSelect(persona.id) },
             },
-            h('span', { className: 'pw-rowTitle', title: persona.name },
+            h('span', { className: 'pw-rowTitle', title: personaOptionLabel(persona) },
               typeof persona.avatar === 'string' && persona.avatar.length > 0
                 ? h('img', { className: 'pw-rowAvatarInline', src: persona.avatar, alt: '', 'aria-hidden': true })
                 : null,
               persona.favorite === true ? h('span', { className: 'pw-rowStar', 'aria-hidden': true }, '★ ') : null,
               persona.name),
+            typeof persona.origin === 'string' && persona.origin.length > 0
+              ? h('span', { className: 'pw-rowOrigin', title: persona.origin }, t('workbench.originRow', { origin: persona.origin }))
+              : null,
             h('span', { className: 'pw-rowMeta', title: summary }, summary),
             tags.length > 0 ? h('span', { className: 'pw-rowTags', title: tags.join(', ') }, tagSummary) : null,
             count > 0 ? h('span', { className: 'pw-rowUsage' }, t('workbench.usage', { count })) : null)
@@ -2310,7 +2317,7 @@
                 cancelDelete()
               },
             },
-              h('p', null, t('workbench.deleteConfirm', { name: selected.name })),
+              h('p', null, t('workbench.deleteConfirm', { name: personaOptionLabel(selected) })),
               dirty ? h('p', null, t('workbench.deleteConfirmDirty')) : null,
               h('div', { className: 'pw-actions' },
                 h('button', {

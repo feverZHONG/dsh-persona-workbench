@@ -2,6 +2,7 @@
 // build inlines it into client.js after stripping the export keywords.
 export const LIMITS = {
   name: 80,
+  origin: 160,
   userAddress: 80,
   selfAddress: 80,
   identity: 240,
@@ -35,7 +36,7 @@ export const LIMITS = {
 }
 
 export const EXPORT_FORMAT = 'dsh-persona-workbench'
-export const EXPORT_VERSION = 10
+export const EXPORT_VERSION = 11
 export const IMPORT_FORMAT = EXPORT_FORMAT
 export const IMPORT_VERSION = EXPORT_VERSION
 export const MAX_IMPORT_BYTES = 10 * 1024 * 1024
@@ -73,7 +74,7 @@ export const AI_ASSIST_FIELDS = [
 export const AVATAR_MAX_BYTES = 256 * 1024
 export const AVATAR_DATA_MAX = 400_000
 export const CONTEXT_GROUP_FIELDS = {
-  identity: ['identity', 'species', 'title', 'aliases', 'gender', 'birthday'],
+  identity: ['identity', 'species', 'title', 'aliases', 'origin', 'gender', 'birthday'],
   appearance: ['appearance'],
   personality: ['personalitySurface', 'personalityCore'],
   abilities: ['abilities', 'weaknesses'],

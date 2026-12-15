@@ -133,6 +133,7 @@
         requestPersonaSpeech,
         historyDraftFromEntry,
         historyDiff,
+        personaOptionLabel,
         normalizePayload,
         draftFromImportPreview,
         createWorkbenchStore,

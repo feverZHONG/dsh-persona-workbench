@@ -122,11 +122,11 @@
           disabled,
           'aria-busy': disabled,
           'aria-label': t('toolbar.label'),
-          title: active === undefined ? t('toolbar.none') : active.name,
+          title: active === undefined ? t('toolbar.none') : personaOptionLabel(active),
           onChange: (event) => { applySelection(event.target.value === '' ? null : event.target.value) },
         },
         h('option', { value: '' }, t('toolbar.none')),
-        state.personas.map(persona => h('option', { key: persona.id, value: persona.id }, persona.name))))
+        state.personas.map(persona => h('option', { key: persona.id, value: persona.id }, personaOptionLabel(persona)))))
         if (disabled) {
           children.push(h('span', { key: 'switching', className: 'pw-toolbarStatus', role: 'status' }, t('toolbar.switching')))
         }

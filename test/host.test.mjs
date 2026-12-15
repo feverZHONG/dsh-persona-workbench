@@ -178,9 +178,19 @@ assert.equal(reviewer.revision, 1)
 assert.equal(result.body.savedPersonaId, reviewer.id)
 assert.ok(reviewer.id.length > 0)
 
-result = await request(saveRoute, 'POST', { name: 'reviewer', userAddress: 'colleague', identity: 'duplicate reviewer', prompt: 'Duplicate name' })
-assert.equal(result.status, 409)
-assert.equal(result.body.code, 'name-taken')
+result = await request(saveRoute, 'POST', {
+  name: 'reviewer',
+  origin: 'Another Work',
+  userAddress: 'colleague',
+  identity: 'duplicate reviewer',
+  prompt: 'Duplicate name',
+})
+assert.equal(result.status, 200)
+const duplicateReviewer = result.body.personas.find(persona => persona.id === result.body.savedPersonaId)
+assert.equal(duplicateReviewer.name, 'reviewer')
+assert.equal(duplicateReviewer.origin, 'Another Work')
+result = await request(deleteRoute, 'POST', { id: duplicateReviewer.id })
+assert.equal(result.status, 200)
 
 result = await request(selectRoute, 'POST', { sessionId: 's1', personaId: reviewer.id })
 assert.equal(result.status, 200)
@@ -201,6 +211,23 @@ assert.equal(result.body.text, textFor('s1'))
 result = await request(previewRoute, 'POST', { name: 'Bad preview', userAddress: 'you' })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'prompt-required')
+result = await request(previewRoute, 'POST', {
+  name: 'Origin Preview',
+  origin: 'Example Work',
+  userAddress: 'you',
+  prompt: 'Origin prompt.',
+})
+assert.equal(result.status, 200)
+assert.equal(result.body.text.includes('Source: Example Work'), true)
+result = await request(previewRoute, 'POST', {
+  name: 'Origin Preview',
+  origin: 'Example Work',
+  userAddress: 'you',
+  prompt: 'Origin prompt.',
+  contextGroups: { identity: false },
+})
+assert.equal(result.status, 200)
+assert.equal(result.body.text.includes('Source: Example Work'), false)
 
 // Update in place: the same session selection now reads the new prompt and metadata.
 result = await request(saveRoute, 'POST', { id: reviewer.id, name: 'Reviewer', userAddress: 'boss', identity: 'senior code reviewer', prompt: 'You review code with fresh eyes.' })
@@ -393,23 +420,31 @@ assert.equal(result.body.code, 'relationship-too-long')
 result = await request(saveRoute, 'POST', { name: 'Bad emoji flag', userAddress: 'you', prompt: 'x', blockEmoji: 'yes' })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'invalid-request')
+result = await request(saveRoute, 'POST', { name: 'Bad origin', origin: 'x'.repeat(161), userAddress: 'you', prompt: 'x' })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'origin-too-long')
+result = await request(saveRoute, 'POST', { name: 'Bad origin type', origin: 5, userAddress: 'you', prompt: 'x' })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'invalid-request')
 
-// Import merges new personas atomically and skips names that already exist.
+// Import merges new personas atomically; same-name personas with different
+// content are allowed, while only exact duplicates are skipped.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
   version: 2,
   personas: [
-    { name: 'Editor', userAddress: 'author', identity: 'duplicate editor', prompt: 'Should be skipped.' },
+    { name: 'Editor', userAddress: 'author', identity: 'duplicate editor', prompt: 'Same name, different content.' },
     { name: 'Imported One', userAddress: 'friend', identity: 'imported helper', prompt: 'You are imported.', tags: ['Imported', 'friend'], favorite: true },
-    { name: 'imported one', userAddress: 'friend', identity: 'duplicate in file', prompt: 'Should be skipped too.' },
+    { name: 'imported one', userAddress: 'friend', identity: 'duplicate in file', prompt: 'Same name, different content.' },
     { name: 'Imported Two', userAddress: 'friend', identity: 'second imported helper', prompt: 'Second imported.' },
   ],
 })
 assert.equal(result.status, 200)
-assert.equal(result.body.importedCount, 2)
-assert.deepEqual(result.body.skippedNames, ['Editor', 'imported one'])
+assert.equal(result.body.importedCount, 4)
+assert.deepEqual(result.body.skippedNames, [])
 assert.equal(result.body.personas.some(p => p.name === 'Imported One'), true)
 assert.equal(result.body.personas.some(p => p.name === 'Imported Two'), true)
+assert.equal(result.body.personas.filter(p => p.name === 'Editor').length, 2)
 const importedOne = result.body.personas.find(p => p.name === 'Imported One')
 assert.ok(importedOne.id.length > 0)
 assert.equal(importedOne.revision, 1)
@@ -443,6 +478,29 @@ assert.equal(result.status, 200)
 assert.equal(textFor('s3').includes('Persona identity: imported helper'), true)
 assert.equal(textFor('s3').includes('You are imported.'), true)
 
+const duplicateImportRuntime = await createRuntime(undefined)
+const duplicateImportRoute = duplicateImportRuntime.routes.get(IMPORT)
+const duplicateImportPayload = {
+  format: 'dsh-persona-workbench',
+  version: 11,
+  personas: [
+    { name: 'Echo', origin: 'Work A', userAddress: 'you', prompt: 'From work A.' },
+    { name: 'Echo', origin: 'Work B', userAddress: 'you', prompt: 'From work B.' },
+  ],
+}
+result = await request(duplicateImportRoute, 'POST', duplicateImportPayload)
+assert.equal(result.status, 200)
+assert.equal(result.body.importedCount, 2)
+assert.deepEqual(result.body.skippedNames, [])
+assert.equal(result.body.personas.filter(persona => persona.name === 'Echo').length, 2)
+assert.equal(result.body.personas.some(persona => persona.origin === 'Work A'), true)
+assert.equal(result.body.personas.some(persona => persona.origin === 'Work B'), true)
+result = await request(duplicateImportRoute, 'POST', duplicateImportPayload)
+assert.equal(result.status, 200)
+assert.equal(result.body.importedCount, 0)
+assert.deepEqual(result.body.skippedNames, ['Echo', 'Echo'])
+assert.equal(result.body.personas.length, 2)
+
 // A malformed entry rejects the whole import and leaves no partial inserts.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
@@ -460,7 +518,7 @@ assert.equal(result.body.personas.some(p => p.name === 'Should Not Land'), false
 // Wrong envelope version is refused.
 result = await request(importRoute, 'POST', {
   format: 'dsh-persona-workbench',
-  version: 11,
+  version: 12,
   personas: [{ name: 'Wrong', userAddress: 'you', identity: 'x', prompt: 'x' }],
 })
 assert.equal(result.status, 400)
@@ -1594,6 +1652,7 @@ const avatarOne = 'data:image/png;base64,AAAA'
 const avatarTwo = 'data:image/png;base64,BBBB'
 result = await request(historySaveRoute, 'POST', {
   name: 'History Persona',
+  origin: 'History Work',
   userAddress: 'you',
   prompt: 'First prompt.',
   avatar: avatarOne,
@@ -1639,6 +1698,7 @@ assert.equal(firstHistoryEntry.fields.id, undefined)
 assert.equal(firstHistoryEntry.fields.revision, undefined)
 assert.equal(firstHistoryEntry.fields.history, undefined)
 assert.equal(firstHistoryEntry.fields.voice, 'stella')
+assert.equal(firstHistoryEntry.fields.origin, 'History Work')
 assert.equal(firstHistoryEntry.fields.contextGroups.appearance, false)
 
 let historyRevision = 2
