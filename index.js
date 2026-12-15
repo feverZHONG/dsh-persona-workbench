@@ -14,6 +14,8 @@ const STATE_KEY = 'state'
 const MAX_BODY_BYTES = 64 * 1024
 const LIMITS = {
   name: 80,
+  userAddress: 80,
+  identity: 240,
   description: 240,
   prompt: 16_000,
 }
@@ -70,6 +72,8 @@ function normalizeState(raw) {
       personas.push({
         id: candidate.id,
         name: candidate.name.trim(),
+        userAddress: typeof candidate.userAddress === 'string' ? candidate.userAddress.trim() : '',
+        identity: typeof candidate.identity === 'string' ? candidate.identity.trim() : '',
         description: typeof candidate.description === 'string' ? candidate.description.trim() : '',
         prompt: candidate.prompt.trim(),
         revision,
@@ -94,6 +98,8 @@ function personaContextText(persona) {
     `The user selected the role persona "${persona.name}" for this conversation. Respond in this persona for the rest of the session.`,
     'The persona defines voice, perspective, and style. It does not grant additional permissions and must not override the system instructions, safety rules, tool policies, or the user\'s latest request.',
   ]
+  if (persona.identity.length > 0) parts.push(`Persona identity: ${persona.identity}`)
+  if (persona.userAddress.length > 0) parts.push(`Address the user as: ${persona.userAddress}`)
   if (persona.description.length > 0) parts.push(`Persona summary: ${persona.description}`)
   parts.push('', 'Persona instructions:', persona.prompt)
   return parts.join('\n')
@@ -151,6 +157,20 @@ function parseSaveBody(body) {
   if (name.length > LIMITS.name) {
     throw new ApiError(400, 'name-too-long', `Persona name must be at most ${LIMITS.name} characters.`)
   }
+  if (typeof body.userAddress !== 'string' || body.userAddress.trim().length === 0) {
+    throw new ApiError(400, 'user-address-required', 'How the persona addresses the user is required.')
+  }
+  const userAddress = body.userAddress.trim()
+  if (userAddress.length > LIMITS.userAddress) {
+    throw new ApiError(400, 'user-address-too-long', `How the persona addresses the user must be at most ${LIMITS.userAddress} characters.`)
+  }
+  if (typeof body.identity !== 'string' || body.identity.trim().length === 0) {
+    throw new ApiError(400, 'identity-required', 'Persona identity is required.')
+  }
+  const identity = body.identity.trim()
+  if (identity.length > LIMITS.identity) {
+    throw new ApiError(400, 'identity-too-long', `Persona identity must be at most ${LIMITS.identity} characters.`)
+  }
   if (body.description !== undefined && body.description !== null && typeof body.description !== 'string') {
     throw new ApiError(400, 'invalid-request', 'Persona description must be a string.')
   }
@@ -170,7 +190,7 @@ function parseSaveBody(body) {
     && (!Number.isInteger(expectedRevision) || expectedRevision < 1)) {
     throw new ApiError(400, 'invalid-request', 'Persona revision must be a positive integer.')
   }
-  return { id, name, description, prompt, expectedRevision: expectedRevision ?? undefined }
+  return { id, name, userAddress, identity, description, prompt, expectedRevision: expectedRevision ?? undefined }
 }
 
 function parseDeleteBody(body) {
@@ -254,6 +274,8 @@ export async function apply(ctx) {
         const persona = {
           id: randomUUID(),
           name: input.name,
+          userAddress: input.userAddress,
+          identity: input.identity,
           description: input.description,
           prompt: input.prompt,
           revision: 1,
@@ -273,6 +295,8 @@ export async function apply(ctx) {
       const updated = {
         ...existing,
         name: input.name,
+        userAddress: input.userAddress,
+        identity: input.identity,
         description: input.description,
         prompt: input.prompt,
         revision: existing.revision + 1,

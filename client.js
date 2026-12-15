@@ -8,8 +8,24 @@ window.__ModuleLoader__.load({
     const NS = 'persona-workbench'
     const PANEL_ID = 'persona-workbench'
     const BASE = 'persona-workbench'
-    const LIMITS = { name: 80, description: 240, prompt: 16000 }
-    const EMPTY_DRAFT = { name: '', description: '', prompt: '' }
+    const LIMITS = { name: 80, userAddress: 80, identity: 240, description: 240, prompt: 16000 }
+    const EMPTY_DRAFT = { name: '', userAddress: '', identity: '', description: '', prompt: '' }
+    function draftFromPersona(persona) {
+      return {
+        name: persona.name,
+        userAddress: typeof persona.userAddress === 'string' ? persona.userAddress : '',
+        identity: typeof persona.identity === 'string' ? persona.identity : '',
+        description: typeof persona.description === 'string' ? persona.description : '',
+        prompt: persona.prompt,
+      }
+    }
+    function sameDraft(a, b) {
+      return a.name === b.name
+        && a.userAddress === b.userAddress
+        && a.identity === b.identity
+        && a.description === b.description
+        && a.prompt === b.prompt
+    }
     // The workbench is a keyed main panel, so it unmounts when the user returns
     // to the conversation. Keep the unsaved draft here so reopening the panel
     // restores it until the user saves, discards, or confirms a page unload.
@@ -33,8 +49,14 @@ window.__ModuleLoader__.load({
       'workbench.emptySelectBody': '从左侧选择一个人设进行编辑，或新建一个角色人设。',
       'workbench.newTitle': '新建角色人设',
       'workbench.editTitle': '编辑角色人设',
-      'workbench.nameLabel': '名称',
+      'workbench.nameLabel': '名字',
       'workbench.namePlaceholder': '例如：严谨的技术评审',
+      'workbench.userAddressLabel': '称呼',
+      'workbench.userAddressPlaceholder': '例如：老师、老板、你',
+      'workbench.userAddressHint': '必填。角色会这样称呼你。',
+      'workbench.identityLabel': '身份',
+      'workbench.identityPlaceholder': '例如：宇宙美好记录官',
+      'workbench.identityHint': '必填。用一句话说明角色是谁。',
       'workbench.descriptionLabel': '说明',
       'workbench.descriptionPlaceholder': '可选，用一句话说明这个人设的用途。',
       'workbench.promptLabel': '人设内容',
@@ -69,9 +91,13 @@ window.__ModuleLoader__.load({
       'toolbar.loading': '正在加载人设…',
       'toolbar.retry': '重试',
       'toolbar.switching': '正在切换…',
-      'error.nameRequired': '请填写名称。',
+      'error.nameRequired': '请填写名字。',
       'error.promptRequired': '请填写人设内容。',
-      'error.nameTooLong': '名称过长。',
+      'error.nameTooLong': '名字过长。',
+      'error.userAddressRequired': '请填写称呼。',
+      'error.userAddressTooLong': '称呼过长。',
+      'error.identityRequired': '请填写身份。',
+      'error.identityTooLong': '身份过长。',
       'error.descriptionTooLong': '说明过长。',
       'error.promptTooLong': '人设内容过长。',
       'error.nameTaken': '已存在同名的人设。',
@@ -100,6 +126,12 @@ window.__ModuleLoader__.load({
       'workbench.editTitle': 'Edit role persona',
       'workbench.nameLabel': 'Name',
       'workbench.namePlaceholder': 'For example: rigorous technical reviewer',
+      'workbench.userAddressLabel': 'Form of address',
+      'workbench.userAddressPlaceholder': 'For example: teacher, boss, or you',
+      'workbench.userAddressHint': 'Required. How the persona addresses you.',
+      'workbench.identityLabel': 'Identity',
+      'workbench.identityPlaceholder': 'For example: keeper of good things in the universe',
+      'workbench.identityHint': 'Required. One line describing who the persona is.',
       'workbench.descriptionLabel': 'Description',
       'workbench.descriptionPlaceholder': 'Optional one-line description of the persona.',
       'workbench.promptLabel': 'Persona instructions',
@@ -137,6 +169,10 @@ window.__ModuleLoader__.load({
       'error.nameRequired': 'Enter a name.',
       'error.promptRequired': 'Enter persona instructions.',
       'error.nameTooLong': 'The name is too long.',
+      'error.userAddressRequired': 'Enter how the persona should address you.',
+      'error.userAddressTooLong': 'The form of address is too long.',
+      'error.identityRequired': 'Enter the persona identity.',
+      'error.identityTooLong': 'The identity is too long.',
       'error.descriptionTooLong': 'The description is too long.',
       'error.promptTooLong': 'The persona instructions are too long.',
       'error.nameTaken': 'A persona with this name already exists.',
@@ -154,6 +190,10 @@ window.__ModuleLoader__.load({
       'name-required': 'error.nameRequired',
       'prompt-required': 'error.promptRequired',
       'name-too-long': 'error.nameTooLong',
+      'user-address-required': 'error.userAddressRequired',
+      'user-address-too-long': 'error.userAddressTooLong',
+      'identity-required': 'error.identityRequired',
+      'identity-too-long': 'error.identityTooLong',
       'description-too-long': 'error.descriptionTooLong',
       'prompt-too-long': 'error.promptTooLong',
       'name-taken': 'error.nameTaken',
@@ -526,10 +566,8 @@ window.__ModuleLoader__.load({
         : personas.find(persona => persona.id === selectedId)
       const baseline = creating || selected === undefined
         ? EMPTY_DRAFT
-        : { name: selected.name, description: selected.description, prompt: selected.prompt }
-      const dirty = draft.name !== baseline.name
-        || draft.description !== baseline.description
-        || draft.prompt !== baseline.prompt
+        : draftFromPersona(selected)
+      const dirty = !sameDraft(draft, baseline)
       const dirtyRef = useRef(false)
       dirtyRef.current = dirty
 
@@ -563,11 +601,8 @@ window.__ModuleLoader__.load({
       // or from the toolbar, unless this editor already has unsaved changes.
       useEffect(() => {
         if (creating || selected === undefined || dirtyRef.current) return
-        setDraft(current => current.name === selected.name
-          && current.description === selected.description
-          && current.prompt === selected.prompt
-          ? current
-          : { name: selected.name, description: selected.description, prompt: selected.prompt })
+        const next = draftFromPersona(selected)
+        setDraft(current => sameDraft(current, next) ? current : next)
         setBaseRevision(selected.revision)
       }, [creating, selected])
 
@@ -595,7 +630,7 @@ window.__ModuleLoader__.load({
         if (dirtyRef.current || focusPersonaId !== null) return
         const first = personas[0]
         setSelectedId(first.id)
-        setDraft({ name: first.name, description: first.description, prompt: first.prompt })
+        setDraft(draftFromPersona(first))
         setBaseRevision(first.revision)
       }, [status, creating, selectedId, personas, focusPersonaId])
 
@@ -639,7 +674,7 @@ window.__ModuleLoader__.load({
         if (persona === undefined) return
         setCreating(false)
         setSelectedId(persona.id)
-        setDraft({ name: persona.name, description: persona.description, prompt: persona.prompt })
+        setDraft(draftFromPersona(persona))
         setBaseRevision(persona.revision)
         setLeaveTarget(null)
         setConfirmDelete(false)
@@ -698,7 +733,7 @@ window.__ModuleLoader__.load({
           return
         }
         if (selected !== undefined) {
-          setDraft({ name: selected.name, description: selected.description, prompt: selected.prompt })
+          setDraft(draftFromPersona(selected))
           setBaseRevision(selected.revision)
         }
       }
@@ -710,9 +745,19 @@ window.__ModuleLoader__.load({
           return
         }
         const name = draft.name.trim()
+        const userAddress = draft.userAddress.trim()
+        const identity = draft.identity.trim()
         const prompt = draft.prompt.trim()
         if (name.length === 0) {
           setActionError(errorWithCode('name-required'))
+          return
+        }
+        if (userAddress.length === 0) {
+          setActionError(errorWithCode('user-address-required'))
+          return
+        }
+        if (identity.length === 0) {
+          setActionError(errorWithCode('identity-required'))
           return
         }
         if (prompt.length === 0) {
@@ -728,6 +773,8 @@ window.__ModuleLoader__.load({
             id: selectedId === null ? undefined : selectedId,
             expectedRevision: baseRevision === null ? undefined : baseRevision,
             name,
+            userAddress,
+            identity,
             description: draft.description.trim(),
             prompt,
           })
@@ -739,7 +786,7 @@ window.__ModuleLoader__.load({
             setActionError(errorWithCode('generic'))
             return
           }
-          const savedDraft = { name: saved.name, description: saved.description, prompt: saved.prompt }
+          const savedDraft = draftFromPersona(saved)
           setCreating(false)
           setSelectedId(saved.id)
           setDraft(savedDraft)
@@ -784,7 +831,7 @@ window.__ModuleLoader__.load({
             workbenchDraftMemory.baseRevision = null
           } else {
             const next = payload.personas[0]
-            const nextDraft = { name: next.name, description: next.description, prompt: next.prompt }
+            const nextDraft = draftFromPersona(next)
             setCreating(false)
             setSelectedId(next.id)
             setDraft(nextDraft)
@@ -838,7 +885,9 @@ window.__ModuleLoader__.load({
             const isSelected = !creating && selectedId === persona.id
             const summary = persona.description.length > 0
               ? persona.description
-              : persona.prompt.replace(/\s+/g, ' ').slice(0, 80)
+              : persona.identity.length > 0
+                ? persona.identity
+                : persona.prompt.replace(/\s+/g, ' ').slice(0, 80)
             const count = usage.get(persona.id) || 0
             return h('button', {
               key: persona.id,
@@ -865,6 +914,8 @@ window.__ModuleLoader__.load({
           const locked = busy !== null || pending > 0
           const canSave = !locked && dirty
             && draft.name.trim().length > 0
+            && draft.userAddress.trim().length > 0
+            && draft.identity.trim().length > 0
             && draft.prompt.trim().length > 0
           const editorChildren = []
 
@@ -904,6 +955,46 @@ window.__ModuleLoader__.load({
                 setDraft(current => ({ ...current, name: event.target.value }))
               },
             })))
+
+          editorChildren.push(h('div', { key: 'userAddress', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-user-address' },
+              h('span', null, t('workbench.userAddressLabel')),
+              h('span', { className: 'pw-counter' }, `${draft.userAddress.length}/${LIMITS.userAddress}`)),
+            h('input', {
+              id: 'pw-user-address',
+              className: 'pw-input',
+              disabled: locked,
+              value: draft.userAddress,
+              maxLength: LIMITS.userAddress,
+              placeholder: t('workbench.userAddressPlaceholder'),
+              onChange: (event) => {
+                setNotice(null)
+                setActionError(null)
+                setLeaveTarget(null)
+                setDraft(current => ({ ...current, userAddress: event.target.value }))
+              },
+            }),
+            h('p', { className: 'pw-hint' }, t('workbench.userAddressHint'))))
+
+          editorChildren.push(h('div', { key: 'identity', className: 'pw-field' },
+            h('label', { htmlFor: 'pw-identity' },
+              h('span', null, t('workbench.identityLabel')),
+              h('span', { className: 'pw-counter' }, `${draft.identity.length}/${LIMITS.identity}`)),
+            h('input', {
+              id: 'pw-identity',
+              className: 'pw-input',
+              disabled: locked,
+              value: draft.identity,
+              maxLength: LIMITS.identity,
+              placeholder: t('workbench.identityPlaceholder'),
+              onChange: (event) => {
+                setNotice(null)
+                setActionError(null)
+                setLeaveTarget(null)
+                setDraft(current => ({ ...current, identity: event.target.value }))
+              },
+            }),
+            h('p', { className: 'pw-hint' }, t('workbench.identityHint'))))
 
           editorChildren.push(h('div', { key: 'description', className: 'pw-field' },
             h('label', { htmlFor: 'pw-description' },

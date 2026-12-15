@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Role persona workbench",
-    "description": "Adds a left-sidebar Role personas workbench and a quick toolbar above the chat composer. Each session applies at most one selected persona through dynamic context, so it becomes active again after context compaction. Editing a persona updates every session that uses it. Personas are stored in local DSH storage and no agent tool is added."
+    "description": "Adds a left-sidebar Role personas workbench and a quick toolbar above the chat composer. Each session applies at most one selected persona with required name, address, and identity fields; personas use dynamic context, so they become active again after context compaction. Editing a persona updates every session that uses it. Personas are stored in local DSH storage and no agent tool is added."
   }
 }
