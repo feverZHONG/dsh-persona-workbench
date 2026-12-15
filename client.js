@@ -581,9 +581,11 @@ window.__ModuleLoader__.load({
       'workbench.sectionCore': '核心设定',
       'workbench.sectionAdvanced': '高级设置',
       'workbench.advancedFilled': '已填 {count} 项',
-      'workbench.sectionProfile': '形象与资料',
-      'workbench.sectionDialogue': '对话表现',
-      'workbench.sectionAddress': '称呼与分类',
+      'workbench.sectionProfile': '形象与身份',
+      'workbench.sectionRelations': '关系与称呼',
+      'workbench.sectionDialogue': '对话与声音',
+      'workbench.sectionGuards': '回复约束',
+      'workbench.sectionMeta': '标签与收藏',
       'workbench.listTitle': '人设列表',
       'workbench.listCount': '已保存 {count} 个',
       'workbench.listCountFiltered': '显示 {shown} / 共 {total} 个',
@@ -793,9 +795,11 @@ window.__ModuleLoader__.load({
       'workbench.sectionCore': 'Core settings',
       'workbench.sectionAdvanced': 'Advanced settings',
       'workbench.advancedFilled': '{count} set',
-      'workbench.sectionProfile': 'Profile',
-      'workbench.sectionDialogue': 'Dialogue',
-      'workbench.sectionAddress': 'Addressing & tags',
+      'workbench.sectionProfile': 'Image & identity',
+      'workbench.sectionRelations': 'Relationships & addressing',
+      'workbench.sectionDialogue': 'Dialogue & voice',
+      'workbench.sectionGuards': 'Response guards',
+      'workbench.sectionMeta': 'Tags & favorites',
       'workbench.listTitle': 'Personas',
       'workbench.listCount': '{count} saved',
       'workbench.listCountFiltered': 'Showing {shown} of {total}',
@@ -1296,6 +1300,7 @@ window.__ModuleLoader__.load({
 .pw-advancedCount { margin-left:auto; color:var(--dsw-alias-label-secondary); font-size:12px; font-weight:400; }
 .pw-advancedBody { display:flex; flex-direction:column; gap:16px; padding:0 12px 14px; }
 .pw-advancedGroup { display:flex; flex-direction:column; gap:14px; padding-top:14px; border-top:1px solid var(--dsw-alias-border-l1); }
+.pw-advancedGroup:first-child { padding-top:0; border-top:0; }
 .pw-subsectionTitle { display:flex; align-items:center; gap:8px; margin:0; color:var(--dsw-alias-label-secondary); font-size:13px; line-height:20px; font-weight:600; }
 .pw-subsectionTitle .pw-sectionIcon { width:20px; height:20px; font-size:12px; }
 .pw-avatarRow { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
@@ -2243,8 +2248,10 @@ window.__ModuleLoader__.load({
           const editorChildren = []
           const coreFields = []
           const profileFields = []
+          const relationsFields = []
           const dialogueFields = []
-          const addressFields = []
+          const guardFields = []
+          const metaFields = []
           const clearFieldMessages = () => {
             setNotice(null)
             setActionError(null)
@@ -2314,7 +2321,7 @@ window.__ModuleLoader__.load({
             }),
             h('p', { className: 'pw-hint' }, t('workbench.userAddressHint'))))
 
-          addressFields.push(h('div', { key: 'selfAddress', className: 'pw-field' },
+          relationsFields.push(h('div', { key: 'selfAddress', className: 'pw-field' },
             h('label', { htmlFor: 'pw-self-address' },
               h('span', null, t('workbench.selfAddressLabel')),
               h('span', { className: 'pw-counter' }, `${draft.selfAddress.length}/${LIMITS.selfAddress}`)),
@@ -2334,7 +2341,7 @@ window.__ModuleLoader__.load({
             }),
             h('p', { className: 'pw-hint' }, t('workbench.selfAddressHint'))))
 
-          addressFields.push(h('div', { key: 'deviceAddress', className: 'pw-field' },
+          relationsFields.push(h('div', { key: 'deviceAddress', className: 'pw-field' },
             h('label', { htmlFor: 'pw-device-address' },
               h('span', null, t('workbench.deviceAddressLabel')),
               h('span', { className: 'pw-counter' }, `${draft.deviceAddress.length}/${LIMITS.deviceAddress}`)),
@@ -2407,7 +2414,7 @@ window.__ModuleLoader__.load({
             h('option', { value: 'female' }, t('workbench.genderFemale')),
             h('option', { value: 'undisclosed' }, t('workbench.genderUndisclosed')))))
 
-          profileFields.push(h('div', { key: 'relationship', className: 'pw-field' },
+          relationsFields.unshift(h('div', { key: 'relationship', className: 'pw-field' },
             h('label', { htmlFor: 'pw-relationship' },
               h('span', null, t('workbench.relationshipLabel'))),
             h('select', {
@@ -2606,7 +2613,7 @@ window.__ModuleLoader__.load({
               ? h('p', { className: 'pw-hint' }, t('workbench.voiceProvider', { provider: voiceCatalog.providerName }))
               : null))
 
-          dialogueFields.push(h('div', { key: 'blockEmoji', className: 'pw-field' },
+          guardFields.push(h('div', { key: 'blockEmoji', className: 'pw-field' },
             h('label', { className: 'pw-check', htmlFor: 'pw-block-emoji' },
               h('input', {
                 id: 'pw-block-emoji',
@@ -2621,7 +2628,7 @@ window.__ModuleLoader__.load({
               h('span', null, t('workbench.blockEmojiLabel'))),
             h('p', { className: 'pw-hint' }, t('workbench.blockEmojiHint'))))
 
-          dialogueFields.push(h('div', { key: 'blockTime', className: 'pw-field' },
+          guardFields.push(h('div', { key: 'blockTime', className: 'pw-field' },
             h('label', { className: 'pw-check', htmlFor: 'pw-block-time' },
               h('input', {
                 id: 'pw-block-time',
@@ -2636,7 +2643,7 @@ window.__ModuleLoader__.load({
               h('span', null, t('workbench.blockTimeLabel'))),
             h('p', { className: 'pw-hint' }, t('workbench.blockTimeHint'))))
 
-          addressFields.push(h('div', { key: 'tags', className: 'pw-field' },
+          metaFields.push(h('div', { key: 'tags', className: 'pw-field' },
             h('label', { htmlFor: 'pw-tags' },
               h('span', null, t('workbench.tagsLabel')),
               h('span', { className: 'pw-counter' }, `${parseTagsText(draft.tagsText).length}/${LIMITS.tagCount}`)),
@@ -2655,7 +2662,7 @@ window.__ModuleLoader__.load({
             }),
             h('p', { className: 'pw-hint' }, t('workbench.tagsHint', { count: LIMITS.tagCount, length: LIMITS.tagLength }))))
 
-          addressFields.push(h('div', { key: 'favorite', className: 'pw-field' },
+          metaFields.push(h('div', { key: 'favorite', className: 'pw-field' },
             h('label', { className: 'pw-check', htmlFor: 'pw-favorite' },
               h('input', {
                 id: 'pw-favorite',
@@ -2732,16 +2739,26 @@ window.__ModuleLoader__.load({
                     h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '👤'),
                     h('span', null, t('workbench.sectionProfile'))),
                   profileFields),
+                h('section', { key: 'relationsGroup', className: 'pw-advancedGroup' },
+                  h('h4', { className: 'pw-subsectionTitle' },
+                    h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '🤝'),
+                    h('span', null, t('workbench.sectionRelations'))),
+                  relationsFields),
                 h('section', { key: 'dialogueGroup', className: 'pw-advancedGroup' },
                   h('h4', { className: 'pw-subsectionTitle' },
                     h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '💬'),
                     h('span', null, t('workbench.sectionDialogue'))),
                   dialogueFields),
-                h('section', { key: 'addressGroup', className: 'pw-advancedGroup' },
+                h('section', { key: 'guardGroup', className: 'pw-advancedGroup' },
+                  h('h4', { className: 'pw-subsectionTitle' },
+                    h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '🚫'),
+                    h('span', null, t('workbench.sectionGuards'))),
+                  guardFields),
+                h('section', { key: 'metaGroup', className: 'pw-advancedGroup' },
                   h('h4', { className: 'pw-subsectionTitle' },
                     h('span', { className: 'pw-sectionIcon', 'aria-hidden': true }, '🏷️'),
-                    h('span', null, t('workbench.sectionAddress'))),
-                  addressFields))))
+                    h('span', null, t('workbench.sectionMeta'))),
+                  metaFields))))
 
           if (previewText !== null) {
             editorChildren.push(h('div', { key: 'previewPanel', className: 'pw-preview', role: 'region', 'aria-label': t('workbench.previewTitle') },
