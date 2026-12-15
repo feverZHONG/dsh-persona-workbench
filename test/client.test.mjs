@@ -73,6 +73,17 @@ assert.equal(customAttributes.draft.gender, '非二元')
 assert.equal(customAttributes.draft.relationship, '搭档')
 assert.equal(customAttributes.draft.characterType, '赛博格')
 
+const nuancedAttributes = parseProfileJson(JSON.stringify({
+  角色名字: '注释角色',
+  称呼: '你',
+  性别: '男（自定义）',
+  角色关系: '朋友（最好的朋友）',
+  角色类型: '原创角色（二创）',
+}))
+assert.equal(nuancedAttributes.draft.gender, '男（自定义）')
+assert.equal(nuancedAttributes.draft.relationship, '朋友（最好的朋友）')
+assert.equal(nuancedAttributes.draft.characterType, '原创角色（二创）')
+
 assert.throws(
   () => parseProfileJson(JSON.stringify({ format: 'dsh-persona-workbench', personas: [{}, {}] })),
   error => error.code === 'profile-multiple',

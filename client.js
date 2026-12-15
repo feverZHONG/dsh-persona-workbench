@@ -169,10 +169,14 @@ window.__ModuleLoader__.load({
         .toLowerCase()
     }
 
-    function makeNormalizedMap(entries) {
+    function normalizeProfileValue(text) {
+      return String(text).trim().toLowerCase().replace(/\s+/g, '')
+    }
+
+    function makeNormalizedMap(entries, normalize = normalizeProfileKey) {
       const map = new Map()
       for (const [canonical, aliases] of Object.entries(entries)) {
-        for (const alias of aliases) map.set(normalizeProfileKey(alias), canonical)
+        for (const alias of aliases) map.set(normalize(alias), canonical)
       }
       return map
     }
@@ -210,7 +214,7 @@ window.__ModuleLoader__.load({
       male: ['male', '男', '男性', '男生'],
       female: ['female', '女', '女性', '女生'],
       undisclosed: ['undisclosed', '暂不透露', '保密', '未透露', '未知', '不透露'],
-    })
+    }, normalizeProfileValue)
 
     const RELATIONSHIP_VALUE_MAP = makeNormalizedMap({
       lover: ['lover', '恋人', '爱人', '情侣', '男友', '女友'],
@@ -218,7 +222,7 @@ window.__ModuleLoader__.load({
       family: ['family', '亲人', '家人', '亲属'],
       pet: ['pet', '宠物'],
       other: ['other', '其他', '其它'],
-    })
+    }, normalizeProfileValue)
 
     const CHARACTER_TYPE_VALUE_MAP = makeNormalizedMap({
       original: ['original', '原创', '原创角色'],
@@ -227,7 +231,7 @@ window.__ModuleLoader__.load({
       historical: ['historical', '历史', '历史人物'],
       'ai-tool': ['ai-tool', 'AI工具', 'AI 工具'],
       other: ['other', '其他', '其它'],
-    })
+    }, normalizeProfileValue)
 
     const BOOLEAN_VALUE_MAP = makeNormalizedMap({
       true: ['true', '1', 'yes', 'y', 'on', '是', '开启', '启用', '屏蔽', '需要', '对', '√'],
@@ -370,7 +374,7 @@ window.__ModuleLoader__.load({
       if ('gender' in fields && typeof fields.gender === 'string') {
         const rawGender = fields.gender.trim()
         if (rawGender.length > 0) {
-          const mapped = GENDER_VALUE_MAP.get(normalizeProfileKey(rawGender))
+          const mapped = GENDER_VALUE_MAP.get(normalizeProfileValue(rawGender))
           const gender = mapped === undefined ? rawGender : mapped
           partial.gender = gender
           filled.add('gender')
@@ -379,7 +383,7 @@ window.__ModuleLoader__.load({
       if ('relationship' in fields && typeof fields.relationship === 'string') {
         const rawRelationship = fields.relationship.trim()
         if (rawRelationship.length > 0) {
-          const mapped = RELATIONSHIP_VALUE_MAP.get(normalizeProfileKey(rawRelationship))
+          const mapped = RELATIONSHIP_VALUE_MAP.get(normalizeProfileValue(rawRelationship))
           const relationship = mapped === undefined ? rawRelationship : mapped
           partial.relationship = relationship
           filled.add('relationship')
@@ -388,7 +392,7 @@ window.__ModuleLoader__.load({
       if ('characterType' in fields && typeof fields.characterType === 'string') {
         const rawCharacterType = fields.characterType.trim()
         if (rawCharacterType.length > 0) {
-          const mapped = CHARACTER_TYPE_VALUE_MAP.get(normalizeProfileKey(rawCharacterType))
+          const mapped = CHARACTER_TYPE_VALUE_MAP.get(normalizeProfileValue(rawCharacterType))
           const characterType = mapped === undefined ? rawCharacterType : mapped
           partial.characterType = characterType
           filled.add('characterType')
@@ -1163,7 +1167,9 @@ window.__ModuleLoader__.load({
     }
 
     function describeError(error, t) {
-      const key = error && typeof error.code === 'string' ? ERROR_KEYS[error.code] : undefined
+      const key = error && typeof error.code === 'string' && Object.prototype.hasOwnProperty.call(ERROR_KEYS, error.code)
+        ? ERROR_KEYS[error.code]
+        : undefined
       return t(key || 'error.generic')
     }
 
@@ -1554,19 +1560,33 @@ window.__ModuleLoader__.load({
 
     function OptionCombo(props) {
       const { id, value, options, placeholder, maxLength, disabled, t, ariaLabel, onChange } = props
+      const [focused, setFocused] = useState(false)
+      const [text, setText] = useState(() => optionDisplayText(value, options, t))
+      useEffect(() => {
+        if (!focused) setText(optionDisplayText(value, options, t))
+      }, [focused, options, t, value])
       return h('div', { className: 'pw-combo' },
         h('input', {
           id,
           className: 'pw-input',
           type: 'text',
-          value: optionDisplayText(value, options, t),
+          value: text,
           list: `${id}-options`,
           placeholder,
           maxLength,
           disabled,
           autoComplete: 'off',
           'aria-label': ariaLabel,
-          onChange: (event) => onChange(matchOptionInput(event.target.value, options, t)),
+          onFocus: () => {
+            setFocused(true)
+            setText(optionDisplayText(value, options, t))
+          },
+          onBlur: () => { setFocused(false) },
+          onChange: (event) => {
+            const next = event.target.value
+            setText(next)
+            onChange(matchOptionInput(next, options, t))
+          },
         }),
         h('datalist', { id: `${id}-options` },
           options.map(([token, labelKey]) => h('option', { key: token, value: t(labelKey) }))))

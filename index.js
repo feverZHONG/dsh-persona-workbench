@@ -50,6 +50,10 @@ const CHARACTER_TYPE_TEXT = {
   'ai-tool': 'AI tool',
   other: 'other',
 }
+
+function mappedAttribute(map, value) {
+  return Object.prototype.hasOwnProperty.call(map, value) ? map[value] : value
+}
 const EMPTY_ATTRIBUTES = {
   relationship: '',
   characterType: '',
@@ -155,10 +159,10 @@ function personaContextText(persona) {
   if (persona.identity.length > 0) parts.push(`Persona identity: ${persona.identity}`)
   if (persona.gender.length > 0) parts.push(`Gender: ${persona.gender}`)
   if (persona.relationship.length > 0) {
-    parts.push(`Relationship with the user: ${RELATIONSHIP_TEXT[persona.relationship] ?? persona.relationship}`)
+    parts.push(`Relationship with the user: ${mappedAttribute(RELATIONSHIP_TEXT, persona.relationship)}`)
   }
   if (persona.characterType.length > 0) {
-    parts.push(`Character type: ${CHARACTER_TYPE_TEXT[persona.characterType] ?? persona.characterType}`)
+    parts.push(`Character type: ${mappedAttribute(CHARACTER_TYPE_TEXT, persona.characterType)}`)
   }
   if (persona.userAddress.length > 0) {
     parts.push(`Address the user only as "${persona.userAddress}"; do not substitute other forms of address. When quoting the user, attribute the words to "${persona.userAddress}".`)
