@@ -563,7 +563,8 @@ function estimateContextTokens(text) {
       title: 'Keeper of Stories',
       aliases: 'Lia, Little Star',
       appearance: 'Tall, with ink-blue hair and a star-shaped mark on the left shoulder.',
-      avatar: '',
+      // A valid 1x1 transparent PNG; the download guide explains how to replace it.
+      avatar: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==',
       gender: 'undisclosed',
       relationship: 'friend',
       birthday: { year: '1995', month: '04', day: '23' },
@@ -573,30 +574,65 @@ function estimateContextTokens(text) {
       weaknesses: 'Bad at asking for help; freezes when praised in public.',
       likes: 'Old books, rain, and long walks at dusk.',
       dislikes: 'Loud arguments and being rushed.',
-      background: 'Describe where this persona comes from, what they experienced, and how they see the world.',
-      speechStyle: 'Describe how this persona speaks, including catchphrases or verbal habits.',
+      background: 'Lia grew up in a quiet harbor town, where she learned to listen more carefully than she spoke. She now travels with a notebook of local legends, remembering every story she hears and helping people find the part of their own tale they have overlooked.',
+      speechStyle: 'Speaks in calm, measured sentences with a warm and lightly teasing tone. She often pauses before answering and favors storytelling imagery over direct orders.',
       catchphrases: 'Let the story finish first.',
       emotionFeedback: {
         happy: { mild: 'Laughs and shares the moment.', strong: 'Becomes noticeably excited.', extreme: 'Can talk about it for hours.' },
-        sad: { mild: '', strong: '', extreme: '' },
-        angry: { mild: '', strong: '', extreme: '' },
-        fear: { mild: '', strong: '', extreme: '' },
-        jealous: { mild: '', strong: '', extreme: '' },
-        nervous: { mild: '', strong: '', extreme: '' },
-        note: '',
+        sad: {
+          mild: 'Grows quieter and looks for a place to sit and breathe.',
+          strong: 'Withdraws for a while and speaks only in short sentences.',
+          extreme: 'Cries without trying to hide it, then asks to be held or left alone.',
+        },
+        angry: {
+          mild: 'Presses her lips together and becomes very precise with her words.',
+          strong: 'Raises her voice and names exactly what crossed the line.',
+          extreme: 'Goes cold and quiet, then delivers a cutting response that leaves no room for doubt.',
+        },
+        fear: {
+          mild: 'Tenses up and glances toward the nearest way out.',
+          strong: 'Steps back and reaches for something to hold.',
+          extreme: 'Freezes completely, breathing fast; needs a clear, simple reassurance.',
+        },
+        jealous: {
+          mild: 'Makes a light teasing remark and tries not to look bothered.',
+          strong: 'Becomes sharper and asks pointed questions about the other person.',
+          extreme: 'Stops hiding it and demands to know where she stands.',
+        },
+        nervous: {
+          mild: 'Fidgets with the edge of her sleeve and talks around the point.',
+          strong: 'Stumbles over her words and laughs at herself.',
+          extreme: 'Says she needs a moment, then blurts out the truth she was holding back.',
+        },
+        note: 'Under strong emotion, Lia first grows quieter or more precise; grand outbursts are rare and mean the feeling is extreme.',
       },
       relationships: [
-        { name: 'Alex', alias: 'Al', relation: 'friend', detail: 'A close companion who shares the persona\'s adventures.' },
+        { name: 'Alex', alias: 'Al', relation: 'friend', detail: 'A close companion who shares the persona\'s adventures and reminds her to rest.' },
       ],
       dialogues: [
-        { question: 'How are you?', answer: 'I am here and ready to help.' },
+        { question: 'How are you?', answer: 'I am here and ready to help. Though if you have a story to share, I would love to hear it first.' },
       ],
-      voice: '',
+      voice: 'stella',
       blockEmoji: false,
       blockTime: false,
       tags: ['example', 'friendly'],
       favorite: false,
-      prompt: 'Describe the persona\'s background, personality, speaking style, and relationship with the user.',
+      contextGroups: {
+        identity: true,
+        appearance: true,
+        personality: true,
+        abilities: true,
+        preferences: true,
+        relations: true,
+        background: true,
+        speech: true,
+        emotion: true,
+        dialogues: true,
+        instructions: true,
+        addresses: true,
+        guards: true,
+      },
+      prompt: 'You are Lia, a warm and perceptive companion who keeps stories. Answer in a calm, lightly playful voice. Ask for details when a request is unclear, and do not invent facts. Help the user feel heard, and offer a story or a practical idea when it fits the moment. Address the user as you, and stay in character as Lia.',
     }
 
     function normalizeProfileKey(text) {
@@ -1201,6 +1237,44 @@ function estimateContextTokens(text) {
       { field: 'contextGroups', label: 'workbench.contextGroupsLabel', kind: 'contextGroups', ai: false },
     ]
 
+    // The downloaded template is also the canonical complete example. Keep
+    // its human-readable guide next to the schema definitions so new fields
+    // cannot silently drift out of the documentation.
+    const JSON_TEMPLATE_FIELD_GUIDE = {
+      name: { type: 'string', hint: 'workbench.nameHint' },
+      origin: { type: 'string', hint: 'workbench.originHint' },
+      avatar: { type: 'string', hint: 'jsonTemplate.avatarHint' },
+      gender: { type: 'string', hint: 'jsonTemplate.genderHint' },
+      species: { type: 'string', hint: 'workbench.speciesHint' },
+      title: { type: 'string', hint: 'workbench.titleHint' },
+      aliases: { type: 'string', hint: 'workbench.aliasesHint' },
+      appearance: { type: 'string', hint: 'workbench.appearanceHint' },
+      prompt: { type: 'string', hint: 'workbench.promptPlaceholder' },
+      relationship: { type: 'string', hint: 'jsonTemplate.relationshipHint' },
+      birthday: { type: 'object', hint: 'jsonTemplate.birthdayHint' },
+      personalitySurface: { type: 'string', hint: 'workbench.personalitySurfaceHint' },
+      personalityCore: { type: 'string', hint: 'workbench.personalityCoreHint' },
+      abilities: { type: 'string', hint: 'workbench.abilitiesHint' },
+      weaknesses: { type: 'string', hint: 'workbench.weaknessesHint' },
+      likes: { type: 'string', hint: 'workbench.likesHint' },
+      dislikes: { type: 'string', hint: 'workbench.dislikesHint' },
+      background: { type: 'string', hint: 'workbench.backgroundPlaceholder' },
+      speechStyle: { type: 'string', hint: 'jsonTemplate.speechStyleHint' },
+      catchphrases: { type: 'string', hint: 'workbench.catchphrasesHint' },
+      emotionFeedback: { type: 'object', hint: 'workbench.emotionFeedbackHint' },
+      relationships: { type: 'object[]', hint: 'workbench.relationshipNetworkHint' },
+      blockEmoji: { type: 'boolean', hint: 'workbench.blockEmojiHint' },
+      blockTime: { type: 'boolean', hint: 'workbench.blockTimeHint' },
+      userAddress: { type: 'string', hint: 'workbench.userAddressHint' },
+      selfAddress: { type: 'string', hint: 'workbench.selfAddressHint' },
+      identity: { type: 'string', hint: 'workbench.identityHint' },
+      voice: { type: 'string', hint: 'jsonTemplate.voiceHint' },
+      dialogues: { type: 'object[]', hint: 'workbench.dialoguesHint' },
+      tagsText: { type: 'string[]', hint: 'jsonTemplate.tagsHint' },
+      favorite: { type: 'boolean', hint: 'workbench.favoriteHint' },
+      contextGroups: { type: 'object', hint: 'workbench.contextGroupsHint' },
+    }
+
     const AI_ASSIST_DEFS = IMPORT_FIELD_DEFS.filter(definition =>
       AI_ASSIST_FIELDS.includes(definition.field))
 
@@ -1221,6 +1295,95 @@ function estimateContextTokens(text) {
         return shaped
       }
       return ''
+    }
+
+    function aiImportTemplateShape() {
+      const shape = aiImportShape(PERSONA_JSON_TEMPLATE)
+      for (const definition of IMPORT_FIELD_DEFS) {
+        if (definition.ai === false) delete shape[aiAssistModelKey(definition.field)]
+      }
+      return shape
+    }
+
+    function jsonTemplateFieldDetails(field, t) {
+      const separator = t('jsonTemplate.separator')
+      if (field === 'emotionFeedback') {
+        const emotions = EMOTION_OPTIONS.map(([key, label]) => `${key}=${t(label)}`).join(separator)
+        const tiers = EMOTION_TIER_OPTIONS.map(([key, label]) => `${key}=${t(label)}`).join(separator)
+        return t('jsonTemplate.emotionKeys', {
+          emotions,
+          tiers,
+          cell: LIMITS.emotionCellLength,
+          note: LIMITS.emotionNoteLength,
+        })
+      }
+      if (field === 'relationships') {
+        const keys = [
+          ['name', 'workbench.relationshipNetworkName'],
+          ['alias', 'workbench.relationshipNetworkAlias'],
+          ['relation', 'workbench.relationshipNetworkRelation'],
+          ['detail', 'workbench.relationshipNetworkDetail'],
+        ].map(([key, label]) => `${key}=${t(label)}`).join(separator)
+        return t('jsonTemplate.relationshipKeys', {
+          keys,
+          count: LIMITS.relationshipCount,
+          field: LIMITS.relationshipFieldLength,
+          detail: LIMITS.relationshipDetailLength,
+        })
+      }
+      if (field === 'dialogues') {
+        const keys = [
+          `question=${t('workbench.dialogueQuestionPlaceholder')}`,
+          `answer=${t('workbench.dialogueAnswerPlaceholder')}`,
+        ].join(separator)
+        return t('jsonTemplate.dialogueKeys', {
+          keys,
+          count: LIMITS.dialogueCount,
+          length: LIMITS.dialogueLength,
+        })
+      }
+      if (field === 'contextGroups') {
+        const groups = CONTEXT_GROUPS
+          .map(key => `${key}=${t(`workbench.contextGroup.${key}`)}`)
+          .join(separator)
+        return t('jsonTemplate.contextGroupsHint', { groups })
+      }
+      return ''
+    }
+
+    function buildPersonaJsonTemplateDocument(t) {
+      const fieldGuide = {}
+      for (const definition of IMPORT_FIELD_DEFS) {
+        const guide = JSON_TEMPLATE_FIELD_GUIDE[definition.field]
+        const key = aiAssistModelKey(definition.field)
+        const requirement = t(definition.required === true ? 'jsonTemplate.required' : 'jsonTemplate.optional')
+        const limit = typeof definition.maxLength === 'number'
+          ? t('jsonTemplate.limitSuffix', { max: definition.maxLength })
+          : ''
+        const baseHint = t(guide.hint).replace(/^(?:必填[。.]\s*|可选[。.]\s*|Required\.\s*|Optional\.\s*)/, '')
+        const details = jsonTemplateFieldDetails(definition.field, t)
+        const hint = details.length > 0 ? `${baseHint}${t('jsonTemplate.detailJoin')}${details}` : baseHint
+        fieldGuide[key] = t('jsonTemplate.fieldPattern', {
+          label: t(definition.label),
+          type: guide.type,
+          requirement,
+          limit,
+          hint,
+        })
+      }
+      return {
+        [t('jsonTemplate.guideKey')]: {
+          [t('jsonTemplate.howTo')]: [
+            t('jsonTemplate.stepEdit'),
+            t('jsonTemplate.stepRequired'),
+            t('jsonTemplate.stepImport'),
+            t('jsonTemplate.stepSyntax'),
+            t('jsonTemplate.stepHelp'),
+          ],
+          [t('jsonTemplate.fieldGuide')]: fieldGuide,
+        },
+        ...PERSONA_JSON_TEMPLATE,
+      }
     }
 
     function buildAiImportPayload(source, t) {
@@ -1246,7 +1409,7 @@ function estimateContextTokens(text) {
       )
       return {
         source: source.trim(),
-        schema: JSON.stringify(aiImportShape(PERSONA_JSON_TEMPLATE)),
+        schema: JSON.stringify(aiImportTemplateShape()),
         guide: fieldLabels.join('\n'),
       }
     }
@@ -2810,6 +2973,31 @@ function estimateContextTokens(text) {
       'workbench.jsonTemplate': 'JSON 模板',
       'workbench.jsonTemplateTitle': '下载单个人设的 JSON 模板（用于“导入资料”）',
       'workbench.jsonTemplateDownloaded': '已下载 JSON 模板。',
+      'jsonTemplate.guideKey': '_填写说明',
+      'jsonTemplate.howTo': '使用说明',
+      'jsonTemplate.fieldGuide': '字段怎么填',
+      'jsonTemplate.required': '必填',
+      'jsonTemplate.optional': '可选',
+      'jsonTemplate.limitSuffix': '，最多 {max} 字符',
+      'jsonTemplate.fieldPattern': '{label}（{type}，{requirement}{limit}）：{hint}',
+      'jsonTemplate.separator': '、',
+      'jsonTemplate.detailJoin': '',
+      'jsonTemplate.stepEdit': '示例角色 Lia 的内容只用于演示格式，请换成你的角色资料；只改字段值，不要改左边的键名。不需要的可选字段可以留空、设为空数组 []，或直接删除该字段。',
+      'jsonTemplate.stepRequired': '必填字段：name（昵称）、userAddress（称呼）、prompt（详细设定）。',
+      'jsonTemplate.stepImport': '在角色人设工作台点击“导入资料”并选择本文件，逐项核对预览后应用为新草稿；点击“保存”后才会写入人设。',
+      'jsonTemplate.stepSyntax': '保持合法 JSON：字符串用双引号，字符串内换行写成 \\n，布尔值只用 true / false，不要写注释或末尾逗号。',
+      'jsonTemplate.stepHelp': '本说明块只供阅读，导入时会忽略；可以保留或删除。',
+      'jsonTemplate.avatarHint': '只接受图片 Data URL，例如以 data:image/png;base64, 开头；示例是一张 1×1 透明占位图，换成自己的图片或留空字符串 ""。不要写本地文件路径；图片最大 256 KB，编码后最多 400000 字符。',
+      'jsonTemplate.genderHint': '默认 undisclosed；建议填 male（男）、female（女）或 undisclosed（暂不透露）；也可填写其他自定义描述，常见中文值会自动识别。',
+      'jsonTemplate.relationshipHint': '可用 lover（恋人）、friend（朋友）、family（亲人）、pet（宠物）、other（其他），也可直接写自定义关系；常见中文值会自动识别，并会写入上下文。',
+      'jsonTemplate.birthdayHint': '用对象填写 year、month、day；month 和 day 必须成对填写，year 可留空字符串。不需要生日时三个值都留空字符串，或直接删除此字段。',
+      'jsonTemplate.speechStyleHint': '描述用词、语气、句子长短、称呼习惯和其他表达特点；具体口头禅写到 catchphrases。',
+      'jsonTemplate.voiceHint': '填写 DSH 当前 TTS 提供商支持的音色 ID；示例 stella 仅作演示，请以你的提供商列表为准。留空字符串表示不设置，不影响保存。',
+      'jsonTemplate.tagsHint': '字符串数组，每个元素是一个标签，例如 ["example", "friendly"]；最多 10 个，每个最多 32 字符。不要写成逗号分隔的单个字符串。',
+      'jsonTemplate.emotionKeys': '键名：{emotions}；每项的档位为 {tiers}；note 为补充说明。每个情绪格最多 {cell} 字符，note 最多 {note} 字符。',
+      'jsonTemplate.relationshipKeys': '键名：{keys}；最多 {count} 条，name、alias、relation 各最多 {field} 字符，detail 最多 {detail} 字符；空数组 [] 表示不填。',
+      'jsonTemplate.dialogueKeys': '键名：{keys}；最多 {count} 轮，question 和 answer 各最多 {length} 字符；空数组 [] 表示不填。',
+      'jsonTemplate.contextGroupsHint': '用对象开关是否注入各组：true 为注入，false 为不注入；省略时默认全部为 true。键名：{groups}。',
       'workbench.aiImport': 'AI 一键导入',
       'workbench.aiImportTitle': 'AI 一键导入角色资料',
       'workbench.aiImportHint': '粘贴角色资料，AI 使用当前默认模型填入新草稿：只保留角色设定，优先匹配现有字段，其余整理到详细设定。不会自动保存；提交内容会发送给模型。',
@@ -3244,6 +3432,31 @@ function estimateContextTokens(text) {
       'workbench.jsonTemplate': 'JSON template',
       'workbench.jsonTemplateTitle': 'Download the single-persona JSON template (for Import profile)',
       'workbench.jsonTemplateDownloaded': 'JSON template downloaded.',
+      'jsonTemplate.guideKey': '_HowToFill',
+      'jsonTemplate.howTo': 'How to use',
+      'jsonTemplate.fieldGuide': 'Field guide',
+      'jsonTemplate.required': 'required',
+      'jsonTemplate.optional': 'optional',
+      'jsonTemplate.limitSuffix': ', max {max} chars',
+      'jsonTemplate.fieldPattern': '{label} ({type}, {requirement}{limit}): {hint}',
+      'jsonTemplate.separator': ', ',
+      'jsonTemplate.detailJoin': ' ',
+      'jsonTemplate.stepEdit': 'The example persona Lia only demonstrates the format. Replace the sample values with your own; edit values, not the keys on the left. Optional fields you do not need can be left empty, set to an empty array [], or deleted.',
+      'jsonTemplate.stepRequired': 'Required fields: name, userAddress (how the persona addresses you), and prompt (persona details).',
+      'jsonTemplate.stepImport': 'In Role persona workbench, click Import profile and choose this file. Review the preview and apply it as a new draft; the persona is only written after you click Save.',
+      'jsonTemplate.stepSyntax': 'Keep valid JSON: use double quotes for strings, write line breaks inside strings as \\n, use only true / false for booleans, and do not add comments or trailing commas.',
+      'jsonTemplate.stepHelp': 'This guide is for reading only and is ignored on import; keep or delete it.',
+      'jsonTemplate.avatarHint': 'Only an image Data URL is accepted, for example a string starting with "data:image/png;base64,". The sample is a 1×1 transparent placeholder; replace it with your own image or leave an empty string "". Do not use a local file path. Images can be up to 256 KB and 400000 characters after encoding.',
+      'jsonTemplate.genderHint': 'Defaults to undisclosed. Recommended values are male, female, or undisclosed; you can also enter a custom description. Common Chinese values are recognized.',
+      'jsonTemplate.relationshipHint': 'Use lover, friend, family, pet, or other, or enter a custom relationship. Common Chinese values are recognized. The value is included in the context.',
+      'jsonTemplate.birthdayHint': 'Use an object with year, month, and day. month and day must be set together; year may be an empty string. For no birthday, leave all three as empty strings or delete this field.',
+      'jsonTemplate.speechStyleHint': 'Describe word choice, tone, sentence length, forms of address, and other speech habits; put recurring phrases in catchphrases.',
+      'jsonTemplate.voiceHint': 'Enter a voice ID supported by the current DSH TTS provider. The sample stella is only illustrative; use a voice from your provider. Leave an empty string for no voice; saving still works.',
+      'jsonTemplate.tagsHint': 'An array of strings, one tag per element, for example ["example", "friendly"]. Up to 10 tags, each up to 32 characters. Do not write one comma-separated string.',
+      'jsonTemplate.emotionKeys': 'Keys: {emotions}; tiers for each emotion: {tiers}; note is the additional notes field. Each emotion cell holds up to {cell} chars and note up to {note} chars.',
+      'jsonTemplate.relationshipKeys': 'Keys: {keys}. Up to {count} entries; name, alias, and relation are each up to {field} chars, and detail up to {detail} chars. Use an empty array [] for none.',
+      'jsonTemplate.dialogueKeys': 'Keys: {keys}. Up to {count} rounds; question and answer are each up to {length} chars. Use an empty array [] for none.',
+      'jsonTemplate.contextGroupsHint': 'An object of switches for context injection: true injects a group, false skips it; omitted groups default to true. Keys: {groups}.',
       'workbench.aiImport': 'AI one-click import',
       'workbench.aiImportTitle': 'AI one-click character import',
       'workbench.aiImportHint': 'Paste character material. AI uses the current default model to fill a new draft: only persona content is kept, existing fields are matched first, and the rest is organized into Persona details. Nothing is saved automatically; the submitted text is sent to that model.',
@@ -6746,7 +6959,7 @@ function estimateContextTokens(text) {
 
       const handleJsonTemplateDownload = () => {
         if (busy !== null) return
-        const blob = new Blob([`${JSON.stringify(PERSONA_JSON_TEMPLATE, null, 2)}\n`], { type: 'application/json' })
+        const blob = new Blob([`${JSON.stringify(buildPersonaJsonTemplateDocument(t), null, 2)}\n`], { type: 'application/json' })
         const url = URL.createObjectURL(blob)
         const anchor = document.createElement('a')
         anchor.href = url
@@ -7985,7 +8198,9 @@ function estimateContextTokens(text) {
       inject: ['slots', 'locale', 'layout'],
       apply,
       __test: {
+        locales: { zh, en },
         PERSONA_JSON_TEMPLATE,
+        buildPersonaJsonTemplateDocument,
         buildAiImportPayload,
         buildAiAssistPayload,
         aiAssistBlankFields,

@@ -76,6 +76,44 @@
       { field: 'contextGroups', label: 'workbench.contextGroupsLabel', kind: 'contextGroups', ai: false },
     ]
 
+    // The downloaded template is also the canonical complete example. Keep
+    // its human-readable guide next to the schema definitions so new fields
+    // cannot silently drift out of the documentation.
+    const JSON_TEMPLATE_FIELD_GUIDE = {
+      name: { type: 'string', hint: 'workbench.nameHint' },
+      origin: { type: 'string', hint: 'workbench.originHint' },
+      avatar: { type: 'string', hint: 'jsonTemplate.avatarHint' },
+      gender: { type: 'string', hint: 'jsonTemplate.genderHint' },
+      species: { type: 'string', hint: 'workbench.speciesHint' },
+      title: { type: 'string', hint: 'workbench.titleHint' },
+      aliases: { type: 'string', hint: 'workbench.aliasesHint' },
+      appearance: { type: 'string', hint: 'workbench.appearanceHint' },
+      prompt: { type: 'string', hint: 'workbench.promptPlaceholder' },
+      relationship: { type: 'string', hint: 'jsonTemplate.relationshipHint' },
+      birthday: { type: 'object', hint: 'jsonTemplate.birthdayHint' },
+      personalitySurface: { type: 'string', hint: 'workbench.personalitySurfaceHint' },
+      personalityCore: { type: 'string', hint: 'workbench.personalityCoreHint' },
+      abilities: { type: 'string', hint: 'workbench.abilitiesHint' },
+      weaknesses: { type: 'string', hint: 'workbench.weaknessesHint' },
+      likes: { type: 'string', hint: 'workbench.likesHint' },
+      dislikes: { type: 'string', hint: 'workbench.dislikesHint' },
+      background: { type: 'string', hint: 'workbench.backgroundPlaceholder' },
+      speechStyle: { type: 'string', hint: 'jsonTemplate.speechStyleHint' },
+      catchphrases: { type: 'string', hint: 'workbench.catchphrasesHint' },
+      emotionFeedback: { type: 'object', hint: 'workbench.emotionFeedbackHint' },
+      relationships: { type: 'object[]', hint: 'workbench.relationshipNetworkHint' },
+      blockEmoji: { type: 'boolean', hint: 'workbench.blockEmojiHint' },
+      blockTime: { type: 'boolean', hint: 'workbench.blockTimeHint' },
+      userAddress: { type: 'string', hint: 'workbench.userAddressHint' },
+      selfAddress: { type: 'string', hint: 'workbench.selfAddressHint' },
+      identity: { type: 'string', hint: 'workbench.identityHint' },
+      voice: { type: 'string', hint: 'jsonTemplate.voiceHint' },
+      dialogues: { type: 'object[]', hint: 'workbench.dialoguesHint' },
+      tagsText: { type: 'string[]', hint: 'jsonTemplate.tagsHint' },
+      favorite: { type: 'boolean', hint: 'workbench.favoriteHint' },
+      contextGroups: { type: 'object', hint: 'workbench.contextGroupsHint' },
+    }
+
     const AI_ASSIST_DEFS = IMPORT_FIELD_DEFS.filter(definition =>
       AI_ASSIST_FIELDS.includes(definition.field))
 
@@ -96,6 +134,95 @@
         return shaped
       }
       return ''
+    }
+
+    function aiImportTemplateShape() {
+      const shape = aiImportShape(PERSONA_JSON_TEMPLATE)
+      for (const definition of IMPORT_FIELD_DEFS) {
+        if (definition.ai === false) delete shape[aiAssistModelKey(definition.field)]
+      }
+      return shape
+    }
+
+    function jsonTemplateFieldDetails(field, t) {
+      const separator = t('jsonTemplate.separator')
+      if (field === 'emotionFeedback') {
+        const emotions = EMOTION_OPTIONS.map(([key, label]) => `${key}=${t(label)}`).join(separator)
+        const tiers = EMOTION_TIER_OPTIONS.map(([key, label]) => `${key}=${t(label)}`).join(separator)
+        return t('jsonTemplate.emotionKeys', {
+          emotions,
+          tiers,
+          cell: LIMITS.emotionCellLength,
+          note: LIMITS.emotionNoteLength,
+        })
+      }
+      if (field === 'relationships') {
+        const keys = [
+          ['name', 'workbench.relationshipNetworkName'],
+          ['alias', 'workbench.relationshipNetworkAlias'],
+          ['relation', 'workbench.relationshipNetworkRelation'],
+          ['detail', 'workbench.relationshipNetworkDetail'],
+        ].map(([key, label]) => `${key}=${t(label)}`).join(separator)
+        return t('jsonTemplate.relationshipKeys', {
+          keys,
+          count: LIMITS.relationshipCount,
+          field: LIMITS.relationshipFieldLength,
+          detail: LIMITS.relationshipDetailLength,
+        })
+      }
+      if (field === 'dialogues') {
+        const keys = [
+          `question=${t('workbench.dialogueQuestionPlaceholder')}`,
+          `answer=${t('workbench.dialogueAnswerPlaceholder')}`,
+        ].join(separator)
+        return t('jsonTemplate.dialogueKeys', {
+          keys,
+          count: LIMITS.dialogueCount,
+          length: LIMITS.dialogueLength,
+        })
+      }
+      if (field === 'contextGroups') {
+        const groups = CONTEXT_GROUPS
+          .map(key => `${key}=${t(`workbench.contextGroup.${key}`)}`)
+          .join(separator)
+        return t('jsonTemplate.contextGroupsHint', { groups })
+      }
+      return ''
+    }
+
+    function buildPersonaJsonTemplateDocument(t) {
+      const fieldGuide = {}
+      for (const definition of IMPORT_FIELD_DEFS) {
+        const guide = JSON_TEMPLATE_FIELD_GUIDE[definition.field]
+        const key = aiAssistModelKey(definition.field)
+        const requirement = t(definition.required === true ? 'jsonTemplate.required' : 'jsonTemplate.optional')
+        const limit = typeof definition.maxLength === 'number'
+          ? t('jsonTemplate.limitSuffix', { max: definition.maxLength })
+          : ''
+        const baseHint = t(guide.hint).replace(/^(?:必填[。.]\s*|可选[。.]\s*|Required\.\s*|Optional\.\s*)/, '')
+        const details = jsonTemplateFieldDetails(definition.field, t)
+        const hint = details.length > 0 ? `${baseHint}${t('jsonTemplate.detailJoin')}${details}` : baseHint
+        fieldGuide[key] = t('jsonTemplate.fieldPattern', {
+          label: t(definition.label),
+          type: guide.type,
+          requirement,
+          limit,
+          hint,
+        })
+      }
+      return {
+        [t('jsonTemplate.guideKey')]: {
+          [t('jsonTemplate.howTo')]: [
+            t('jsonTemplate.stepEdit'),
+            t('jsonTemplate.stepRequired'),
+            t('jsonTemplate.stepImport'),
+            t('jsonTemplate.stepSyntax'),
+            t('jsonTemplate.stepHelp'),
+          ],
+          [t('jsonTemplate.fieldGuide')]: fieldGuide,
+        },
+        ...PERSONA_JSON_TEMPLATE,
+      }
     }
 
     function buildAiImportPayload(source, t) {
@@ -121,7 +248,7 @@
       )
       return {
         source: source.trim(),
-        schema: JSON.stringify(aiImportShape(PERSONA_JSON_TEMPLATE)),
+        schema: JSON.stringify(aiImportTemplateShape()),
         guide: fieldLabels.join('\n'),
       }
     }

@@ -15,7 +15,9 @@ eval(clientSource)
 const hooks = { useEffect() {}, useMemo() {}, useRef() {}, useState() {} }
 const module = loaded.factory(() => ({ createElement() {}, ...hooks }))
 const {
+  locales,
   PERSONA_JSON_TEMPLATE,
+  buildPersonaJsonTemplateDocument,
   buildAiImportPayload,
   buildAiAssistPayload,
   aiAssistBlankFields,
@@ -76,20 +78,95 @@ assert.ok(template.draft.dislikes.length > 0)
 assert.ok(template.draft.background.length > 0)
 assert.ok(template.draft.speechStyle.length > 0)
 assert.ok(template.draft.catchphrases.length > 0)
-assert.equal(template.draft.voice, '')
+assert.equal(template.draft.voice, 'stella')
 assert.equal(template.draft.emotionFeedback.happy.mild, 'Laughs and shares the moment.')
 assert.equal(template.draft.emotionFeedback.happy.strong, 'Becomes noticeably excited.')
 assert.equal(template.draft.emotionFeedback.happy.extreme, 'Can talk about it for hours.')
-assert.equal(template.draft.emotionFeedback.note, '')
+for (const emotion of ['happy', 'sad', 'angry', 'fear', 'jealous', 'nervous']) {
+  for (const tier of ['mild', 'strong', 'extreme']) {
+    assert.ok(template.draft.emotionFeedback[emotion][tier].trim().length > 0, `${emotion}.${tier}`)
+  }
+}
+assert.ok(template.draft.emotionFeedback.note.length > 0)
 assert.equal(template.draft.relationships.length, 1)
 assert.equal(template.draft.relationships[0].alias, 'Al')
 assert.equal(template.draft.tagsText, 'example, friendly')
 assert.equal(template.draft.dialogues.length, 1)
 assert.ok(template.draft.prompt.length > 0)
+assert.ok(template.draft.avatar.startsWith('data:image/png;base64,'))
+assert.deepEqual(template.draft.contextGroups, defaultContextGroups())
 assert.ok(template.filledFields.includes('tagsText'))
 assert.ok(template.filledFields.includes('birthday'))
 assert.ok(template.filledFields.includes('emotionFeedback'))
 assert.ok(template.filledFields.includes('relationships'))
+assert.ok(template.filledFields.includes('avatar'))
+assert.ok(template.filledFields.includes('voice'))
+assert.ok(template.filledFields.includes('contextGroups'))
+
+function assertNoBlankTemplateValues(value, keyPath) {
+  if (typeof value === 'string') {
+    assert.ok(value.trim().length > 0, `${keyPath} must contain an example value`)
+  } else if (Array.isArray(value)) {
+    assert.ok(value.length > 0, `${keyPath} must contain an example item`)
+    value.forEach((item, index) => assertNoBlankTemplateValues(item, `${keyPath}[${index}]`))
+  } else if (value !== null && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      assertNoBlankTemplateValues(item, `${keyPath}.${key}`)
+    }
+  }
+}
+assertNoBlankTemplateValues(PERSONA_JSON_TEMPLATE, 'PERSONA_JSON_TEMPLATE')
+
+function templateTranslate(locale, key, values = {}) {
+  const text = locale[key]
+  assert.equal(typeof text, 'string', `missing locale key: ${key}`)
+  return text.replace(/\{([A-Za-z0-9_]+)\}/g, (match, name) =>
+    Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : match)
+}
+const templateZh = templateTranslate(locales.zh, 'jsonTemplate.guideKey')
+const templateEn = templateTranslate(locales.en, 'jsonTemplate.guideKey')
+assert.equal(templateZh, '_填写说明')
+assert.equal(templateEn, '_HowToFill')
+for (const [locale, guideKey] of [[locales.zh, templateZh], [locales.en, templateEn]]) {
+  const translate = (key, values) => templateTranslate(locale, key, values)
+  const document = buildPersonaJsonTemplateDocument(translate)
+  assert.deepEqual(Object.keys(document).filter(key => key !== guideKey), Object.keys(PERSONA_JSON_TEMPLATE))
+  assert.deepEqual(parseProfileJson(JSON.stringify(document)).draft, template.draft)
+  const guideBlock = document[guideKey]
+  assert.equal(guideBlock[translate('jsonTemplate.howTo')].length, 5)
+  const guide = guideBlock[translate('jsonTemplate.fieldGuide')]
+  assert.deepEqual(Object.keys(guide).sort(), Object.keys(PERSONA_JSON_TEMPLATE).sort())
+  for (const [field, description] of Object.entries(guide)) {
+    assert.equal(description.includes('workbench.'), false, `${field} leaked a raw label key`)
+    assert.equal(description.includes('jsonTemplate.'), false, `${field} leaked a raw guide key`)
+  }
+  assert.ok(guide.name.includes('80'))
+  assert.ok(guide.avatar.includes('data:image/png;base64'))
+  assert.ok(guide.voice.includes('stella'))
+  assert.ok(guide.tags.includes('10'))
+  assert.ok(guide.contextGroups.includes('identity='))
+  assert.ok(guide.contextGroups.includes('guards='))
+  assert.ok(guide.emotionFeedback.includes('happy='))
+  assert.ok(guide.emotionFeedback.includes('extreme='))
+  assert.ok(guide.emotionFeedback.includes('note'))
+  assert.ok(guide.relationships.includes('detail='))
+  assert.ok(guide.dialogues.includes('question='))
+}
+const zhTemplateDocument = buildPersonaJsonTemplateDocument((key, values) => templateTranslate(locales.zh, key, values))
+const zhTemplateGuide = zhTemplateDocument[templateZh]['字段怎么填']
+assert.equal(zhTemplateGuide.name.startsWith('昵称（string，必填，最多 80 字符）：'), true)
+assert.equal(zhTemplateGuide.origin.startsWith('原出处（string，可选，最多 160 字符）：用于'), true)
+assert.equal(zhTemplateGuide.contextGroups.includes('identity=基本信息'), true)
+assert.equal(zhTemplateGuide.emotionFeedback.includes('happy=开心'), true)
+assert.equal(zhTemplateGuide.relationships.includes('detail=详细内容'), true)
+assert.equal(zhTemplateGuide.dialogues.includes('question=用户说的话'), true)
+const enTemplateDocument = buildPersonaJsonTemplateDocument((key, values) => templateTranslate(locales.en, key, values))
+const enTemplateGuide = enTemplateDocument[templateEn]['Field guide']
+assert.equal(enTemplateGuide.name.startsWith('Nickname (string, required, max 80 chars): '), true)
+assert.equal(enTemplateGuide.origin.startsWith('Source (string, optional, max 160 chars): '), true)
+assert.equal(enTemplateGuide.contextGroups.includes('identity=Basic info'), true)
+assert.equal(enTemplateGuide.emotionFeedback.includes('happy=Happy'), true)
+
 assert.equal(clientSource.includes('function AutoTextarea'), true)
 assert.equal(clientSource.includes('min-height:40px'), true)
 assert.equal(clientSource.includes('datalist'), false)
@@ -99,10 +176,14 @@ assert.equal(clientSource.includes('MAX_IMPORT_BYTES'), true)
 const aiPayload = buildAiImportPayload('  角色资料  ', key => key)
 const aiShape = JSON.parse(aiPayload.schema)
 assert.equal(aiPayload.source, '角色资料')
-assert.deepEqual(Object.keys(aiShape), Object.keys(PERSONA_JSON_TEMPLATE))
+assert.deepEqual(Object.keys(aiShape), Object.keys(PERSONA_JSON_TEMPLATE).filter(key => key !== 'contextGroups'))
+assert.equal('contextGroups' in aiShape, false)
+assert.equal(aiPayload.schema.includes('contextGroups'), false)
 assert.equal(aiShape.name, '')
 assert.equal(aiShape.origin, '')
 assert.equal(aiShape.aliases, '')
+assert.equal(aiShape.avatar, '')
+assert.equal(aiShape.voice, '')
 assert.equal(aiShape.background, '')
 assert.equal(aiShape.personalityCore, '')
 assert.deepEqual(aiShape.birthday, { year: '', month: '', day: '' })
@@ -374,6 +455,8 @@ const sourcePng = new Uint8Array(Buffer.from(
   'base64',
 ))
 const sourcePngDataUrl = `data:image/png;base64,${Buffer.from(sourcePng).toString('base64')}`
+assert.equal(template.draft.avatar, sourcePngDataUrl)
+assert.deepEqual(dataUrlPngBytes(template.draft.avatar), sourcePng)
 const exportedCard = buildCharacterCard(template.draft)
 assert.equal(exportedCard.spec, 'chara_card_v2')
 assert.equal(exportedCard.data.description.includes('Appearance:'), true)

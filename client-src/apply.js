@@ -98,7 +98,9 @@
       inject: ['slots', 'locale', 'layout'],
       apply,
       __test: {
+        locales: { zh, en },
         PERSONA_JSON_TEMPLATE,
+        buildPersonaJsonTemplateDocument,
         buildAiImportPayload,
         buildAiAssistPayload,
         aiAssistBlankFields,

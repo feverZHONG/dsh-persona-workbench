@@ -1333,7 +1333,7 @@
 
       const handleJsonTemplateDownload = () => {
         if (busy !== null) return
-        const blob = new Blob([`${JSON.stringify(PERSONA_JSON_TEMPLATE, null, 2)}\n`], { type: 'application/json' })
+        const blob = new Blob([`${JSON.stringify(buildPersonaJsonTemplateDocument(t), null, 2)}\n`], { type: 'application/json' })
         const url = URL.createObjectURL(blob)
         const anchor = document.createElement('a')
         anchor.href = url
