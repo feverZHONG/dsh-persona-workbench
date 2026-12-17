@@ -147,6 +147,14 @@ assert.deepEqual(result.body.voices, [])
 assert.equal(result.body.selectedVoice, '')
 assert.equal(result.body.availability, 'unavailable')
 
+for (const route of [stateRoute, ttsRoute]) {
+  result = await request(route, 'POST', {})
+  assert.equal(result.status, 405)
+  result = await requestAs(route, 'GET', undefined, { principal: { kind: 'guest' } })
+  assert.equal(result.status, 403)
+  assert.equal(result.body.code, 'forbidden')
+}
+
 result = await request(saveRoute, 'POST', { name: ' ', userAddress: 'you', identity: 'reviewer', prompt: 'x' })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'name-required')

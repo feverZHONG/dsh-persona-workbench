@@ -72,7 +72,7 @@ export const AI_ASSIST_FIELDS = [
   'prompt',
 ]
 export const AVATAR_MAX_BYTES = 256 * 1024
-export const AVATAR_DATA_MAX = 400_000
+export const AVATAR_DATA_MAX = LIMITS.avatar
 export const CONTEXT_GROUP_FIELDS = {
   identity: ['identity', 'species', 'title', 'aliases', 'origin', 'gender', 'birthday'],
   appearance: ['appearance'],
@@ -89,7 +89,7 @@ export const CONTEXT_GROUP_FIELDS = {
   guards: ['blockEmoji', 'blockTime'],
 }
 export const CONTEXT_GROUPS = Object.keys(CONTEXT_GROUP_FIELDS)
-export const CONTEXT_CHARS_PER_TOKEN = 4
+const CONTEXT_CHARS_PER_TOKEN = 4
 
 export function defaultContextGroups() {
   const groups = {}

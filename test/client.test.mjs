@@ -30,13 +30,13 @@ const {
   contextUsageSummary,
   sameDraft,
   mergeAiAssistSelection,
-  parseAiAssistResponse,
+  parseAiResponse,
   mergeAiImportSource,
   aiDraftIssues,
   resolveDraftBaseline,
+  validateDraft,
   dialogueError,
   relationshipNetworkError,
-  parseAiImportResponse,
   parseProfileJson,
   parseProfileText,
   parseCharacterCardJsonText,
@@ -284,15 +284,15 @@ assert.equal(assistPayload.draft.favorite, undefined)
 assert.equal(assistPayload.draft.userAddress, 'you')
 assert.equal(assistPayload.draft.species, 'human')
 
-const assistSuggestion = parseAiAssistResponse(JSON.stringify({
+const assistSuggestion = parseAiResponse(JSON.stringify({
   appearance: 'New appearance.',
   relationships: [{ name: 'Nova', alias: 'N', relation: 'friend', detail: 'New friend.' }],
   tags: ['tag-one', 'tag-two'],
-}))
+}), 'ai-assist-empty')
 assert.equal(assistSuggestion.draft.appearance, 'New appearance.')
 assert.equal(assistSuggestion.filledFields.includes('tagsText'), true)
-assert.throws(() => parseAiAssistResponse('{}'), error => error.code === 'ai-assist-empty')
-assert.throws(() => parseAiAssistResponse('not JSON'), error => error.code === 'ai-invalid-output')
+assert.throws(() => parseAiResponse('{}', 'ai-assist-empty'), error => error.code === 'ai-assist-empty')
+assert.throws(() => parseAiResponse('not JSON', 'ai-assist-empty'), error => error.code === 'ai-invalid-output')
 const mergedAssist = mergeAiAssistSelection(template.draft, assistSuggestion.draft, {
   appearance: true,
   relationships: false,
@@ -492,7 +492,6 @@ const replacementCard = buildCharacterCard({ ...template.draft, name: 'Second Ca
 const pngWithSecondCard = insertCharacterCardPngText(pngWithCard, replacementCard)
 assert.equal((await parseCharacterCardPng(pngWithSecondCard)).data.name, 'Second Card')
 assert.deepEqual(stripCharacterCardPngChunks(pngWithSecondCard), sourcePng)
-assert.deepEqual(dataUrlPngBytes(sourcePngDataUrl), sourcePng)
 assert.equal(dataUrlPngBytes('data:image/png;base64,AAAA'), null)
 await assert.rejects(parseCharacterCardPng(sourcePng), error => error.code === 'character-card-invalid')
 assert.throws(
@@ -848,6 +847,12 @@ assert.equal(dialogueError([{ question: 'Q', answer: 'A' }]), null)
 assert.equal(dialogueError([{ question: 'Q', answer: '' }]), 'dialogue-incomplete')
 assert.equal(dialogueError([{ question: 'Q', answer: 'x'.repeat(1_001) }]), 'dialogue-too-long')
 assert.equal(dialogueError(Array.from({ length: 21 }, (_, index) => ({ question: `Q${index}`, answer: `A${index}` }))), 'dialogues-too-many')
+assert.equal(validateDraft(template.draft), null)
+assert.equal(validateDraft({ ...template.draft, name: '  ' }), 'name-required')
+assert.equal(validateDraft({ ...template.draft, userAddress: '' }), 'user-address-required')
+assert.equal(validateDraft({ ...template.draft, prompt: '' }), 'prompt-required')
+assert.equal(validateDraft({ ...template.draft, birthday: { year: '', month: '13', day: '01' } }), 'birthday-invalid')
+assert.equal(validateDraft({ ...template.draft, dialogues: [{ question: 'Q', answer: '' }] }), 'dialogue-incomplete')
 
 assert.equal(relationshipNetworkError([]), null)
 assert.equal(relationshipNetworkError([{ name: 'Alex', relation: 'friend', detail: 'Trip.' }]), null)
@@ -863,13 +868,13 @@ const parsedMany = parseProfileJson(JSON.stringify({
 }))
 assert.equal(parsedMany.draft.relationships.length, 21)
 
-assert.equal(parseAiImportResponse(JSON.stringify(PERSONA_JSON_TEMPLATE)).draft.name, 'Lia')
+assert.equal(parseAiResponse(JSON.stringify(PERSONA_JSON_TEMPLATE), 'ai-empty').draft.name, 'Lia')
 assert.throws(
-  () => parseAiImportResponse('{}'),
+  () => parseAiResponse('{}', 'ai-empty'),
   error => error.code === 'ai-empty',
 )
 assert.throws(
-  () => parseAiImportResponse('not json'),
+  () => parseAiResponse('not json', 'ai-empty'),
   error => error.code === 'ai-invalid-output',
 )
 

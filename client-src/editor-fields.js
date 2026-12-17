@@ -1,7 +1,7 @@
     function buildEditorTextField(options) {
       const {
         key, id, field, labelKey, placeholderKey, hintKey, limit,
-        multiline = false, short = false, required = false,
+        multiline = false, required = false,
         draft, locked, t, clearFieldMessages, setDraft,
       } = options
       return h('div', { key, className: 'pw-field' },
@@ -14,7 +14,7 @@
           h('span', { className: 'pw-counter' }, `${draft[field].length}/${limit}`)),
         h(multiline ? AutoTextarea : 'input', {
           id,
-          className: multiline ? (short ? 'pw-textarea pw-textareaShort' : 'pw-textarea') : 'pw-input',
+          className: multiline ? 'pw-textarea' : 'pw-input',
           ...(required ? { 'aria-required': true } : {}),
           disabled: locked,
           value: draft[field],
@@ -39,9 +39,13 @@
       const dialogueFields = []
       const guardFields = []
       const metaFields = []
+
+      const textField = options => buildEditorTextField({
+        draft, locked, t, clearFieldMessages, setDraft, ...options,
+      })
       const contextFields = []
 
-      coreFields.push(buildEditorTextField({
+      coreFields.push(textField({
         key: 'name',
         id: 'pw-name',
         field: 'name',
@@ -50,14 +54,9 @@
         hintKey: 'workbench.nameHint',
         limit: LIMITS.name,
         required: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      coreFields.push(buildEditorTextField({
+      coreFields.push(textField({
         key: 'origin',
         id: 'pw-origin',
         field: 'origin',
@@ -65,14 +64,9 @@
         placeholderKey: 'workbench.originPlaceholder',
         hintKey: 'workbench.originHint',
         limit: LIMITS.origin,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      coreFields.push(buildEditorTextField({
+      coreFields.push(textField({
         key: 'userAddress',
         id: 'pw-user-address',
         field: 'userAddress',
@@ -81,11 +75,6 @@
         hintKey: 'workbench.userAddressHint',
         limit: LIMITS.userAddress,
         required: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
       profileFields.push(h('div', { key: 'avatar', className: 'pw-field' },
@@ -142,7 +131,7 @@
         }),
         h('p', { className: 'pw-hint' }, t('workbench.genderHint'))))
 
-      profileFields.push(buildEditorTextField({
+      profileFields.push(textField({
         key: 'species',
         id: 'pw-species',
         field: 'species',
@@ -150,14 +139,9 @@
         placeholderKey: 'workbench.speciesPlaceholder',
         hintKey: 'workbench.speciesHint',
         limit: LIMITS.species,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      profileFields.push(buildEditorTextField({
+      profileFields.push(textField({
         key: 'title',
         id: 'pw-title',
         field: 'title',
@@ -165,14 +149,9 @@
         placeholderKey: 'workbench.titlePlaceholder',
         hintKey: 'workbench.titleHint',
         limit: LIMITS.title,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      profileFields.push(buildEditorTextField({
+      profileFields.push(textField({
         key: 'identity',
         id: 'pw-identity',
         field: 'identity',
@@ -180,14 +159,9 @@
         placeholderKey: 'workbench.identityPlaceholder',
         hintKey: 'workbench.identityHint',
         limit: LIMITS.identity,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      profileFields.push(buildEditorTextField({
+      profileFields.push(textField({
         key: 'aliases',
         id: 'pw-aliases',
         field: 'aliases',
@@ -195,14 +169,9 @@
         placeholderKey: 'workbench.aliasesPlaceholder',
         hintKey: 'workbench.aliasesHint',
         limit: LIMITS.aliases,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      profileFields.push(buildEditorTextField({
+      profileFields.push(textField({
         key: 'appearance',
         id: 'pw-appearance',
         field: 'appearance',
@@ -211,11 +180,6 @@
         hintKey: 'workbench.appearanceHint',
         limit: LIMITS.appearance,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
       detailFields.push(h('div', { key: 'birthday', className: 'pw-field' },
@@ -233,7 +197,7 @@
         }),
         h('p', { className: 'pw-hint' }, t('workbench.birthdayHint'))))
 
-      detailFields.push(buildEditorTextField({
+      detailFields.push(textField({
         key: 'background',
         id: 'pw-background',
         field: 'background',
@@ -241,14 +205,9 @@
         placeholderKey: 'workbench.backgroundPlaceholder',
         limit: LIMITS.background,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      characterFields.push(buildEditorTextField({
+      characterFields.push(textField({
         key: 'personalitySurface',
         id: 'pw-personality-surface',
         field: 'personalitySurface',
@@ -257,14 +216,9 @@
         hintKey: 'workbench.personalitySurfaceHint',
         limit: LIMITS.personalitySurface,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      characterFields.push(buildEditorTextField({
+      characterFields.push(textField({
         key: 'personalityCore',
         id: 'pw-personality-core',
         field: 'personalityCore',
@@ -273,14 +227,9 @@
         hintKey: 'workbench.personalityCoreHint',
         limit: LIMITS.personalityCore,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      characterFields.push(buildEditorTextField({
+      characterFields.push(textField({
         key: 'abilities',
         id: 'pw-abilities',
         field: 'abilities',
@@ -289,14 +238,9 @@
         hintKey: 'workbench.abilitiesHint',
         limit: LIMITS.abilities,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      characterFields.push(buildEditorTextField({
+      characterFields.push(textField({
         key: 'weaknesses',
         id: 'pw-weaknesses',
         field: 'weaknesses',
@@ -305,14 +249,9 @@
         hintKey: 'workbench.weaknessesHint',
         limit: LIMITS.weaknesses,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      characterFields.push(buildEditorTextField({
+      characterFields.push(textField({
         key: 'likes',
         id: 'pw-likes',
         field: 'likes',
@@ -321,14 +260,9 @@
         hintKey: 'workbench.likesHint',
         limit: LIMITS.likes,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      characterFields.push(buildEditorTextField({
+      characterFields.push(textField({
         key: 'dislikes',
         id: 'pw-dislikes',
         field: 'dislikes',
@@ -337,11 +271,6 @@
         hintKey: 'workbench.dislikesHint',
         limit: LIMITS.dislikes,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
       relationsFields.push(h('div', { key: 'relationship', className: 'pw-field' },
@@ -378,7 +307,7 @@
           idPrefix: 'pw-relationship',
         })))
 
-      relationsFields.push(buildEditorTextField({
+      relationsFields.push(textField({
         key: 'selfAddress',
         id: 'pw-self-address',
         field: 'selfAddress',
@@ -386,11 +315,6 @@
         placeholderKey: 'workbench.selfAddressPlaceholder',
         hintKey: 'workbench.selfAddressHint',
         limit: LIMITS.selfAddress,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
       const dialogueRows = draft.dialogues.map((dialogue, index) => h('div', { key: index, className: 'pw-dialogueRow' },
@@ -398,7 +322,7 @@
           h('label', { htmlFor: `pw-dialogue-q-${index}` }, `Q${index + 1}`),
           h(AutoTextarea, {
             id: `pw-dialogue-q-${index}`,
-            className: 'pw-textarea pw-textareaShort',
+            className: 'pw-textarea',
             disabled: locked,
             value: dialogue.question,
             maxLength: LIMITS.dialogueLength,
@@ -417,7 +341,7 @@
           h('label', { htmlFor: `pw-dialogue-a-${index}` }, `A${index + 1}`),
           h(AutoTextarea, {
             id: `pw-dialogue-a-${index}`,
-            className: 'pw-textarea pw-textareaShort',
+            className: 'pw-textarea',
             disabled: locked,
             value: dialogue.answer,
             maxLength: LIMITS.dialogueLength,
@@ -465,7 +389,7 @@
             },
           }, t('workbench.addDialogue')))))
 
-      dialogueFields.push(buildEditorTextField({
+      dialogueFields.push(textField({
         key: 'speechStyle',
         id: 'pw-speech-style',
         field: 'speechStyle',
@@ -473,15 +397,9 @@
         placeholderKey: 'workbench.speechStylePlaceholder',
         limit: LIMITS.speechStyle,
         multiline: true,
-        short: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      dialogueFields.push(buildEditorTextField({
+      dialogueFields.push(textField({
         key: 'catchphrases',
         id: 'pw-catchphrases',
         field: 'catchphrases',
@@ -490,12 +408,6 @@
         hintKey: 'workbench.catchphrasesHint',
         limit: LIMITS.catchphrases,
         multiline: true,
-        short: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
       dialogueFields.push(h('div', { key: 'emotionFeedback', className: 'pw-field' },
@@ -621,7 +533,7 @@
           t,
         })))
 
-      coreFields.push(buildEditorTextField({
+      coreFields.push(textField({
         key: 'prompt',
         id: 'pw-prompt',
         field: 'prompt',
@@ -631,11 +543,6 @@
         limit: LIMITS.prompt,
         multiline: true,
         required: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
       const optionalFilledCount = [

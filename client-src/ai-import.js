@@ -1,8 +1,8 @@
-    function parseAiImportResponse(text) {
+    function parseAiResponse(text, emptyCode) {
       try {
         return parseProfileJson(text)
       } catch (error) {
-        if (error && error.code === 'profile-invalid') throw errorWithCode('ai-empty')
+        if (error && error.code === 'profile-invalid') throw errorWithCode(emptyCode)
         throw errorWithCode('ai-invalid-output')
       }
     }
@@ -119,31 +119,67 @@
       }
     }
 
-    function buildAiImportPayload(source, t) {
-      const fieldLabels = IMPORT_FIELD_DEFS.filter(definition => definition.ai !== false).map(definition => {
-        const key = definition.field === 'tagsText' ? 'tags' : definition.field
-        const required = definition.required === true ? ' (required)' : ''
+    function aiFieldGuideLines(fields, t, includeImportHints = false) {
+      return fields.flatMap(field => {
+        const definition = IMPORT_FIELD_DEFS.find(item => item.field === field)
+        if (definition === undefined || definition.ai === false) return []
+        const key = aiAssistModelKey(field)
+        const required = includeImportHints && definition.required === true ? ' (required)' : ''
         const maxLength = typeof definition.maxLength === 'number' ? ` (max ${definition.maxLength} chars)` : ''
-        const catchAll = definition.field === 'prompt' ? ' (catch-all ONLY for persona-relevant details not captured by another field; do not repeat dedicated-field content)' : ''
-        const origin = definition.field === 'origin' ? ' (only when explicitly stated in the source)' : ''
-        return `${key}: ${t(definition.label)}${required}${maxLength}${origin}${catchAll}`
+        const origin = includeImportHints && field === 'origin' ? ' (only when explicitly stated in the source)' : ''
+        const catchAll = includeImportHints && field === 'prompt' ? ' (catch-all ONLY for persona-relevant details not captured by another field; do not repeat dedicated-field content)' : ''
+        return [`${key}: ${t(definition.label)}${required}${maxLength}${origin}${catchAll}`]
       })
-      fieldLabels.push(
-        `birthday.year/month/day: ${t('workbench.birthdayYearLabel')}/${t('workbench.birthdayMonthLabel')}/${t('workbench.birthdayDayLabel')}`,
-        `emotionFeedback.happy/sad/angry/fear/jealous/nervous: ${t('workbench.emotionHappy')}/${t('workbench.emotionSad')}/${t('workbench.emotionAngry')}/${t('workbench.emotionFear')}/${t('workbench.emotionJealous')}/${t('workbench.emotionNervous')}`,
-        `emotionFeedback.*.mild/strong/extreme: ${t('workbench.emotionTierMild')}/${t('workbench.emotionTierStrong')}/${t('workbench.emotionTierExtreme')}`,
-        `emotionFeedback.note: ${t('workbench.emotionFeedbackNoteLabel')}`,
-        `relationships[].name/alias/relation/detail: ${t('workbench.relationshipNetworkName')}/${t('workbench.relationshipNetworkAlias')}/${t('workbench.relationshipNetworkRelation')}/${t('workbench.relationshipNetworkDetail')}`,
-        'dialogues[].question/answer: Q/A',
-        `tags: max ${LIMITS.tagCount} items, each max ${LIMITS.tagLength} chars`,
-        `dialogues: max ${LIMITS.dialogueCount} items, each question/answer max ${LIMITS.dialogueLength} chars`,
-        `relationships: max ${LIMITS.relationshipCount} items, name/alias/relation max ${LIMITS.relationshipFieldLength} chars, detail max ${LIMITS.relationshipDetailLength} chars`,
-        `emotionFeedback: each cell max ${LIMITS.emotionCellLength} chars, note max ${LIMITS.emotionNoteLength} chars`,
-      )
+    }
+
+    function aiDetailGuideLines(fields, t, importOrder = false) {
+      const lines = []
+      const has = field => fields.includes(field)
+      const birthday = has('birthday')
+        ? `birthday.year/month/day: ${t('workbench.birthdayYearLabel')}/${t('workbench.birthdayMonthLabel')}/${t('workbench.birthdayDayLabel')}`
+        : null
+      const emotion = has('emotionFeedback') ? {
+        labels: `emotionFeedback.happy/sad/angry/fear/jealous/nervous: ${t('workbench.emotionHappy')}/${t('workbench.emotionSad')}/${t('workbench.emotionAngry')}/${t('workbench.emotionFear')}/${t('workbench.emotionJealous')}/${t('workbench.emotionNervous')}`,
+        tiers: `emotionFeedback.*.mild/strong/extreme: ${t('workbench.emotionTierMild')}/${t('workbench.emotionTierStrong')}/${t('workbench.emotionTierExtreme')}`,
+        note: `emotionFeedback.note: ${t('workbench.emotionFeedbackNoteLabel')}`,
+        limits: `emotionFeedback: each cell max ${LIMITS.emotionCellLength} chars, note max ${LIMITS.emotionNoteLength} chars`,
+      } : null
+      const relationships = has('relationships') ? {
+        fields: `relationships[].name/alias/relation/detail: ${t('workbench.relationshipNetworkName')}/${t('workbench.relationshipNetworkAlias')}/${t('workbench.relationshipNetworkRelation')}/${t('workbench.relationshipNetworkDetail')}`,
+        limits: `relationships: max ${LIMITS.relationshipCount} items, name/alias/relation max ${LIMITS.relationshipFieldLength} chars, detail max ${LIMITS.relationshipDetailLength} chars`,
+      } : null
+      const dialogues = has('dialogues') ? {
+        fields: 'dialogues[].question/answer: Q/A',
+        limits: `dialogues: max ${LIMITS.dialogueCount} items, each question/answer max ${LIMITS.dialogueLength} chars`,
+      } : null
+      const tags = has('tagsText') ? `tags: max ${LIMITS.tagCount} items, each max ${LIMITS.tagLength} chars` : null
+      if (importOrder) {
+        return [
+          ...(birthday === null ? [] : [birthday]),
+          ...(emotion === null ? [] : [emotion.labels, emotion.tiers, emotion.note]),
+          ...(relationships === null ? [] : [relationships.fields]),
+          ...(dialogues === null ? [] : [dialogues.fields]),
+          ...(tags === null ? [] : [tags]),
+          ...(dialogues === null ? [] : [dialogues.limits]),
+          ...(relationships === null ? [] : [relationships.limits]),
+          ...(emotion === null ? [] : [emotion.limits]),
+        ]
+      }
+      return [
+        ...(birthday === null ? [] : [birthday]),
+        ...(emotion === null ? [] : [emotion.labels, emotion.tiers, emotion.note, emotion.limits]),
+        ...(relationships === null ? [] : [relationships.fields, relationships.limits]),
+        ...(dialogues === null ? [] : [dialogues.fields, dialogues.limits]),
+        ...(tags === null ? [] : [tags]),
+      ]
+    }
+
+    function buildAiImportPayload(source, t) {
+      const fields = IMPORT_FIELD_DEFS.filter(definition => definition.ai !== false).map(definition => definition.field)
       return {
         source: source.trim(),
         schema: JSON.stringify(aiImportTemplateShape()),
-        guide: fieldLabels.join('\n'),
+        guide: [...aiFieldGuideLines(fields, t, true), ...aiDetailGuideLines(fields, t, true)].join('\n'),
       }
     }
 
@@ -289,58 +325,13 @@
         const key = aiAssistModelKey(field)
         shape[key] = aiImportShape(PERSONA_JSON_TEMPLATE[key])
       }
-      const guide = []
-      for (const field of targetFields) {
-        const definition = AI_ASSIST_DEFS.find(item => item.field === field)
-        if (definition === undefined) continue
-        const key = aiAssistModelKey(field)
-        const maxLength = typeof definition.maxLength === 'number' ? ` (max ${definition.maxLength} chars)` : ''
-        guide.push(`${key}: ${t(definition.label)}${maxLength}`)
-      }
-      if (targetFields.includes('birthday')) {
-        guide.push(
-          `birthday.year/month/day: ${t('workbench.birthdayYearLabel')}/${t('workbench.birthdayMonthLabel')}/${t('workbench.birthdayDayLabel')}`,
-        )
-      }
-      if (targetFields.includes('emotionFeedback')) {
-        guide.push(
-          `emotionFeedback.happy/sad/angry/fear/jealous/nervous: ${t('workbench.emotionHappy')}/${t('workbench.emotionSad')}/${t('workbench.emotionAngry')}/${t('workbench.emotionFear')}/${t('workbench.emotionJealous')}/${t('workbench.emotionNervous')}`,
-          `emotionFeedback.*.mild/strong/extreme: ${t('workbench.emotionTierMild')}/${t('workbench.emotionTierStrong')}/${t('workbench.emotionTierExtreme')}`,
-          `emotionFeedback.note: ${t('workbench.emotionFeedbackNoteLabel')}`,
-          `emotionFeedback: each cell max ${LIMITS.emotionCellLength} chars, note max ${LIMITS.emotionNoteLength} chars`,
-        )
-      }
-      if (targetFields.includes('relationships')) {
-        guide.push(
-          `relationships[].name/alias/relation/detail: ${t('workbench.relationshipNetworkName')}/${t('workbench.relationshipNetworkAlias')}/${t('workbench.relationshipNetworkRelation')}/${t('workbench.relationshipNetworkDetail')}`,
-          `relationships: max ${LIMITS.relationshipCount} items, name/alias/relation max ${LIMITS.relationshipFieldLength} chars, detail max ${LIMITS.relationshipDetailLength} chars`,
-        )
-      }
-      if (targetFields.includes('dialogues')) {
-        guide.push(
-          'dialogues[].question/answer: Q/A',
-          `dialogues: max ${LIMITS.dialogueCount} items, each question/answer max ${LIMITS.dialogueLength} chars`,
-        )
-      }
-      if (targetFields.includes('tagsText')) {
-        guide.push(`tags: max ${LIMITS.tagCount} items, each max ${LIMITS.tagLength} chars`)
-      }
       return {
         fields: targetFields,
         mode: mode === 'fill' ? 'fill' : 'field',
         instruction: typeof instruction === 'string' ? instruction.trim() : '',
         schema: JSON.stringify(shape),
-        guide: guide.join('\n'),
+        guide: [...aiFieldGuideLines(targetFields, t), ...aiDetailGuideLines(targetFields, t)].join('\n'),
         draft: aiAssistContextDraft(draft),
-      }
-    }
-
-    function parseAiAssistResponse(text) {
-      try {
-        return parseProfileJson(text)
-      } catch (error) {
-        if (error && error.code === 'profile-invalid') throw errorWithCode('ai-assist-empty')
-        throw errorWithCode('ai-invalid-output')
       }
     }
 

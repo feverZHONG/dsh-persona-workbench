@@ -14,7 +14,7 @@
       const [previewText, setPreviewText] = useState(null)
       const [query, setQuery] = useState('')
       const [favoritesOnly, setFavoritesOnly] = useState(false)
-      const [voiceCatalog, setVoiceCatalog] = useState({ status: 'loading', providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' })
+      const [voiceCatalog, setVoiceCatalog] = useState({ status: 'loading', providerName: '', voices: [], availability: 'unavailable' })
       const [importPreview, setImportPreview] = useState(null)
       const [previewReplaceConfirm, setPreviewReplaceConfirm] = useState(false)
       const [aiImport, setAiImport] = useState(null)
@@ -167,15 +167,13 @@
             if (cancelled) return
             setVoiceCatalog({
               status: 'ready',
-              providerId: typeof payload.providerId === 'string' ? payload.providerId : '',
               providerName: typeof payload.providerName === 'string' ? payload.providerName : '',
               voices: Array.isArray(payload.voices) ? payload.voices.filter(voice => typeof voice === 'string') : [],
-              selectedVoice: typeof payload.selectedVoice === 'string' ? payload.selectedVoice : '',
               availability: typeof payload.availability === 'string' ? payload.availability : 'unavailable',
             })
           } catch {
             if (!cancelled) {
-              setVoiceCatalog({ status: 'error', providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' })
+              setVoiceCatalog({ status: 'error', providerName: '', voices: [], availability: 'unavailable' })
             }
           }
         }
@@ -262,10 +260,6 @@
         if (status !== 'ready' || focusPersonaId === null) return
         clearFocusPersona()
         if (!creating && focusPersonaId === selectedId) return
-        if (creating && dirtyRef.current) {
-          setNotice(t('workbench.focusKeptDraft'))
-          return
-        }
         if (dirtyRef.current) {
           setNotice(t('workbench.focusKeptDraft'))
           return
@@ -420,31 +414,9 @@
         const selfAddress = draft.selfAddress.trim()
         const identity = draft.identity.trim()
         const prompt = draft.prompt.trim()
-        if (name.length === 0) {
-          setActionError(errorWithCode('name-required'))
-          return
-        }
-        if (userAddress.length === 0) {
-          setActionError(errorWithCode('user-address-required'))
-          return
-        }
-        if (prompt.length === 0) {
-          setActionError(errorWithCode('prompt-required'))
-          return
-        }
-        const birthdayIssue = birthdayError(draft.birthday)
-        if (birthdayIssue !== null) {
-          setActionError(errorWithCode(birthdayIssue))
-          return
-        }
-        const relationshipIssue = relationshipNetworkError(draft.relationships)
-        if (relationshipIssue !== null) {
-          setActionError(errorWithCode(relationshipIssue))
-          return
-        }
-        const dialogueIssue = dialogueError(draft.dialogues)
-        if (dialogueIssue !== null) {
-          setActionError(errorWithCode(dialogueIssue))
+        const validationIssue = validateDraft(draft)
+        if (validationIssue !== null) {
+          setActionError(errorWithCode(validationIssue))
           return
         }
         const tags = parseTagsText(draft.tagsText)
@@ -531,31 +503,9 @@
         const selfAddress = draft.selfAddress.trim()
         const identity = draft.identity.trim()
         const prompt = draft.prompt.trim()
-        if (name.length === 0) {
-          setActionError(errorWithCode('name-required'))
-          return
-        }
-        if (userAddress.length === 0) {
-          setActionError(errorWithCode('user-address-required'))
-          return
-        }
-        if (prompt.length === 0) {
-          setActionError(errorWithCode('prompt-required'))
-          return
-        }
-        const birthdayIssue = birthdayError(draft.birthday)
-        if (birthdayIssue !== null) {
-          setActionError(errorWithCode(birthdayIssue))
-          return
-        }
-        const relationshipIssue = relationshipNetworkError(draft.relationships)
-        if (relationshipIssue !== null) {
-          setActionError(errorWithCode(relationshipIssue))
-          return
-        }
-        const dialogueIssue = dialogueError(draft.dialogues)
-        if (dialogueIssue !== null) {
-          setActionError(errorWithCode(dialogueIssue))
+        const validationIssue = validateDraft(draft)
+        if (validationIssue !== null) {
+          setActionError(errorWithCode(validationIssue))
           return
         }
         setPreviewText(null)
@@ -926,7 +876,7 @@
           if (response === null || response === undefined || typeof response.text !== 'string' || response.text.length === 0) {
             throw errorWithCode('ai-invalid-output')
           }
-          const parsed = parseAiImportResponse(response.text)
+          const parsed = parseAiResponse(response.text, 'ai-empty')
           const issues = aiDraftIssues(parsed.draft, t)
           if (dirtyRef.current || issues.length > 0) {
             setAiImport(current => current === null ? current : { ...current, error: null, pending: { ...parsed, issues } })
@@ -1090,7 +1040,7 @@
         setHistoryRestoreConfirm(false)
       }
 
-      const loadHistory = async (personaId, persona) => {
+      const loadHistory = async (personaId) => {
         const controller = new AbortController()
         historyAbortRef.current = controller
         try {
@@ -1104,8 +1054,6 @@
           setHistory({
             status: 'ready',
             personaId: typeof payload.personaId === 'string' ? payload.personaId : personaId,
-            revision: Number.isInteger(payload.revision) ? payload.revision : persona.revision,
-            updatedAt: typeof payload.updatedAt === 'string' ? payload.updatedAt : persona.updatedAt,
             entries,
             error: null,
           })
@@ -1116,8 +1064,6 @@
           setHistory({
             status: 'error',
             personaId,
-            revision: persona.revision,
-            updatedAt: persona.updatedAt,
             entries: [],
             error,
           })
@@ -1140,12 +1086,10 @@
         setHistory({
           status: 'loading',
           personaId: selected.id,
-          revision: selected.revision,
-          updatedAt: selected.updatedAt,
           entries: [],
           error: null,
         })
-        void loadHistory(selected.id, selected)
+        void loadHistory(selected.id)
       }
 
       const reloadHistory = () => {
@@ -1160,7 +1104,7 @@
           entries: [],
           error: null,
         })
-        void loadHistory(history.personaId, selected)
+        void loadHistory(history.personaId)
       }
 
       const restoreHistoryEntry = (entry) => {
@@ -1297,7 +1241,7 @@
           if (response === null || response === undefined || typeof response.text !== 'string' || response.text.length === 0) {
             throw errorWithCode('ai-invalid-output')
           }
-          const parsed = parseAiAssistResponse(response.text)
+          const parsed = parseAiResponse(response.text, 'ai-assist-empty')
           const suggestedFields = targetFields.filter(field => parsed.filledFields.includes(field))
           if (suggestedFields.length === 0) throw errorWithCode('ai-assist-empty')
           const included = {}
@@ -1331,17 +1275,21 @@
         }
       }
 
-      const handleJsonTemplateDownload = () => {
-        if (busy !== null) return
-        const blob = new Blob([`${JSON.stringify(buildPersonaJsonTemplateDocument(t), null, 2)}\n`], { type: 'application/json' })
+      const downloadBlob = (blob, fileName) => {
         const url = URL.createObjectURL(blob)
         const anchor = document.createElement('a')
         anchor.href = url
-        anchor.download = 'persona-workbench-template.json'
+        anchor.download = fileName
         document.body.appendChild(anchor)
         anchor.click()
         anchor.remove()
         window.setTimeout(() => URL.revokeObjectURL(url), 0)
+      }
+
+      const handleJsonTemplateDownload = () => {
+        if (busy !== null) return
+        const blob = new Blob([`${JSON.stringify(buildPersonaJsonTemplateDocument(t), null, 2)}\n`], { type: 'application/json' })
+        downloadBlob(blob, 'persona-workbench-template.json')
         setActionError(null)
         setNotice(t('workbench.jsonTemplateDownloaded'))
       }
@@ -1388,28 +1336,10 @@
           })),
         }
         const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], { type: 'application/json' })
-        const url = URL.createObjectURL(blob)
-        const anchor = document.createElement('a')
         const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-        anchor.href = url
-        anchor.download = `persona-workbench-${stamp}.json`
-        document.body.appendChild(anchor)
-        anchor.click()
-        anchor.remove()
-        window.setTimeout(() => URL.revokeObjectURL(url), 0)
+        downloadBlob(blob, `persona-workbench-${stamp}.json`)
         setActionError(null)
         setNotice(t('workbench.exported', { count: personas.length }))
-      }
-
-      const downloadBlob = (blob, fileName) => {
-        const url = URL.createObjectURL(blob)
-        const anchor = document.createElement('a')
-        anchor.href = url
-        anchor.download = fileName
-        document.body.appendChild(anchor)
-        anchor.click()
-        anchor.remove()
-        window.setTimeout(() => URL.revokeObjectURL(url), 0)
       }
 
       const createCharacterCardPngBytes = async (sourceDraft) => {
@@ -1741,7 +1671,7 @@
           const aiPending = aiImport.pending
           const aiSourceEmpty = aiImport.source.trim().length === 0
           editor = h('section', {
-            className: 'pw-card pw-editor pw-aiImport',
+            className: 'pw-card pw-editor',
             'aria-label': t('workbench.aiImportTitle'),
             'aria-busy': aiBusy,
             onKeyDown: (event) => {
@@ -1765,7 +1695,7 @@
                     h('span', { className: 'pw-counter' }, `${aiImport.source.length}/${AI_SOURCE_MAX}`)),
                   h(AutoTextarea, {
                     id: 'pw-ai-source',
-                    className: 'pw-textarea pw-aiSource',
+                    className: 'pw-textarea',
                     disabled: aiBlocked,
                     inputRef: aiSourceRef,
                     'aria-describedby': 'pw-ai-hint',
@@ -1946,7 +1876,7 @@
           const assistApplyDisabled = assistBlocked || assistSelectedFields.length === 0 || assistIssues.length > 0
 
           editor = h('section', {
-            className: 'pw-card pw-editor pw-aiAssist',
+            className: 'pw-card pw-editor',
             'aria-label': t('workbench.aiAssistTitle'),
             'aria-busy': assistBusy,
             onKeyDown: (event) => {
@@ -2023,7 +1953,7 @@
                     h('span', { className: 'pw-counter' }, `${aiAssist.instruction.length}/${AI_ASSIST_INSTRUCTION_MAX}`)),
                   h(AutoTextarea, {
                     id: 'pw-ai-assist-instruction',
-                    className: 'pw-textarea pw-textareaShort',
+                    className: 'pw-textarea',
                     disabled: assistBlocked,
                     inputRef: aiAssistInstructionRef,
                     value: aiAssist.instruction,
@@ -2113,11 +2043,7 @@
                     }, t('workbench.cancel')))))
           )
         } else if (history !== null && !creating && selected !== undefined && selected.id === history.personaId) {
-          const historyEntries = Array.isArray(history.entries)
-            ? [...history.entries]
-              .filter(entry => entry !== null && typeof entry === 'object' && Number.isInteger(entry.revision))
-              .sort((left, right) => left.revision - right.revision)
-            : []
+          const historyEntries = Array.isArray(history.entries) ? history.entries : []
           const selectedHistoryEntry = historyRevision === null
             ? undefined
             : historyEntries.find(entry => entry.revision === historyRevision)

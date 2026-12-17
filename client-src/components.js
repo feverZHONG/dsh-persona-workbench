@@ -159,7 +159,7 @@
         onChange({ ...feedback, [emotion]: { ...current, [tier]: next } })
       }
       const cells = []
-      cells.push(h('div', { key: 'corner', className: 'pw-emotionCorner', 'aria-hidden': true }))
+      cells.push(h('div', { key: 'corner', 'aria-hidden': true }))
       for (const [tier, tierLabelKey] of EMOTION_TIER_OPTIONS) {
         cells.push(h('div', { key: `header-${tier}`, className: 'pw-emotionHeader' }, t(tierLabelKey)))
       }
@@ -188,7 +188,7 @@
           h('label', { htmlFor: `${idPrefix}-note` }, t('workbench.emotionFeedbackNoteLabel')),
           h(AutoTextarea, {
             id: `${idPrefix}-note`,
-            className: 'pw-textarea pw-textareaShort',
+            className: 'pw-textarea',
             disabled,
             value: typeof feedback.note === 'string' ? feedback.note : '',
             maxLength: LIMITS.emotionNoteLength,
@@ -352,7 +352,6 @@
       }
 
       return h('span', {
-        className: 'pw-readAloudAction',
         style: { display: 'inline-flex', alignItems: 'center', gap: '4px', verticalAlign: 'middle' },
       },
         h('button', {
@@ -639,7 +638,7 @@
                 h('label', { htmlFor: `${idPrefix}-detail-${index}` }, t('workbench.relationshipNetworkDetail')),
                 h(AutoTextarea, {
                   id: `${idPrefix}-detail-${index}`,
-                  className: 'pw-textarea pw-textareaShort',
+                  className: 'pw-textarea',
                   disabled,
                   value: detail,
                   maxLength: LIMITS.relationshipDetailLength,
@@ -703,7 +702,7 @@
         ? h('span', { className: 'pw-required', title: t('workbench.required'), 'aria-hidden': true }, '*')
         : null
       const disabled = locked || !included
-      const head = h('label', { className: definition.kind === 'boolean' ? 'pw-check' : 'pw-check pw-importInclude' },
+      const head = h('label', { className: 'pw-check' },
         h('input', {
           type: 'checkbox',
           checked: included,
@@ -712,7 +711,7 @@
         }),
         h('span', { className: 'pw-importFieldName' }, label, requiredMark))
       if (definition.kind === 'boolean') {
-        return h('div', { className: 'pw-importField pw-importFieldBoolean' }, head)
+        return h('div', { className: 'pw-importField' }, head)
       }
       const current = typeof currentText === 'string' && currentText.length > 0
         ? h('details', { className: 'pw-aiCurrent' },
@@ -732,7 +731,7 @@
         })
       } else if (definition.kind === 'textarea') {
         control = h(AutoTextarea, {
-          className: definition.tall === true ? 'pw-textarea' : 'pw-textarea pw-textareaShort',
+          className: 'pw-textarea',
           value: typeof draft[definition.field] === 'string' ? draft[definition.field] : '',
           maxLength: definition.maxLength,
           disabled,
@@ -796,7 +795,7 @@
                 h('label', { htmlFor: `pw-import-dialogue-q-${index}` }, `Q${index + 1}`),
                 h(AutoTextarea, {
                   id: `pw-import-dialogue-q-${index}`,
-                  className: 'pw-textarea pw-textareaShort',
+                  className: 'pw-textarea',
                   disabled,
                   value: dialogue.question,
                   maxLength: LIMITS.dialogueLength,
@@ -806,7 +805,7 @@
                 h('label', { htmlFor: `pw-import-dialogue-a-${index}` }, `A${index + 1}`),
                 h(AutoTextarea, {
                   id: `pw-import-dialogue-a-${index}`,
-                  className: 'pw-textarea pw-textareaShort',
+                  className: 'pw-textarea',
                   disabled,
                   value: dialogue.answer,
                   maxLength: LIMITS.dialogueLength,

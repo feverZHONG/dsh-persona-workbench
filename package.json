@@ -1,9 +1,9 @@
 {
   "name": "@local/persona-workbench",
-  "version": "1.22.1",
+  "version": "1.22.2",
   "private": true,
   "type": "module",
-  "description": "Role persona workbench for DSH with a flat UI, grouped editing, AI one-click import, field-level AI completion and refinement, character card import/export, grouped context injection with usage estimates, TTS voice preview and persona read-aloud, version history and rollback, same-name personas distinguished by source, import preview, backups, and per-session switching.",
+  "description": "Role persona workbench for DSH: grouped editing and context injection, AI import and assist, character cards, TTS read-aloud, and local revision history.",
   "license": "MIT",
   "scripts": {
     "build": "node scripts/build-client.mjs"
@@ -19,8 +19,6 @@
     "client.js",
     "lib",
     "shared",
-    "client-src",
-    "scripts",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",

@@ -11,6 +11,7 @@ const SECTIONS = [
   '@contract',
   'constants.js',
   'model.js',
+  'persona-template.js',
   'parsers.js',
   'ai-import.js',
   'character-card.js',

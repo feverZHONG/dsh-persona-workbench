@@ -8,7 +8,6 @@ import {
 import { ApiError } from './lib/errors.js'
 import { isRecord } from './lib/util.js'
 import {
-  personaContextText,
   parsePersonaFields,
   parsePersonaAddressDetails,
   parseProfileExtras,
@@ -21,6 +20,7 @@ import {
   parseDeleteBody,
   parseSelectBody,
 } from './lib/domain.js'
+import { personaContextText } from './lib/context-text.js'
 import {
   sendJson,
   sendMethodNotAllowed,
@@ -120,39 +120,27 @@ export async function apply(ctx) {
     }), `persona-workbench: ${path}`)
   }
 
-  ctx.effect(() => ctx.webServer.register({
-    kind: 'exact',
-    auth: 'required',
-    path: ROUTES.state,
-    handler: (req, res, peer) => {
-      if (!isOwner(peer)) {
-        sendJson(res, 403, { code: 'forbidden', message: 'Owner access required.' })
-        return
-      }
-      if (req.method !== 'GET') {
-        sendMethodNotAllowed(res, 'GET')
-        return
-      }
-      sendJson(res, 200, store.snapshot())
-    },
-  }), `persona-workbench: GET ${ROUTES.state}`)
+  function registerGetRoute(path, getPayload) {
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact',
+      auth: 'required',
+      path,
+      handler: (req, res, peer) => {
+        if (!isOwner(peer)) {
+          sendJson(res, 403, { code: 'forbidden', message: 'Owner access required.' })
+          return
+        }
+        if (req.method !== 'GET') {
+          sendMethodNotAllowed(res, 'GET')
+          return
+        }
+        sendJson(res, 200, getPayload())
+      },
+    }), `persona-workbench: GET ${path}`)
+  }
 
-  ctx.effect(() => ctx.webServer.register({
-    kind: 'exact',
-    auth: 'required',
-    path: ROUTES.tts,
-    handler: (req, res, peer) => {
-      if (!isOwner(peer)) {
-        sendJson(res, 403, { code: 'forbidden', message: 'Owner access required.' })
-        return
-      }
-      if (req.method !== 'GET') {
-        sendMethodNotAllowed(res, 'GET')
-        return
-      }
-      sendJson(res, 200, ttsCatalog(ctx))
-    },
-  }), `persona-workbench: GET ${ROUTES.tts}`)
+  registerGetRoute(ROUTES.state, () => store.snapshot())
+  registerGetRoute(ROUTES.tts, () => ttsCatalog(ctx))
 
   registerPostRoute(ROUTES.save, async (body) => {
     const savedPersonaId = await store.savePersona(parseSaveBody(body))

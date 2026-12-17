@@ -85,7 +85,7 @@ const AI_ASSIST_FIELDS = [
   'prompt',
 ]
 const AVATAR_MAX_BYTES = 256 * 1024
-const AVATAR_DATA_MAX = 400_000
+const AVATAR_DATA_MAX = LIMITS.avatar
 const CONTEXT_GROUP_FIELDS = {
   identity: ['identity', 'species', 'title', 'aliases', 'origin', 'gender', 'birthday'],
   appearance: ['appearance'],
@@ -324,6 +324,14 @@ function estimateContextTokens(text) {
         if (count > LIMITS.dialogueCount) return 'dialogues-too-many'
       }
       return null
+    }
+    function validateDraft(draft) {
+      if (draft.name.trim().length === 0) return 'name-required'
+      if (draft.userAddress.trim().length === 0) return 'user-address-required'
+      if (draft.prompt.trim().length === 0) return 'prompt-required'
+      return birthdayError(draft.birthday)
+        ?? relationshipNetworkError(draft.relationships)
+        ?? dialogueError(draft.dialogues)
     }
     function emptyEmotionFeedback() {
       return {
@@ -602,21 +610,7 @@ function estimateContextTokens(text) {
       blockTime: false,
       tags: ['example', 'friendly'],
       favorite: false,
-      contextGroups: {
-        identity: true,
-        appearance: true,
-        personality: true,
-        abilities: true,
-        preferences: true,
-        relations: true,
-        background: true,
-        speech: true,
-        emotion: true,
-        dialogues: true,
-        instructions: true,
-        addresses: true,
-        guards: true,
-      },
+      contextGroups: defaultContextGroups(),
       prompt: 'You are Lia, a warm and perceptive companion who keeps stories. Answer calmly and playfully, ask when unsure, and never invent facts.',
     }
 
@@ -663,21 +657,7 @@ function estimateContextTokens(text) {
       blockTime: false,
       tags: ['示例', '友好'],
       favorite: false,
-      contextGroups: {
-        identity: true,
-        appearance: true,
-        personality: true,
-        abilities: true,
-        preferences: true,
-        relations: true,
-        background: true,
-        speech: true,
-        emotion: true,
-        dialogues: true,
-        instructions: true,
-        addresses: true,
-        guards: true,
-      },
+      contextGroups: defaultContextGroups(),
       prompt: '你是莉娅，一位温和、细心的记录者。回答保持冷静、略带俏皮；不确定时先询问，不要编造事实。',
     }
 
@@ -1207,11 +1187,11 @@ function estimateContextTokens(text) {
       return buildImportedDraft(rawFields, fallback)
     }
 
-    function parseAiImportResponse(text) {
+    function parseAiResponse(text, emptyCode) {
       try {
         return parseProfileJson(text)
       } catch (error) {
-        if (error && error.code === 'profile-invalid') throw errorWithCode('ai-empty')
+        if (error && error.code === 'profile-invalid') throw errorWithCode(emptyCode)
         throw errorWithCode('ai-invalid-output')
       }
     }
@@ -1328,31 +1308,67 @@ function estimateContextTokens(text) {
       }
     }
 
-    function buildAiImportPayload(source, t) {
-      const fieldLabels = IMPORT_FIELD_DEFS.filter(definition => definition.ai !== false).map(definition => {
-        const key = definition.field === 'tagsText' ? 'tags' : definition.field
-        const required = definition.required === true ? ' (required)' : ''
+    function aiFieldGuideLines(fields, t, includeImportHints = false) {
+      return fields.flatMap(field => {
+        const definition = IMPORT_FIELD_DEFS.find(item => item.field === field)
+        if (definition === undefined || definition.ai === false) return []
+        const key = aiAssistModelKey(field)
+        const required = includeImportHints && definition.required === true ? ' (required)' : ''
         const maxLength = typeof definition.maxLength === 'number' ? ` (max ${definition.maxLength} chars)` : ''
-        const catchAll = definition.field === 'prompt' ? ' (catch-all ONLY for persona-relevant details not captured by another field; do not repeat dedicated-field content)' : ''
-        const origin = definition.field === 'origin' ? ' (only when explicitly stated in the source)' : ''
-        return `${key}: ${t(definition.label)}${required}${maxLength}${origin}${catchAll}`
+        const origin = includeImportHints && field === 'origin' ? ' (only when explicitly stated in the source)' : ''
+        const catchAll = includeImportHints && field === 'prompt' ? ' (catch-all ONLY for persona-relevant details not captured by another field; do not repeat dedicated-field content)' : ''
+        return [`${key}: ${t(definition.label)}${required}${maxLength}${origin}${catchAll}`]
       })
-      fieldLabels.push(
-        `birthday.year/month/day: ${t('workbench.birthdayYearLabel')}/${t('workbench.birthdayMonthLabel')}/${t('workbench.birthdayDayLabel')}`,
-        `emotionFeedback.happy/sad/angry/fear/jealous/nervous: ${t('workbench.emotionHappy')}/${t('workbench.emotionSad')}/${t('workbench.emotionAngry')}/${t('workbench.emotionFear')}/${t('workbench.emotionJealous')}/${t('workbench.emotionNervous')}`,
-        `emotionFeedback.*.mild/strong/extreme: ${t('workbench.emotionTierMild')}/${t('workbench.emotionTierStrong')}/${t('workbench.emotionTierExtreme')}`,
-        `emotionFeedback.note: ${t('workbench.emotionFeedbackNoteLabel')}`,
-        `relationships[].name/alias/relation/detail: ${t('workbench.relationshipNetworkName')}/${t('workbench.relationshipNetworkAlias')}/${t('workbench.relationshipNetworkRelation')}/${t('workbench.relationshipNetworkDetail')}`,
-        'dialogues[].question/answer: Q/A',
-        `tags: max ${LIMITS.tagCount} items, each max ${LIMITS.tagLength} chars`,
-        `dialogues: max ${LIMITS.dialogueCount} items, each question/answer max ${LIMITS.dialogueLength} chars`,
-        `relationships: max ${LIMITS.relationshipCount} items, name/alias/relation max ${LIMITS.relationshipFieldLength} chars, detail max ${LIMITS.relationshipDetailLength} chars`,
-        `emotionFeedback: each cell max ${LIMITS.emotionCellLength} chars, note max ${LIMITS.emotionNoteLength} chars`,
-      )
+    }
+
+    function aiDetailGuideLines(fields, t, importOrder = false) {
+      const lines = []
+      const has = field => fields.includes(field)
+      const birthday = has('birthday')
+        ? `birthday.year/month/day: ${t('workbench.birthdayYearLabel')}/${t('workbench.birthdayMonthLabel')}/${t('workbench.birthdayDayLabel')}`
+        : null
+      const emotion = has('emotionFeedback') ? {
+        labels: `emotionFeedback.happy/sad/angry/fear/jealous/nervous: ${t('workbench.emotionHappy')}/${t('workbench.emotionSad')}/${t('workbench.emotionAngry')}/${t('workbench.emotionFear')}/${t('workbench.emotionJealous')}/${t('workbench.emotionNervous')}`,
+        tiers: `emotionFeedback.*.mild/strong/extreme: ${t('workbench.emotionTierMild')}/${t('workbench.emotionTierStrong')}/${t('workbench.emotionTierExtreme')}`,
+        note: `emotionFeedback.note: ${t('workbench.emotionFeedbackNoteLabel')}`,
+        limits: `emotionFeedback: each cell max ${LIMITS.emotionCellLength} chars, note max ${LIMITS.emotionNoteLength} chars`,
+      } : null
+      const relationships = has('relationships') ? {
+        fields: `relationships[].name/alias/relation/detail: ${t('workbench.relationshipNetworkName')}/${t('workbench.relationshipNetworkAlias')}/${t('workbench.relationshipNetworkRelation')}/${t('workbench.relationshipNetworkDetail')}`,
+        limits: `relationships: max ${LIMITS.relationshipCount} items, name/alias/relation max ${LIMITS.relationshipFieldLength} chars, detail max ${LIMITS.relationshipDetailLength} chars`,
+      } : null
+      const dialogues = has('dialogues') ? {
+        fields: 'dialogues[].question/answer: Q/A',
+        limits: `dialogues: max ${LIMITS.dialogueCount} items, each question/answer max ${LIMITS.dialogueLength} chars`,
+      } : null
+      const tags = has('tagsText') ? `tags: max ${LIMITS.tagCount} items, each max ${LIMITS.tagLength} chars` : null
+      if (importOrder) {
+        return [
+          ...(birthday === null ? [] : [birthday]),
+          ...(emotion === null ? [] : [emotion.labels, emotion.tiers, emotion.note]),
+          ...(relationships === null ? [] : [relationships.fields]),
+          ...(dialogues === null ? [] : [dialogues.fields]),
+          ...(tags === null ? [] : [tags]),
+          ...(dialogues === null ? [] : [dialogues.limits]),
+          ...(relationships === null ? [] : [relationships.limits]),
+          ...(emotion === null ? [] : [emotion.limits]),
+        ]
+      }
+      return [
+        ...(birthday === null ? [] : [birthday]),
+        ...(emotion === null ? [] : [emotion.labels, emotion.tiers, emotion.note, emotion.limits]),
+        ...(relationships === null ? [] : [relationships.fields, relationships.limits]),
+        ...(dialogues === null ? [] : [dialogues.fields, dialogues.limits]),
+        ...(tags === null ? [] : [tags]),
+      ]
+    }
+
+    function buildAiImportPayload(source, t) {
+      const fields = IMPORT_FIELD_DEFS.filter(definition => definition.ai !== false).map(definition => definition.field)
       return {
         source: source.trim(),
         schema: JSON.stringify(aiImportTemplateShape()),
-        guide: fieldLabels.join('\n'),
+        guide: [...aiFieldGuideLines(fields, t, true), ...aiDetailGuideLines(fields, t, true)].join('\n'),
       }
     }
 
@@ -1498,58 +1514,13 @@ function estimateContextTokens(text) {
         const key = aiAssistModelKey(field)
         shape[key] = aiImportShape(PERSONA_JSON_TEMPLATE[key])
       }
-      const guide = []
-      for (const field of targetFields) {
-        const definition = AI_ASSIST_DEFS.find(item => item.field === field)
-        if (definition === undefined) continue
-        const key = aiAssistModelKey(field)
-        const maxLength = typeof definition.maxLength === 'number' ? ` (max ${definition.maxLength} chars)` : ''
-        guide.push(`${key}: ${t(definition.label)}${maxLength}`)
-      }
-      if (targetFields.includes('birthday')) {
-        guide.push(
-          `birthday.year/month/day: ${t('workbench.birthdayYearLabel')}/${t('workbench.birthdayMonthLabel')}/${t('workbench.birthdayDayLabel')}`,
-        )
-      }
-      if (targetFields.includes('emotionFeedback')) {
-        guide.push(
-          `emotionFeedback.happy/sad/angry/fear/jealous/nervous: ${t('workbench.emotionHappy')}/${t('workbench.emotionSad')}/${t('workbench.emotionAngry')}/${t('workbench.emotionFear')}/${t('workbench.emotionJealous')}/${t('workbench.emotionNervous')}`,
-          `emotionFeedback.*.mild/strong/extreme: ${t('workbench.emotionTierMild')}/${t('workbench.emotionTierStrong')}/${t('workbench.emotionTierExtreme')}`,
-          `emotionFeedback.note: ${t('workbench.emotionFeedbackNoteLabel')}`,
-          `emotionFeedback: each cell max ${LIMITS.emotionCellLength} chars, note max ${LIMITS.emotionNoteLength} chars`,
-        )
-      }
-      if (targetFields.includes('relationships')) {
-        guide.push(
-          `relationships[].name/alias/relation/detail: ${t('workbench.relationshipNetworkName')}/${t('workbench.relationshipNetworkAlias')}/${t('workbench.relationshipNetworkRelation')}/${t('workbench.relationshipNetworkDetail')}`,
-          `relationships: max ${LIMITS.relationshipCount} items, name/alias/relation max ${LIMITS.relationshipFieldLength} chars, detail max ${LIMITS.relationshipDetailLength} chars`,
-        )
-      }
-      if (targetFields.includes('dialogues')) {
-        guide.push(
-          'dialogues[].question/answer: Q/A',
-          `dialogues: max ${LIMITS.dialogueCount} items, each question/answer max ${LIMITS.dialogueLength} chars`,
-        )
-      }
-      if (targetFields.includes('tagsText')) {
-        guide.push(`tags: max ${LIMITS.tagCount} items, each max ${LIMITS.tagLength} chars`)
-      }
       return {
         fields: targetFields,
         mode: mode === 'fill' ? 'fill' : 'field',
         instruction: typeof instruction === 'string' ? instruction.trim() : '',
         schema: JSON.stringify(shape),
-        guide: guide.join('\n'),
+        guide: [...aiFieldGuideLines(targetFields, t), ...aiDetailGuideLines(targetFields, t)].join('\n'),
         draft: aiAssistContextDraft(draft),
-      }
-    }
-
-    function parseAiAssistResponse(text) {
-      try {
-        return parseProfileJson(text)
-      } catch (error) {
-        if (error && error.code === 'profile-invalid') throw errorWithCode('ai-assist-empty')
-        throw errorWithCode('ai-invalid-output')
       }
     }
 
@@ -3599,12 +3570,6 @@ function estimateContextTokens(text) {
       'read-unavailable': 'error.readUnavailable',
       'message-not-found': 'error.messageNotFound',
       'persona-not-selected': 'error.personaNotSelected',
-      'tts-unavailable': 'error.ttsUnavailable',
-      'tts-failed': 'error.ttsFailed',
-      'tts-empty': 'error.ttsEmpty',
-      'read-unavailable': 'error.readUnavailable',
-      'message-not-found': 'error.messageNotFound',
-      'persona-not-selected': 'error.personaNotSelected',
       'ai-cancelled': 'error.aiCancelled',
       'ai-timeout': 'error.aiTimedOut',
       'ai-truncated': 'error.aiTruncated',
@@ -3922,12 +3887,10 @@ function estimateContextTokens(text) {
 .pw-advancedGroup { display:flex; flex-direction:column; gap:14px; padding-top:14px; border-top:1px solid var(--dsw-alias-border-l1); }
 .pw-advancedGroup:first-child { padding-top:0; border-top:0; }
 .pw-subsectionTitle { display:flex; align-items:center; gap:8px; margin:0; color:var(--dsw-alias-label-secondary); font-size:13px; line-height:20px; font-weight:600; }
-.pw-subsectionTitle .pw-sectionIcon { width:20px; height:20px; font-size:12px; }
 .pw-avatarRow { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
 .pw-avatarImage { width:72px; height:72px; object-fit:cover; border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-base); }
 .pw-avatarPlaceholder { display:flex; align-items:center; justify-content:center; width:72px; height:72px; color:var(--dsw-alias-label-secondary); border:1px dashed var(--dsw-alias-border-l2); border-radius:12px; background:var(--dsw-alias-bg-base); }
 .pw-rowAvatarInline { width:18px; height:18px; margin-right:6px; vertical-align:-3px; object-fit:cover; border:1px solid var(--dsw-alias-border-l1); border-radius:50%; }
-.pw-textareaShort { min-height:40px; }
 .pw-dialogueList { display:flex; flex-direction:column; gap:8px; }
 .pw-dialogueRow { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px; padding:10px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-base); }
 .pw-dialogueColumn { display:flex; flex:1 1 160px; flex-direction:column; gap:4px; min-width:140px; }
@@ -3978,7 +3941,6 @@ function estimateContextTokens(text) {
 .pw-aiTitle { display:flex; align-items:center; gap:8px; }
 .pw-aiMark { display:inline-flex; align-items:center; justify-content:center; height:18px; padding:0 5px; border:1px solid var(--dsw-alias-brand-primary); border-radius:4px; color:var(--dsw-alias-brand-primary); font-size:10px; line-height:1; font-weight:600; letter-spacing:.04em; }
 .pw-aiBody { display:flex; flex-direction:column; gap:14px; }
-.pw-aiSource { min-height:40px; }
 .pw-aiLead { margin:0; color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.7; }
 .pw-aiConfirm { display:flex; flex-direction:column; gap:12px; padding:12px; border:1px solid var(--dsw-alias-border-l1); border-radius:6px; background:transparent; }
 .pw-aiIssues { display:flex; flex-direction:column; gap:6px; padding:10px 12px; border:1px solid var(--dsw-alias-border-l1); border-left:3px solid var(--dsw-alias-state-warn-primary); border-radius:6px; background:transparent; }
@@ -4168,7 +4130,7 @@ function estimateContextTokens(text) {
         onChange({ ...feedback, [emotion]: { ...current, [tier]: next } })
       }
       const cells = []
-      cells.push(h('div', { key: 'corner', className: 'pw-emotionCorner', 'aria-hidden': true }))
+      cells.push(h('div', { key: 'corner', 'aria-hidden': true }))
       for (const [tier, tierLabelKey] of EMOTION_TIER_OPTIONS) {
         cells.push(h('div', { key: `header-${tier}`, className: 'pw-emotionHeader' }, t(tierLabelKey)))
       }
@@ -4197,7 +4159,7 @@ function estimateContextTokens(text) {
           h('label', { htmlFor: `${idPrefix}-note` }, t('workbench.emotionFeedbackNoteLabel')),
           h(AutoTextarea, {
             id: `${idPrefix}-note`,
-            className: 'pw-textarea pw-textareaShort',
+            className: 'pw-textarea',
             disabled,
             value: typeof feedback.note === 'string' ? feedback.note : '',
             maxLength: LIMITS.emotionNoteLength,
@@ -4361,7 +4323,6 @@ function estimateContextTokens(text) {
       }
 
       return h('span', {
-        className: 'pw-readAloudAction',
         style: { display: 'inline-flex', alignItems: 'center', gap: '4px', verticalAlign: 'middle' },
       },
         h('button', {
@@ -4648,7 +4609,7 @@ function estimateContextTokens(text) {
                 h('label', { htmlFor: `${idPrefix}-detail-${index}` }, t('workbench.relationshipNetworkDetail')),
                 h(AutoTextarea, {
                   id: `${idPrefix}-detail-${index}`,
-                  className: 'pw-textarea pw-textareaShort',
+                  className: 'pw-textarea',
                   disabled,
                   value: detail,
                   maxLength: LIMITS.relationshipDetailLength,
@@ -4712,7 +4673,7 @@ function estimateContextTokens(text) {
         ? h('span', { className: 'pw-required', title: t('workbench.required'), 'aria-hidden': true }, '*')
         : null
       const disabled = locked || !included
-      const head = h('label', { className: definition.kind === 'boolean' ? 'pw-check' : 'pw-check pw-importInclude' },
+      const head = h('label', { className: 'pw-check' },
         h('input', {
           type: 'checkbox',
           checked: included,
@@ -4721,7 +4682,7 @@ function estimateContextTokens(text) {
         }),
         h('span', { className: 'pw-importFieldName' }, label, requiredMark))
       if (definition.kind === 'boolean') {
-        return h('div', { className: 'pw-importField pw-importFieldBoolean' }, head)
+        return h('div', { className: 'pw-importField' }, head)
       }
       const current = typeof currentText === 'string' && currentText.length > 0
         ? h('details', { className: 'pw-aiCurrent' },
@@ -4741,7 +4702,7 @@ function estimateContextTokens(text) {
         })
       } else if (definition.kind === 'textarea') {
         control = h(AutoTextarea, {
-          className: definition.tall === true ? 'pw-textarea' : 'pw-textarea pw-textareaShort',
+          className: 'pw-textarea',
           value: typeof draft[definition.field] === 'string' ? draft[definition.field] : '',
           maxLength: definition.maxLength,
           disabled,
@@ -4805,7 +4766,7 @@ function estimateContextTokens(text) {
                 h('label', { htmlFor: `pw-import-dialogue-q-${index}` }, `Q${index + 1}`),
                 h(AutoTextarea, {
                   id: `pw-import-dialogue-q-${index}`,
-                  className: 'pw-textarea pw-textareaShort',
+                  className: 'pw-textarea',
                   disabled,
                   value: dialogue.question,
                   maxLength: LIMITS.dialogueLength,
@@ -4815,7 +4776,7 @@ function estimateContextTokens(text) {
                 h('label', { htmlFor: `pw-import-dialogue-a-${index}` }, `A${index + 1}`),
                 h(AutoTextarea, {
                   id: `pw-import-dialogue-a-${index}`,
-                  className: 'pw-textarea pw-textareaShort',
+                  className: 'pw-textarea',
                   disabled,
                   value: dialogue.answer,
                   maxLength: LIMITS.dialogueLength,
@@ -4844,7 +4805,7 @@ function estimateContextTokens(text) {
     function buildEditorTextField(options) {
       const {
         key, id, field, labelKey, placeholderKey, hintKey, limit,
-        multiline = false, short = false, required = false,
+        multiline = false, required = false,
         draft, locked, t, clearFieldMessages, setDraft,
       } = options
       return h('div', { key, className: 'pw-field' },
@@ -4857,7 +4818,7 @@ function estimateContextTokens(text) {
           h('span', { className: 'pw-counter' }, `${draft[field].length}/${limit}`)),
         h(multiline ? AutoTextarea : 'input', {
           id,
-          className: multiline ? (short ? 'pw-textarea pw-textareaShort' : 'pw-textarea') : 'pw-input',
+          className: multiline ? 'pw-textarea' : 'pw-input',
           ...(required ? { 'aria-required': true } : {}),
           disabled: locked,
           value: draft[field],
@@ -4882,9 +4843,13 @@ function estimateContextTokens(text) {
       const dialogueFields = []
       const guardFields = []
       const metaFields = []
+
+      const textField = options => buildEditorTextField({
+        draft, locked, t, clearFieldMessages, setDraft, ...options,
+      })
       const contextFields = []
 
-      coreFields.push(buildEditorTextField({
+      coreFields.push(textField({
         key: 'name',
         id: 'pw-name',
         field: 'name',
@@ -4893,14 +4858,9 @@ function estimateContextTokens(text) {
         hintKey: 'workbench.nameHint',
         limit: LIMITS.name,
         required: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      coreFields.push(buildEditorTextField({
+      coreFields.push(textField({
         key: 'origin',
         id: 'pw-origin',
         field: 'origin',
@@ -4908,14 +4868,9 @@ function estimateContextTokens(text) {
         placeholderKey: 'workbench.originPlaceholder',
         hintKey: 'workbench.originHint',
         limit: LIMITS.origin,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      coreFields.push(buildEditorTextField({
+      coreFields.push(textField({
         key: 'userAddress',
         id: 'pw-user-address',
         field: 'userAddress',
@@ -4924,11 +4879,6 @@ function estimateContextTokens(text) {
         hintKey: 'workbench.userAddressHint',
         limit: LIMITS.userAddress,
         required: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
       profileFields.push(h('div', { key: 'avatar', className: 'pw-field' },
@@ -4985,7 +4935,7 @@ function estimateContextTokens(text) {
         }),
         h('p', { className: 'pw-hint' }, t('workbench.genderHint'))))
 
-      profileFields.push(buildEditorTextField({
+      profileFields.push(textField({
         key: 'species',
         id: 'pw-species',
         field: 'species',
@@ -4993,14 +4943,9 @@ function estimateContextTokens(text) {
         placeholderKey: 'workbench.speciesPlaceholder',
         hintKey: 'workbench.speciesHint',
         limit: LIMITS.species,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      profileFields.push(buildEditorTextField({
+      profileFields.push(textField({
         key: 'title',
         id: 'pw-title',
         field: 'title',
@@ -5008,14 +4953,9 @@ function estimateContextTokens(text) {
         placeholderKey: 'workbench.titlePlaceholder',
         hintKey: 'workbench.titleHint',
         limit: LIMITS.title,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      profileFields.push(buildEditorTextField({
+      profileFields.push(textField({
         key: 'identity',
         id: 'pw-identity',
         field: 'identity',
@@ -5023,14 +4963,9 @@ function estimateContextTokens(text) {
         placeholderKey: 'workbench.identityPlaceholder',
         hintKey: 'workbench.identityHint',
         limit: LIMITS.identity,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      profileFields.push(buildEditorTextField({
+      profileFields.push(textField({
         key: 'aliases',
         id: 'pw-aliases',
         field: 'aliases',
@@ -5038,14 +4973,9 @@ function estimateContextTokens(text) {
         placeholderKey: 'workbench.aliasesPlaceholder',
         hintKey: 'workbench.aliasesHint',
         limit: LIMITS.aliases,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      profileFields.push(buildEditorTextField({
+      profileFields.push(textField({
         key: 'appearance',
         id: 'pw-appearance',
         field: 'appearance',
@@ -5054,11 +4984,6 @@ function estimateContextTokens(text) {
         hintKey: 'workbench.appearanceHint',
         limit: LIMITS.appearance,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
       detailFields.push(h('div', { key: 'birthday', className: 'pw-field' },
@@ -5076,7 +5001,7 @@ function estimateContextTokens(text) {
         }),
         h('p', { className: 'pw-hint' }, t('workbench.birthdayHint'))))
 
-      detailFields.push(buildEditorTextField({
+      detailFields.push(textField({
         key: 'background',
         id: 'pw-background',
         field: 'background',
@@ -5084,14 +5009,9 @@ function estimateContextTokens(text) {
         placeholderKey: 'workbench.backgroundPlaceholder',
         limit: LIMITS.background,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      characterFields.push(buildEditorTextField({
+      characterFields.push(textField({
         key: 'personalitySurface',
         id: 'pw-personality-surface',
         field: 'personalitySurface',
@@ -5100,14 +5020,9 @@ function estimateContextTokens(text) {
         hintKey: 'workbench.personalitySurfaceHint',
         limit: LIMITS.personalitySurface,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      characterFields.push(buildEditorTextField({
+      characterFields.push(textField({
         key: 'personalityCore',
         id: 'pw-personality-core',
         field: 'personalityCore',
@@ -5116,14 +5031,9 @@ function estimateContextTokens(text) {
         hintKey: 'workbench.personalityCoreHint',
         limit: LIMITS.personalityCore,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      characterFields.push(buildEditorTextField({
+      characterFields.push(textField({
         key: 'abilities',
         id: 'pw-abilities',
         field: 'abilities',
@@ -5132,14 +5042,9 @@ function estimateContextTokens(text) {
         hintKey: 'workbench.abilitiesHint',
         limit: LIMITS.abilities,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      characterFields.push(buildEditorTextField({
+      characterFields.push(textField({
         key: 'weaknesses',
         id: 'pw-weaknesses',
         field: 'weaknesses',
@@ -5148,14 +5053,9 @@ function estimateContextTokens(text) {
         hintKey: 'workbench.weaknessesHint',
         limit: LIMITS.weaknesses,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      characterFields.push(buildEditorTextField({
+      characterFields.push(textField({
         key: 'likes',
         id: 'pw-likes',
         field: 'likes',
@@ -5164,14 +5064,9 @@ function estimateContextTokens(text) {
         hintKey: 'workbench.likesHint',
         limit: LIMITS.likes,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      characterFields.push(buildEditorTextField({
+      characterFields.push(textField({
         key: 'dislikes',
         id: 'pw-dislikes',
         field: 'dislikes',
@@ -5180,11 +5075,6 @@ function estimateContextTokens(text) {
         hintKey: 'workbench.dislikesHint',
         limit: LIMITS.dislikes,
         multiline: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
       relationsFields.push(h('div', { key: 'relationship', className: 'pw-field' },
@@ -5221,7 +5111,7 @@ function estimateContextTokens(text) {
           idPrefix: 'pw-relationship',
         })))
 
-      relationsFields.push(buildEditorTextField({
+      relationsFields.push(textField({
         key: 'selfAddress',
         id: 'pw-self-address',
         field: 'selfAddress',
@@ -5229,11 +5119,6 @@ function estimateContextTokens(text) {
         placeholderKey: 'workbench.selfAddressPlaceholder',
         hintKey: 'workbench.selfAddressHint',
         limit: LIMITS.selfAddress,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
       const dialogueRows = draft.dialogues.map((dialogue, index) => h('div', { key: index, className: 'pw-dialogueRow' },
@@ -5241,7 +5126,7 @@ function estimateContextTokens(text) {
           h('label', { htmlFor: `pw-dialogue-q-${index}` }, `Q${index + 1}`),
           h(AutoTextarea, {
             id: `pw-dialogue-q-${index}`,
-            className: 'pw-textarea pw-textareaShort',
+            className: 'pw-textarea',
             disabled: locked,
             value: dialogue.question,
             maxLength: LIMITS.dialogueLength,
@@ -5260,7 +5145,7 @@ function estimateContextTokens(text) {
           h('label', { htmlFor: `pw-dialogue-a-${index}` }, `A${index + 1}`),
           h(AutoTextarea, {
             id: `pw-dialogue-a-${index}`,
-            className: 'pw-textarea pw-textareaShort',
+            className: 'pw-textarea',
             disabled: locked,
             value: dialogue.answer,
             maxLength: LIMITS.dialogueLength,
@@ -5308,7 +5193,7 @@ function estimateContextTokens(text) {
             },
           }, t('workbench.addDialogue')))))
 
-      dialogueFields.push(buildEditorTextField({
+      dialogueFields.push(textField({
         key: 'speechStyle',
         id: 'pw-speech-style',
         field: 'speechStyle',
@@ -5316,15 +5201,9 @@ function estimateContextTokens(text) {
         placeholderKey: 'workbench.speechStylePlaceholder',
         limit: LIMITS.speechStyle,
         multiline: true,
-        short: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
-      dialogueFields.push(buildEditorTextField({
+      dialogueFields.push(textField({
         key: 'catchphrases',
         id: 'pw-catchphrases',
         field: 'catchphrases',
@@ -5333,12 +5212,6 @@ function estimateContextTokens(text) {
         hintKey: 'workbench.catchphrasesHint',
         limit: LIMITS.catchphrases,
         multiline: true,
-        short: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
       dialogueFields.push(h('div', { key: 'emotionFeedback', className: 'pw-field' },
@@ -5464,7 +5337,7 @@ function estimateContextTokens(text) {
           t,
         })))
 
-      coreFields.push(buildEditorTextField({
+      coreFields.push(textField({
         key: 'prompt',
         id: 'pw-prompt',
         field: 'prompt',
@@ -5474,11 +5347,6 @@ function estimateContextTokens(text) {
         limit: LIMITS.prompt,
         multiline: true,
         required: true,
-        draft,
-        locked,
-        t,
-        clearFieldMessages,
-        setDraft,
       }))
 
       const optionalFilledCount = [
@@ -5542,7 +5410,7 @@ function estimateContextTokens(text) {
       const [previewText, setPreviewText] = useState(null)
       const [query, setQuery] = useState('')
       const [favoritesOnly, setFavoritesOnly] = useState(false)
-      const [voiceCatalog, setVoiceCatalog] = useState({ status: 'loading', providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' })
+      const [voiceCatalog, setVoiceCatalog] = useState({ status: 'loading', providerName: '', voices: [], availability: 'unavailable' })
       const [importPreview, setImportPreview] = useState(null)
       const [previewReplaceConfirm, setPreviewReplaceConfirm] = useState(false)
       const [aiImport, setAiImport] = useState(null)
@@ -5695,15 +5563,13 @@ function estimateContextTokens(text) {
             if (cancelled) return
             setVoiceCatalog({
               status: 'ready',
-              providerId: typeof payload.providerId === 'string' ? payload.providerId : '',
               providerName: typeof payload.providerName === 'string' ? payload.providerName : '',
               voices: Array.isArray(payload.voices) ? payload.voices.filter(voice => typeof voice === 'string') : [],
-              selectedVoice: typeof payload.selectedVoice === 'string' ? payload.selectedVoice : '',
               availability: typeof payload.availability === 'string' ? payload.availability : 'unavailable',
             })
           } catch {
             if (!cancelled) {
-              setVoiceCatalog({ status: 'error', providerId: '', providerName: '', voices: [], selectedVoice: '', availability: 'unavailable' })
+              setVoiceCatalog({ status: 'error', providerName: '', voices: [], availability: 'unavailable' })
             }
           }
         }
@@ -5790,10 +5656,6 @@ function estimateContextTokens(text) {
         if (status !== 'ready' || focusPersonaId === null) return
         clearFocusPersona()
         if (!creating && focusPersonaId === selectedId) return
-        if (creating && dirtyRef.current) {
-          setNotice(t('workbench.focusKeptDraft'))
-          return
-        }
         if (dirtyRef.current) {
           setNotice(t('workbench.focusKeptDraft'))
           return
@@ -5948,31 +5810,9 @@ function estimateContextTokens(text) {
         const selfAddress = draft.selfAddress.trim()
         const identity = draft.identity.trim()
         const prompt = draft.prompt.trim()
-        if (name.length === 0) {
-          setActionError(errorWithCode('name-required'))
-          return
-        }
-        if (userAddress.length === 0) {
-          setActionError(errorWithCode('user-address-required'))
-          return
-        }
-        if (prompt.length === 0) {
-          setActionError(errorWithCode('prompt-required'))
-          return
-        }
-        const birthdayIssue = birthdayError(draft.birthday)
-        if (birthdayIssue !== null) {
-          setActionError(errorWithCode(birthdayIssue))
-          return
-        }
-        const relationshipIssue = relationshipNetworkError(draft.relationships)
-        if (relationshipIssue !== null) {
-          setActionError(errorWithCode(relationshipIssue))
-          return
-        }
-        const dialogueIssue = dialogueError(draft.dialogues)
-        if (dialogueIssue !== null) {
-          setActionError(errorWithCode(dialogueIssue))
+        const validationIssue = validateDraft(draft)
+        if (validationIssue !== null) {
+          setActionError(errorWithCode(validationIssue))
           return
         }
         const tags = parseTagsText(draft.tagsText)
@@ -6059,31 +5899,9 @@ function estimateContextTokens(text) {
         const selfAddress = draft.selfAddress.trim()
         const identity = draft.identity.trim()
         const prompt = draft.prompt.trim()
-        if (name.length === 0) {
-          setActionError(errorWithCode('name-required'))
-          return
-        }
-        if (userAddress.length === 0) {
-          setActionError(errorWithCode('user-address-required'))
-          return
-        }
-        if (prompt.length === 0) {
-          setActionError(errorWithCode('prompt-required'))
-          return
-        }
-        const birthdayIssue = birthdayError(draft.birthday)
-        if (birthdayIssue !== null) {
-          setActionError(errorWithCode(birthdayIssue))
-          return
-        }
-        const relationshipIssue = relationshipNetworkError(draft.relationships)
-        if (relationshipIssue !== null) {
-          setActionError(errorWithCode(relationshipIssue))
-          return
-        }
-        const dialogueIssue = dialogueError(draft.dialogues)
-        if (dialogueIssue !== null) {
-          setActionError(errorWithCode(dialogueIssue))
+        const validationIssue = validateDraft(draft)
+        if (validationIssue !== null) {
+          setActionError(errorWithCode(validationIssue))
           return
         }
         setPreviewText(null)
@@ -6454,7 +6272,7 @@ function estimateContextTokens(text) {
           if (response === null || response === undefined || typeof response.text !== 'string' || response.text.length === 0) {
             throw errorWithCode('ai-invalid-output')
           }
-          const parsed = parseAiImportResponse(response.text)
+          const parsed = parseAiResponse(response.text, 'ai-empty')
           const issues = aiDraftIssues(parsed.draft, t)
           if (dirtyRef.current || issues.length > 0) {
             setAiImport(current => current === null ? current : { ...current, error: null, pending: { ...parsed, issues } })
@@ -6618,7 +6436,7 @@ function estimateContextTokens(text) {
         setHistoryRestoreConfirm(false)
       }
 
-      const loadHistory = async (personaId, persona) => {
+      const loadHistory = async (personaId) => {
         const controller = new AbortController()
         historyAbortRef.current = controller
         try {
@@ -6632,8 +6450,6 @@ function estimateContextTokens(text) {
           setHistory({
             status: 'ready',
             personaId: typeof payload.personaId === 'string' ? payload.personaId : personaId,
-            revision: Number.isInteger(payload.revision) ? payload.revision : persona.revision,
-            updatedAt: typeof payload.updatedAt === 'string' ? payload.updatedAt : persona.updatedAt,
             entries,
             error: null,
           })
@@ -6644,8 +6460,6 @@ function estimateContextTokens(text) {
           setHistory({
             status: 'error',
             personaId,
-            revision: persona.revision,
-            updatedAt: persona.updatedAt,
             entries: [],
             error,
           })
@@ -6668,12 +6482,10 @@ function estimateContextTokens(text) {
         setHistory({
           status: 'loading',
           personaId: selected.id,
-          revision: selected.revision,
-          updatedAt: selected.updatedAt,
           entries: [],
           error: null,
         })
-        void loadHistory(selected.id, selected)
+        void loadHistory(selected.id)
       }
 
       const reloadHistory = () => {
@@ -6688,7 +6500,7 @@ function estimateContextTokens(text) {
           entries: [],
           error: null,
         })
-        void loadHistory(history.personaId, selected)
+        void loadHistory(history.personaId)
       }
 
       const restoreHistoryEntry = (entry) => {
@@ -6825,7 +6637,7 @@ function estimateContextTokens(text) {
           if (response === null || response === undefined || typeof response.text !== 'string' || response.text.length === 0) {
             throw errorWithCode('ai-invalid-output')
           }
-          const parsed = parseAiAssistResponse(response.text)
+          const parsed = parseAiResponse(response.text, 'ai-assist-empty')
           const suggestedFields = targetFields.filter(field => parsed.filledFields.includes(field))
           if (suggestedFields.length === 0) throw errorWithCode('ai-assist-empty')
           const included = {}
@@ -6859,17 +6671,21 @@ function estimateContextTokens(text) {
         }
       }
 
-      const handleJsonTemplateDownload = () => {
-        if (busy !== null) return
-        const blob = new Blob([`${JSON.stringify(buildPersonaJsonTemplateDocument(t), null, 2)}\n`], { type: 'application/json' })
+      const downloadBlob = (blob, fileName) => {
         const url = URL.createObjectURL(blob)
         const anchor = document.createElement('a')
         anchor.href = url
-        anchor.download = 'persona-workbench-template.json'
+        anchor.download = fileName
         document.body.appendChild(anchor)
         anchor.click()
         anchor.remove()
         window.setTimeout(() => URL.revokeObjectURL(url), 0)
+      }
+
+      const handleJsonTemplateDownload = () => {
+        if (busy !== null) return
+        const blob = new Blob([`${JSON.stringify(buildPersonaJsonTemplateDocument(t), null, 2)}\n`], { type: 'application/json' })
+        downloadBlob(blob, 'persona-workbench-template.json')
         setActionError(null)
         setNotice(t('workbench.jsonTemplateDownloaded'))
       }
@@ -6916,28 +6732,10 @@ function estimateContextTokens(text) {
           })),
         }
         const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], { type: 'application/json' })
-        const url = URL.createObjectURL(blob)
-        const anchor = document.createElement('a')
         const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-        anchor.href = url
-        anchor.download = `persona-workbench-${stamp}.json`
-        document.body.appendChild(anchor)
-        anchor.click()
-        anchor.remove()
-        window.setTimeout(() => URL.revokeObjectURL(url), 0)
+        downloadBlob(blob, `persona-workbench-${stamp}.json`)
         setActionError(null)
         setNotice(t('workbench.exported', { count: personas.length }))
-      }
-
-      const downloadBlob = (blob, fileName) => {
-        const url = URL.createObjectURL(blob)
-        const anchor = document.createElement('a')
-        anchor.href = url
-        anchor.download = fileName
-        document.body.appendChild(anchor)
-        anchor.click()
-        anchor.remove()
-        window.setTimeout(() => URL.revokeObjectURL(url), 0)
       }
 
       const createCharacterCardPngBytes = async (sourceDraft) => {
@@ -7269,7 +7067,7 @@ function estimateContextTokens(text) {
           const aiPending = aiImport.pending
           const aiSourceEmpty = aiImport.source.trim().length === 0
           editor = h('section', {
-            className: 'pw-card pw-editor pw-aiImport',
+            className: 'pw-card pw-editor',
             'aria-label': t('workbench.aiImportTitle'),
             'aria-busy': aiBusy,
             onKeyDown: (event) => {
@@ -7293,7 +7091,7 @@ function estimateContextTokens(text) {
                     h('span', { className: 'pw-counter' }, `${aiImport.source.length}/${AI_SOURCE_MAX}`)),
                   h(AutoTextarea, {
                     id: 'pw-ai-source',
-                    className: 'pw-textarea pw-aiSource',
+                    className: 'pw-textarea',
                     disabled: aiBlocked,
                     inputRef: aiSourceRef,
                     'aria-describedby': 'pw-ai-hint',
@@ -7474,7 +7272,7 @@ function estimateContextTokens(text) {
           const assistApplyDisabled = assistBlocked || assistSelectedFields.length === 0 || assistIssues.length > 0
 
           editor = h('section', {
-            className: 'pw-card pw-editor pw-aiAssist',
+            className: 'pw-card pw-editor',
             'aria-label': t('workbench.aiAssistTitle'),
             'aria-busy': assistBusy,
             onKeyDown: (event) => {
@@ -7551,7 +7349,7 @@ function estimateContextTokens(text) {
                     h('span', { className: 'pw-counter' }, `${aiAssist.instruction.length}/${AI_ASSIST_INSTRUCTION_MAX}`)),
                   h(AutoTextarea, {
                     id: 'pw-ai-assist-instruction',
-                    className: 'pw-textarea pw-textareaShort',
+                    className: 'pw-textarea',
                     disabled: assistBlocked,
                     inputRef: aiAssistInstructionRef,
                     value: aiAssist.instruction,
@@ -7641,11 +7439,7 @@ function estimateContextTokens(text) {
                     }, t('workbench.cancel')))))
           )
         } else if (history !== null && !creating && selected !== undefined && selected.id === history.personaId) {
-          const historyEntries = Array.isArray(history.entries)
-            ? [...history.entries]
-              .filter(entry => entry !== null && typeof entry === 'object' && Number.isInteger(entry.revision))
-              .sort((left, right) => left.revision - right.revision)
-            : []
+          const historyEntries = Array.isArray(history.entries) ? history.entries : []
           const selectedHistoryEntry = historyRevision === null
             ? undefined
             : historyEntries.find(entry => entry.revision === historyRevision)
@@ -8115,13 +7909,13 @@ function estimateContextTokens(text) {
         contextUsageSummary,
         sameDraft,
         mergeAiAssistSelection,
-        parseAiAssistResponse,
+        parseAiResponse,
         mergeAiImportSource,
         aiDraftIssues,
         resolveDraftBaseline,
+        validateDraft,
         dialogueError,
         relationshipNetworkError,
-        parseAiImportResponse,
         parseProfileJson,
         parseProfileText,
         parseCharacterCardJsonText,
