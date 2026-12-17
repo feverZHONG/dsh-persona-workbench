@@ -1,6 +1,6 @@
 {
   "name": "@local/persona-workbench",
-  "version": "1.21.3",
+  "version": "1.21.4",
   "private": true,
   "type": "module",
   "description": "Role persona workbench for DSH with a flat UI, grouped editing, AI one-click import, field-level AI completion and refinement, character card import/export, grouped context injection with usage estimates, TTS voice preview and persona read-aloud, version history and rollback, same-name personas distinguished by source, import preview, backups, and per-session switching.",
@@ -29,7 +29,7 @@
     "LICENSE-DOCS"
   ],
   "engines": {
-    "dsh": "^0.3.0-rc.2"
+    "dsh": "^0.3.0-rc.3"
   },
   "dsh": {
     "bundle": {
