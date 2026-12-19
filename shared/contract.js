@@ -1,5 +1,14 @@
 // Shared Host/Client runtime contract. The Host imports this module; the Client
 // build inlines it into client.js after stripping the export keywords.
+export const AVATAR_DATA_PREFIX = 'data:image/webp;base64,'
+export const AVATAR_INPUT_MAX_BYTES = 20 * 1024 * 1024
+export const AVATAR_STORED_MAX_BYTES = 1024 * 1024
+export const AVATAR_OUTPUT_MAX_SIZE = 512
+export const AVATAR_MAX_DIMENSION = 16_384
+export const AVATAR_MAX_PIXELS = 40_000_000
+export const AVATAR_ZOOM_MAX = 4
+export const AVATAR_WEBP_QUALITIES = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4]
+export const AVATAR_DATA_MAX = 4 * Math.ceil(AVATAR_STORED_MAX_BYTES / 3) + AVATAR_DATA_PREFIX.length
 export const LIMITS = {
   name: 80,
   origin: 160,
@@ -32,14 +41,14 @@ export const LIMITS = {
   dialogueCount: 20,
   dialogueLength: 1_000,
   voice: 160,
-  avatar: 400_000,
+  avatar: AVATAR_DATA_MAX,
 }
 
 export const EXPORT_FORMAT = 'dsh-persona-workbench'
 export const EXPORT_VERSION = 11
 export const IMPORT_FORMAT = EXPORT_FORMAT
 export const IMPORT_VERSION = EXPORT_VERSION
-export const MAX_IMPORT_BYTES = 10 * 1024 * 1024
+export const MAX_IMPORT_BYTES = 64 * 1024 * 1024
 export const HISTORY_LIMIT = 10
 export const AI_SOURCE_MAX = 20_000
 export const AI_TIMEOUT_MS = 120_000
@@ -71,8 +80,6 @@ export const AI_ASSIST_FIELDS = [
   'tagsText',
   'prompt',
 ]
-export const AVATAR_MAX_BYTES = 256 * 1024
-export const AVATAR_DATA_MAX = LIMITS.avatar
 export const CONTEXT_GROUP_FIELDS = {
   identity: ['identity', 'species', 'title', 'aliases', 'origin', 'gender', 'birthday'],
   appearance: ['appearance'],

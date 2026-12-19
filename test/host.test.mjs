@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { apply } from '../index.js'
 import { assistantSpeechText } from '../lib/read-aloud.js'
-import { HISTORY_LIMIT } from '../shared/contract.js'
+import { AVATAR_DATA_MAX, AVATAR_DATA_PREFIX, HISTORY_LIMIT } from '../shared/contract.js'
 
 const STATE = '/persona-workbench/state'
 const SAVE = '/persona-workbench/personas/save'
@@ -405,7 +405,27 @@ assert.equal(result.body.code, 'self-address-too-long')
 result = await request(saveRoute, 'POST', { name: 'Bad avatar', userAddress: 'you', prompt: 'x', avatar: 'not-a-data-url' })
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'avatar-invalid')
-result = await request(saveRoute, 'POST', { name: 'Huge avatar', userAddress: 'you', prompt: 'x', avatar: `data:image/png;base64,${'A'.repeat(400000)}` })
+result = await request(saveRoute, 'POST', { name: 'Huge avatar', userAddress: 'you', prompt: 'x', avatar: `data:image/png;base64,${'A'.repeat(AVATAR_DATA_MAX)}` })
+assert.equal(result.status, 400)
+assert.equal(result.body.code, 'avatar-too-large')
+const avatarRuntime = await createRuntime(undefined)
+const avatarSaveRoute = avatarRuntime.routes.get(SAVE)
+const maxWebpAvatar = `${AVATAR_DATA_PREFIX}${'A'.repeat(AVATAR_DATA_MAX - AVATAR_DATA_PREFIX.length)}`
+result = await request(avatarSaveRoute, 'POST', {
+  name: 'Large WebP avatar',
+  userAddress: 'you',
+  prompt: 'x',
+  avatar: maxWebpAvatar,
+})
+assert.equal(result.status, 200)
+assert.equal(result.body.personas.length, 1)
+assert.equal(result.body.personas[0].avatar, maxWebpAvatar)
+result = await request(avatarSaveRoute, 'POST', {
+  name: 'Oversized WebP avatar',
+  userAddress: 'you',
+  prompt: 'x',
+  avatar: `${maxWebpAvatar}A`,
+})
 assert.equal(result.status, 400)
 assert.equal(result.body.code, 'avatar-too-large')
 result = await request(saveRoute, 'POST', { name: 'Long voice', userAddress: 'you', prompt: 'x', voice: 'x'.repeat(161) })

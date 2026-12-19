@@ -24,11 +24,14 @@
       const [historyRestoreConfirm, setHistoryRestoreConfirm] = useState(false)
       const [aiFilesBusy, setAiFilesBusy] = useState(false)
       const [aiFilesFeedback, setAiFilesFeedback] = useState(null)
+      const [avatarSource, setAvatarSource] = useState(null)
+      const [avatarError, setAvatarError] = useState(null)
       const confirmCancelRef = useRef(null)
       const deleteButtonRef = useRef(null)
       const fileInputRef = useRef(null)
       const profileInputRef = useRef(null)
       const avatarInputRef = useRef(null)
+      const avatarButtonRef = useRef(null)
       const focusDeleteAfterCancelRef = useRef(false)
       const aiAbortRef = useRef(null)
       const aiFileInputRef = useRef(null)
@@ -48,6 +51,8 @@
       const aiConfirmRef = useRef(null)
       const aiStopRef = useRef(null)
       const aiFocusTriggerRef = useRef(false)
+      const avatarSourceRef = useRef(null)
+      avatarSourceRef.current = avatarSource
 
       const selected = creating || selectedId === null
         ? undefined
@@ -87,6 +92,9 @@
         const historyController = historyAbortRef.current
         historyAbortRef.current = null
         if (historyController !== null) historyController.abort()
+        const avatarToClose = avatarSourceRef.current
+        avatarSourceRef.current = null
+        if (avatarToClose !== null) closeAvatarSource(avatarToClose)
       }, [])
 
       useEffect(() => {
@@ -156,6 +164,18 @@
       useEffect(() => {
         setPreviewText(null)
       }, [selectedId, creating, draft])
+
+      useEffect(() => {
+        setAvatarError(null)
+      }, [selectedId, creating])
+
+      useEffect(() => {
+        const source = avatarSourceRef.current
+        if (source === null) return
+        avatarSourceRef.current = null
+        setAvatarSource(null)
+        closeAvatarSource(source)
+      }, [selectedId, creating])
 
       useEffect(() => {
         let cancelled = false
@@ -556,6 +576,30 @@
         }
       }
 
+      const cancelAvatarCrop = () => {
+        const source = avatarSourceRef.current
+        avatarSourceRef.current = null
+        setAvatarSource(null)
+        if (source !== null) closeAvatarSource(source)
+        window.requestAnimationFrame(() => {
+          if (avatarButtonRef.current !== null) avatarButtonRef.current.focus()
+        })
+      }
+
+      const applyAvatarCrop = (dataUrl) => {
+        const source = avatarSourceRef.current
+        avatarSourceRef.current = null
+        setAvatarSource(null)
+        setAvatarError(null)
+        setActionError(null)
+        setNotice(null)
+        setDraft(current => ({ ...current, avatar: dataUrl }))
+        if (source !== null) closeAvatarSource(source)
+        window.requestAnimationFrame(() => {
+          if (avatarButtonRef.current !== null) avatarButtonRef.current.focus()
+        })
+      }
+
       const handleAvatarFile = async (event) => {
         const input = event.target
         const file = input.files && input.files[0]
@@ -563,29 +607,25 @@
         if (!file || busy !== null) return
         setNotice(null)
         setActionError(null)
+        setAvatarError(null)
         setLeaveTarget(null)
         if (!/^image\/(?:png|jpeg|webp|gif)$/.test(file.type)) {
-          setActionError(errorWithCode('avatar-invalid'))
+          setAvatarError(errorWithCode('avatar-invalid'))
           return
         }
-        if (file.size > AVATAR_MAX_BYTES) {
-          setActionError(errorWithCode('avatar-too-large'))
+        if (file.size > AVATAR_INPUT_MAX_BYTES) {
+          setAvatarError(errorWithCode('avatar-source-too-large'))
           return
         }
         setBusy('avatar')
         try {
-          const dataUrl = await new Promise((resolve, reject) => {
-            const reader = new FileReader()
-            reader.onload = () => {
-              if (typeof reader.result === 'string' && reader.result.length > 0) resolve(reader.result)
-              else reject(errorWithCode('avatar-invalid'))
-            }
-            reader.onerror = () => { reject(errorWithCode('avatar-invalid')) }
-            reader.readAsDataURL(file)
-          })
-          setDraft(current => ({ ...current, avatar: dataUrl }))
+          const source = await loadAvatarSource(file)
+          const previous = avatarSourceRef.current
+          if (previous !== null) closeAvatarSource(previous)
+          avatarSourceRef.current = source
+          setAvatarSource(source)
         } catch (error) {
-          setActionError(error)
+          setAvatarError(error)
         } finally {
           setBusy(null)
         }
@@ -654,7 +694,7 @@
             const bytes = new Uint8Array(await file.arrayBuffer())
             const card = await parseCharacterCardPng(bytes)
             const avatarBytes = stripCharacterCardPngChunks(bytes)
-            const avatarDataUrl = avatarBytes.length <= AVATAR_MAX_BYTES ? pngBytesToDataUrl(avatarBytes) : ''
+            const avatarDataUrl = avatarBytes.length <= AVATAR_STORED_MAX_BYTES ? pngBytesToDataUrl(avatarBytes) : ''
             result = characterCardToImport(card, { avatarDataUrl })
             ignoredFields = result.ignoredFields
             cardSpec = result.cardSpec
@@ -2137,6 +2177,8 @@
             t,
             clearFieldMessages,
             avatarInputRef,
+            avatarButtonRef,
+            avatarError,
             handleAvatarFile,
             voiceCatalog,
           })
@@ -2392,8 +2434,13 @@
           actionError !== null ? h('div', { key: 'pageError', className: 'pw-alert', role: 'alert' }, describeError(actionError, t)) : null,
           notice !== null ? h('div', { key: 'pageNotice', className: 'pw-notice', role: 'status' }, notice) : null)
         : null
-      return h('div', { className: 'pw-page' },
+      const page = h('div', { className: 'pw-page' },
         h('style', null, CSS),
         h('div', { className: 'pw-scroll' },
           h('div', { className: 'pw-content' }, header, pageMessages, body)))
+      return h(React.Fragment, null,
+        page,
+        avatarSource !== null
+          ? h(AvatarCropDialog, { source: avatarSource, t, onCancel: cancelAvatarCrop, onApply: applyAvatarCrop })
+          : null)
     }

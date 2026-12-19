@@ -21,6 +21,7 @@ const SECTIONS = [
   'templates.js',
   'locale.js',
   'errors.js',
+  'avatar-crop.js',
   'store.js',
   'styles.js',
   'components.js',

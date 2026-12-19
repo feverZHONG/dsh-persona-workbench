@@ -13,6 +13,15 @@ window.__ModuleLoader__.load({
 
 // Shared Host/Client runtime contract. The Host imports this module; the Client
 // build inlines it into client.js after stripping the export keywords.
+const AVATAR_DATA_PREFIX = 'data:image/webp;base64,'
+const AVATAR_INPUT_MAX_BYTES = 20 * 1024 * 1024
+const AVATAR_STORED_MAX_BYTES = 1024 * 1024
+const AVATAR_OUTPUT_MAX_SIZE = 512
+const AVATAR_MAX_DIMENSION = 16_384
+const AVATAR_MAX_PIXELS = 40_000_000
+const AVATAR_ZOOM_MAX = 4
+const AVATAR_WEBP_QUALITIES = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4]
+const AVATAR_DATA_MAX = 4 * Math.ceil(AVATAR_STORED_MAX_BYTES / 3) + AVATAR_DATA_PREFIX.length
 const LIMITS = {
   name: 80,
   origin: 160,
@@ -45,14 +54,14 @@ const LIMITS = {
   dialogueCount: 20,
   dialogueLength: 1_000,
   voice: 160,
-  avatar: 400_000,
+  avatar: AVATAR_DATA_MAX,
 }
 
 const EXPORT_FORMAT = 'dsh-persona-workbench'
 const EXPORT_VERSION = 11
 const IMPORT_FORMAT = EXPORT_FORMAT
 const IMPORT_VERSION = EXPORT_VERSION
-const MAX_IMPORT_BYTES = 10 * 1024 * 1024
+const MAX_IMPORT_BYTES = 64 * 1024 * 1024
 const HISTORY_LIMIT = 10
 const AI_SOURCE_MAX = 20_000
 const AI_TIMEOUT_MS = 120_000
@@ -84,8 +93,6 @@ const AI_ASSIST_FIELDS = [
   'tagsText',
   'prompt',
 ]
-const AVATAR_MAX_BYTES = 256 * 1024
-const AVATAR_DATA_MAX = LIMITS.avatar
 const CONTEXT_GROUP_FIELDS = {
   identity: ['identity', 'species', 'title', 'aliases', 'origin', 'gender', 'birthday'],
   appearance: ['appearance'],
@@ -2726,10 +2733,22 @@ function estimateContextTokens(text) {
       'workbench.catchphrasesPlaceholder': '例如：“先把故事听完。”',
       'workbench.catchphrasesHint': '可选。角色反复说的短句或口癖；可与说话风格分别填写。',
       'workbench.avatarLabel': '形象',
-      'workbench.avatarHint': '可选。以图片作为角色形象，最大 256 KB。',
+      'workbench.avatarHint': '可选。支持最大 20 MB 的 PNG、JPEG、WebP 或 GIF；确认前可拖动、缩放裁剪，成品为 WebP 并保留透明区域。',
       'workbench.avatarChoose': '选择图片',
       'workbench.avatarReplace': '更换图片',
       'workbench.avatarRemove': '移除图片',
+      'avatarCrop.title': '裁剪头像',
+      'avatarCrop.hint': '拖动图片选择位置，使用滑杆缩放。完成后保存为 WebP，并保留透明区域。',
+      'avatarCrop.stageLabel': '头像裁剪区域：拖动或按方向键移动图片，按加号或减号缩放',
+      'avatarCrop.zoom': '缩放',
+      'avatarCrop.zoomOut': '缩小',
+      'avatarCrop.zoomIn': '放大',
+      'avatarCrop.reset': '居中重置',
+      'avatarCrop.output': '成品：{size} × {size} · WebP',
+      'avatarCrop.gifHint': 'GIF 只保留第一帧，并保存为静态 WebP。',
+      'avatarCrop.cancel': '取消',
+      'avatarCrop.apply': '应用裁剪',
+      'avatarCrop.applying': '正在生成 WebP…',
       'workbench.genderLabel': '性别',
       'workbench.genderPlaceholder': '例如：女、男、非二元',
       'workbench.genderMale': '男',
@@ -3030,7 +3049,10 @@ function estimateContextTokens(text) {
       'error.promptTooLong': '人设内容过长。',
       'error.tagsTooMany': '标签最多 10 个。',
       'error.tagTooLong': '单个标签最多 32 字符。',
-      'error.avatarTooLarge': '形象图片不能超过 256 KB。',
+      'error.avatarTooLarge': '头像编码后的数据超过 1 MB 的存储上限。',
+      'error.avatarSourceTooLarge': '图片文件不能超过 20 MB。',
+      'error.avatarDimensionsTooLarge': '图片尺寸过大；解码后不能超过 40 MP，单边不能超过 16384 px。',
+      'error.avatarEncodeFailed': '无法把这张图片转换为 WebP；请重试或换一张图片。',
       'error.avatarInvalid': '请选择 PNG、JPEG、WebP 或 GIF 图片。',
       'error.dialogueIncomplete': '每一轮对话都需要同时填写 Q 和 A。',
       'error.dialogueTooLong': '单条对话过长。',
@@ -3166,10 +3188,22 @@ function estimateContextTokens(text) {
       'workbench.catchphrasesPlaceholder': 'e.g. “Let the story finish first.”',
       'workbench.catchphrasesHint': 'Optional. Recurring phrases or verbal tics; may be filled separately from speech style.',
       'workbench.avatarLabel': 'Image',
-      'workbench.avatarHint': 'Optional. Use an image as the persona avatar, up to 256 KB.',
+      'workbench.avatarHint': 'Optional. PNG, JPEG, WebP, or GIF up to 20 MB; position and crop before applying. The finished avatar is saved as WebP with transparency preserved.',
       'workbench.avatarChoose': 'Choose image',
       'workbench.avatarReplace': 'Replace image',
       'workbench.avatarRemove': 'Remove image',
+      'avatarCrop.title': 'Crop avatar',
+      'avatarCrop.hint': 'Drag the image to position it and use the slider to zoom. The finished avatar is saved as WebP with transparency preserved.',
+      'avatarCrop.stageLabel': 'Avatar crop area: drag or use the arrow keys to move the image, and plus or minus to zoom',
+      'avatarCrop.zoom': 'Zoom',
+      'avatarCrop.zoomOut': 'Zoom out',
+      'avatarCrop.zoomIn': 'Zoom in',
+      'avatarCrop.reset': 'Center and reset',
+      'avatarCrop.output': 'Output: {size} × {size} · WebP',
+      'avatarCrop.gifHint': 'Only the first GIF frame is kept and saved as a still WebP.',
+      'avatarCrop.cancel': 'Cancel',
+      'avatarCrop.apply': 'Apply crop',
+      'avatarCrop.applying': 'Encoding WebP…',
       'workbench.genderLabel': 'Gender',
       'workbench.genderPlaceholder': 'e.g. female, male, non-binary',
       'workbench.genderMale': 'Male',
@@ -3470,7 +3504,10 @@ function estimateContextTokens(text) {
       'error.promptTooLong': 'The persona instructions are too long.',
       'error.tagsTooMany': 'Use at most 10 tags.',
       'error.tagTooLong': 'Each tag must be at most 32 characters.',
-      'error.avatarTooLarge': 'The image must be 256 KB or smaller.',
+      'error.avatarTooLarge': 'The encoded avatar exceeds the 1 MB storage limit.',
+      'error.avatarSourceTooLarge': 'The image file must be 20 MB or smaller.',
+      'error.avatarDimensionsTooLarge': 'The image is too large: after decoding it must stay within 40 MP and 16384 px per side.',
+      'error.avatarEncodeFailed': 'Could not convert this image to WebP. Try again or choose another image.',
       'error.avatarInvalid': 'Choose a PNG, JPEG, WebP, or GIF image.',
       'error.dialogueIncomplete': 'Each dialogue round needs both Q and A.',
       'error.dialogueTooLong': 'A dialogue entry is too long.',
@@ -3547,6 +3584,9 @@ function estimateContextTokens(text) {
       'tags-too-many': 'error.tagsTooMany',
       'tag-too-long': 'error.tagTooLong',
       'avatar-too-large': 'error.avatarTooLarge',
+      'avatar-source-too-large': 'error.avatarSourceTooLarge',
+      'avatar-dimensions-too-large': 'error.avatarDimensionsTooLarge',
+      'avatar-encode-failed': 'error.avatarEncodeFailed',
       'avatar-invalid': 'error.avatarInvalid',
       'voice-too-long': 'error.voiceTooLong',
       'dialogue-incomplete': 'error.dialogueIncomplete',
@@ -3637,6 +3677,384 @@ function estimateContextTokens(text) {
       if (payload && typeof payload.updatedAt === 'string') normalized.updatedAt = payload.updatedAt
       if (payload && Array.isArray(payload.history)) normalized.history = payload.history
       return normalized
+    }
+
+    const AVATAR_DEFAULT_VIEW = { zoom: 1, centerX: 0.5, centerY: 0.5 }
+    const AVATAR_CROP_DPR_LIMIT = 2
+
+    function avatarValidDimensions(width, height) {
+      return typeof width === 'number' && typeof height === 'number'
+        && Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0
+    }
+
+    function avatarFiniteNumber(value, fallback) {
+      return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+    }
+
+    function avatarClamp(value, minimum, maximum) {
+      return Math.min(maximum, Math.max(minimum, value))
+    }
+
+    function clampAvatarView(view, width, height) {
+      if (!avatarValidDimensions(width, height)) return { ...AVATAR_DEFAULT_VIEW }
+      const candidate = view !== null && typeof view === 'object' ? view : AVATAR_DEFAULT_VIEW
+      const zoom = avatarClamp(avatarFiniteNumber(candidate.zoom, 1), 1, AVATAR_ZOOM_MAX)
+      const side = Math.min(width, height) / zoom
+      const halfX = side / (2 * width)
+      const halfY = side / (2 * height)
+      return {
+        zoom,
+        centerX: avatarClamp(avatarFiniteNumber(candidate.centerX, 0.5), halfX, 1 - halfX),
+        centerY: avatarClamp(avatarFiniteNumber(candidate.centerY, 0.5), halfY, 1 - halfY),
+      }
+    }
+
+    function avatarCropRect(view, width, height) {
+      if (!avatarValidDimensions(width, height)) {
+        return { x: 0, y: 0, size: 0, outputSize: 1, zoom: 1, centerX: 0.5, centerY: 0.5 }
+      }
+      const safe = clampAvatarView(view, width, height)
+      const size = Math.min(width, height) / safe.zoom
+      const maxX = Math.max(0, width - size)
+      const maxY = Math.max(0, height - size)
+      return {
+        x: avatarClamp(safe.centerX * width - size / 2, 0, maxX),
+        y: avatarClamp(safe.centerY * height - size / 2, 0, maxY),
+        size,
+        outputSize: Math.min(AVATAR_OUTPUT_MAX_SIZE, Math.max(1, Math.round(size))),
+        zoom: safe.zoom,
+        centerX: safe.centerX,
+        centerY: safe.centerY,
+      }
+    }
+
+    function avatarPreviewLayout(view, width, height, viewportSize) {
+      const safe = clampAvatarView(view, width, height)
+      if (!avatarValidDimensions(width, height) || !(viewportSize > 0)) {
+        return { view: safe, displayWidth: 0, displayHeight: 0, left: 0, top: 0 }
+      }
+      const scale = viewportSize / Math.min(width, height) * safe.zoom
+      const displayWidth = width * scale
+      const displayHeight = height * scale
+      return {
+        view: safe,
+        displayWidth,
+        displayHeight,
+        left: viewportSize / 2 - safe.centerX * displayWidth,
+        top: viewportSize / 2 - safe.centerY * displayHeight,
+      }
+    }
+
+    function avatarDragView(view, width, height, viewportSize, deltaX, deltaY) {
+      const layout = avatarPreviewLayout(view, width, height, viewportSize)
+      if (!(layout.displayWidth > 0) || !(layout.displayHeight > 0)) {
+        return clampAvatarView(view, width, height)
+      }
+      return clampAvatarView({
+        zoom: layout.view.zoom,
+        centerX: layout.view.centerX - avatarFiniteNumber(deltaX, 0) / layout.displayWidth,
+        centerY: layout.view.centerY - avatarFiniteNumber(deltaY, 0) / layout.displayHeight,
+      }, width, height)
+    }
+
+    function avatarZoomView(view, zoom, width, height) {
+      const safe = clampAvatarView(view, width, height)
+      return clampAvatarView({
+        zoom: avatarFiniteNumber(zoom, safe.zoom),
+        centerX: safe.centerX,
+        centerY: safe.centerY,
+      }, width, height)
+    }
+
+    function closeAvatarSource(source) {
+      if (source === null || typeof source !== 'object') return
+      if (source.bitmap !== null && typeof source.bitmap === 'object' && typeof source.bitmap.close === 'function') {
+        source.bitmap.close()
+      }
+    }
+
+    async function loadAvatarSource(file) {
+      if (typeof createImageBitmap !== 'function') throw errorWithCode('avatar-invalid')
+      let bitmap
+      try {
+        bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+      } catch {
+        throw errorWithCode('avatar-invalid')
+      }
+      const width = bitmap.width
+      const height = bitmap.height
+      if (!avatarValidDimensions(width, height)) {
+        closeAvatarSource({ bitmap })
+        throw errorWithCode('avatar-invalid')
+      }
+      if (width > AVATAR_MAX_DIMENSION || height > AVATAR_MAX_DIMENSION || width * height > AVATAR_MAX_PIXELS) {
+        closeAvatarSource({ bitmap })
+        throw errorWithCode('avatar-dimensions-too-large')
+      }
+      return {
+        bitmap,
+        width,
+        height,
+        fileName: typeof file.name === 'string' ? file.name : '',
+        fileType: typeof file.type === 'string' ? file.type : '',
+        fileSize: typeof file.size === 'number' ? file.size : 0,
+        gif: file.type === 'image/gif',
+      }
+    }
+
+    function canvasToBlob(canvas, type, quality) {
+      return new Promise((resolve, reject) => {
+        try {
+          canvas.toBlob(result => {
+            if (result === null) reject(errorWithCode('avatar-encode-failed'))
+            else resolve(result)
+          }, type, quality)
+        } catch {
+          reject(errorWithCode('avatar-encode-failed'))
+        }
+      })
+    }
+
+    function blobToDataUrl(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => {
+          if (typeof reader.result === 'string' && reader.result.length > 0) resolve(reader.result)
+          else reject(errorWithCode('avatar-encode-failed'))
+        }
+        reader.onerror = () => { reject(errorWithCode('avatar-encode-failed')) }
+        reader.readAsDataURL(blob)
+      })
+    }
+
+    async function encodeAvatarWebp(source, view) {
+      const crop = avatarCropRect(view, source.width, source.height)
+      const sizes = []
+      for (const candidate of [crop.outputSize, Math.min(crop.outputSize, 384), Math.min(crop.outputSize, 256)]) {
+        const size = Math.max(1, Math.round(candidate))
+        if (!sizes.includes(size)) sizes.push(size)
+      }
+      for (const size of sizes) {
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        const context = canvas.getContext('2d', { alpha: true })
+        if (context === null) throw errorWithCode('avatar-encode-failed')
+        context.clearRect(0, 0, size, size)
+        context.imageSmoothingEnabled = true
+        context.imageSmoothingQuality = 'high'
+        context.drawImage(source.bitmap, crop.x, crop.y, crop.size, crop.size, 0, 0, size, size)
+        for (const quality of AVATAR_WEBP_QUALITIES) {
+          const blob = await canvasToBlob(canvas, 'image/webp', quality)
+          if (blob.type !== 'image/webp') throw errorWithCode('avatar-encode-failed')
+          if (blob.size > AVATAR_STORED_MAX_BYTES) continue
+          const dataUrl = await blobToDataUrl(blob)
+          if (!dataUrl.startsWith(AVATAR_DATA_PREFIX) || dataUrl.length > AVATAR_DATA_MAX) continue
+          return dataUrl
+        }
+      }
+      throw errorWithCode('avatar-encode-failed')
+    }
+
+    function AvatarCropDialog(props) {
+      const { source, t, onCancel, onApply } = props
+      const dialogRef = useRef(null)
+      const stageRef = useRef(null)
+      const canvasRef = useRef(null)
+      const dragRef = useRef(null)
+      const [view, setView] = useState(() => clampAvatarView(AVATAR_DEFAULT_VIEW, source.width, source.height))
+      const [stageSize, setStageSize] = useState(320)
+      const [busy, setBusy] = useState(false)
+      const [actionError, setActionError] = useState(null)
+      const crop = avatarCropRect(view, source.width, source.height)
+
+      useEffect(() => {
+        const dialog = dialogRef.current
+        if (dialog === null) return undefined
+        const previous = document.activeElement
+        if (typeof dialog.showModal === 'function') {
+          if (!dialog.open) dialog.showModal()
+        } else {
+          dialog.setAttribute('open', '')
+        }
+        return () => {
+          if (dialog.open && typeof dialog.close === 'function') {
+            try { dialog.close() } catch { /* the dialog may already be detached */ }
+          }
+          if (previous !== null && typeof previous.focus === 'function' && previous.isConnected) previous.focus()
+        }
+      }, [])
+
+      useEffect(() => {
+        const stage = stageRef.current
+        if (stage === null) return undefined
+        const measure = () => {
+          const width = stage.clientWidth
+          if (width > 0) setStageSize(width)
+        }
+        measure()
+        if (typeof ResizeObserver === 'function') {
+          const observer = new ResizeObserver(measure)
+          observer.observe(stage)
+          return () => { observer.disconnect() }
+        }
+        window.addEventListener('resize', measure)
+        return () => { window.removeEventListener('resize', measure) }
+      }, [])
+
+      useEffect(() => {
+        const canvas = canvasRef.current
+        if (canvas === null || stageSize <= 0) return
+        const dpr = Math.min(AVATAR_CROP_DPR_LIMIT, Math.max(1, window.devicePixelRatio || 1))
+        const pixels = Math.max(1, Math.round(stageSize * dpr))
+        if (canvas.width !== pixels) canvas.width = pixels
+        if (canvas.height !== pixels) canvas.height = pixels
+        const context = canvas.getContext('2d', { alpha: true })
+        if (context === null) return
+        context.clearRect(0, 0, pixels, pixels)
+        context.imageSmoothingEnabled = true
+        context.imageSmoothingQuality = 'high'
+        context.drawImage(source.bitmap, crop.x, crop.y, crop.size, crop.size, 0, 0, pixels, pixels)
+      }, [crop.x, crop.y, crop.size, source, stageSize])
+
+      const changeZoom = (nextZoom) => {
+        if (busy) return
+        setView(avatarZoomView(view, nextZoom, source.width, source.height))
+      }
+      const resetView = () => {
+        if (!busy) setView(clampAvatarView(AVATAR_DEFAULT_VIEW, source.width, source.height))
+      }
+      const finishPointer = (event) => {
+        if (dragRef.current !== null && dragRef.current.pointerId === event.pointerId) dragRef.current = null
+        if (event.currentTarget !== null && typeof event.currentTarget.releasePointerCapture === 'function') {
+          try { event.currentTarget.releasePointerCapture(event.pointerId) } catch { /* capture may already be released */ }
+        }
+      }
+      const handlePointerDown = (event) => {
+        if (busy || (typeof event.button === 'number' && event.button !== 0)) return
+        dragRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, view }
+        if (typeof event.currentTarget.setPointerCapture === 'function') {
+          try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* keyboard and synthetic input need no capture */ }
+        }
+        event.preventDefault()
+      }
+      const handlePointerMove = (event) => {
+        const drag = dragRef.current
+        if (drag === null || drag.pointerId !== event.pointerId) return
+        setView(avatarDragView(drag.view, source.width, source.height, stageSize, event.clientX - drag.x, event.clientY - drag.y))
+      }
+      const handleKeyDown = (event) => {
+        if (busy) return
+        const step = event.shiftKey ? 24 : 8
+        if (event.key === '+' || event.key === '=') {
+          event.preventDefault()
+          changeZoom(view.zoom + 0.1)
+          return
+        }
+        if (event.key === '-' || event.key === '_') {
+          event.preventDefault()
+          changeZoom(view.zoom - 0.1)
+          return
+        }
+        let deltaX = 0
+        let deltaY = 0
+        if (event.key === 'ArrowLeft') deltaX = -step
+        else if (event.key === 'ArrowRight') deltaX = step
+        else if (event.key === 'ArrowUp') deltaY = -step
+        else if (event.key === 'ArrowDown') deltaY = step
+        else return
+        event.preventDefault()
+        setView(avatarDragView(view, source.width, source.height, stageSize, deltaX, deltaY))
+      }
+      const cancel = () => { if (!busy) onCancel() }
+      const apply = async () => {
+        if (busy) return
+        setBusy(true)
+        setActionError(null)
+        try {
+          onApply(await encodeAvatarWebp(source, view))
+        } catch (error) {
+          setActionError(error)
+          setBusy(false)
+        }
+      }
+
+      return h('dialog', {
+        ref: dialogRef,
+        className: 'pw-avatarDialog',
+        'aria-labelledby': 'pw-avatar-crop-title',
+        onCancel: (event) => { event.preventDefault(); cancel() },
+        onClick: (event) => { if (event.target === event.currentTarget) cancel() },
+      },
+      h('div', { className: 'pw-avatarDialogBody' },
+        h('div', { className: 'pw-avatarDialogHead' },
+          h('h2', { id: 'pw-avatar-crop-title', className: 'pw-avatarDialogTitle' }, t('avatarCrop.title')),
+          h('p', { className: 'pw-hint' }, t('avatarCrop.hint'))),
+        h('div', {
+          ref: stageRef,
+          className: 'pw-avatarCropStage',
+          role: 'application',
+          tabIndex: busy ? -1 : 0,
+          'aria-label': t('avatarCrop.stageLabel'),
+          onPointerDown: handlePointerDown,
+          onPointerMove: handlePointerMove,
+          onPointerUp: finishPointer,
+          onPointerCancel: finishPointer,
+          onLostPointerCapture: finishPointer,
+          onKeyDown: handleKeyDown,
+        },
+        h('canvas', { ref: canvasRef, className: 'pw-avatarCropCanvas', 'aria-hidden': true }),
+        h('span', { className: 'pw-avatarCropGuide', 'aria-hidden': true })),
+        h('div', { className: 'pw-avatarCropControls' },
+          h('button', {
+            type: 'button',
+            className: 'pw-btn pw-avatarCropZoom',
+            disabled: busy || view.zoom <= 1,
+            'aria-label': t('avatarCrop.zoomOut'),
+            title: t('avatarCrop.zoomOut'),
+            onClick: () => { changeZoom(view.zoom - 0.2) },
+          }, '−'),
+          h('input', {
+            type: 'range',
+            className: 'pw-avatarCropRange',
+            min: 1,
+            max: AVATAR_ZOOM_MAX,
+            step: 0.01,
+            value: view.zoom,
+            disabled: busy,
+            'aria-label': t('avatarCrop.zoom'),
+            onChange: (event) => { changeZoom(Number(event.target.value)) },
+          }),
+          h('button', {
+            type: 'button',
+            className: 'pw-btn pw-avatarCropZoom',
+            disabled: busy || view.zoom >= AVATAR_ZOOM_MAX,
+            'aria-label': t('avatarCrop.zoomIn'),
+            title: t('avatarCrop.zoomIn'),
+            onClick: () => { changeZoom(view.zoom + 0.2) },
+          }, '+'),
+          h('button', {
+            type: 'button',
+            className: 'pw-btn',
+            disabled: busy,
+            onClick: resetView,
+          }, t('avatarCrop.reset'))),
+        h('p', { className: 'pw-avatarCropMeta' }, t('avatarCrop.output', { size: crop.outputSize })),
+        source.gif ? h('p', { className: 'pw-hint' }, t('avatarCrop.gifHint')) : null,
+        actionError !== null ? h('div', { className: 'pw-alert', role: 'alert' }, describeError(actionError, t)) : null,
+        h('div', { className: 'pw-avatarCropActions' },
+          h('button', {
+            type: 'button',
+            className: 'pw-btn',
+            disabled: busy,
+            onClick: cancel,
+          }, t('avatarCrop.cancel')),
+          h('button', {
+            type: 'button',
+            className: 'pw-btn pw-btnPrimary',
+            disabled: busy,
+            onClick: () => { void apply() },
+          }, busy ? t('avatarCrop.applying') : t('avatarCrop.apply')))))
     }
 
     function createWorkbenchStore() {
@@ -3904,6 +4322,21 @@ function estimateContextTokens(text) {
 .pw-avatarRow { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
 .pw-avatarImage { width:72px; height:72px; object-fit:cover; border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-base); }
 .pw-avatarPlaceholder { display:flex; align-items:center; justify-content:center; width:72px; height:72px; color:var(--dsw-alias-label-secondary); border:1px dashed var(--dsw-alias-border-l2); border-radius:12px; background:var(--dsw-alias-bg-base); }
+.pw-avatarDialog { width:min(520px, calc(100vw - 32px)); max-width:none; max-height:calc(100vh - 32px); margin:auto; padding:0; box-sizing:border-box; overflow:auto; border:1px solid var(--dsw-alias-border-l1); border-radius:14px; background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); font:inherit; }
+.pw-avatarDialog::backdrop { background:rgba(4, 8, 18, .62); }
+.pw-avatarDialogBody { display:flex; flex-direction:column; gap:14px; padding:18px; }
+.pw-avatarDialogHead { display:flex; flex-direction:column; gap:6px; }
+.pw-avatarDialogTitle { margin:0; font-size:16px; line-height:24px; font-weight:600; }
+.pw-avatarCropStage { position:relative; flex:none; align-self:center; width:min(320px, 100%); aspect-ratio:1 / 1; overflow:hidden; border:1px solid var(--dsw-alias-border-l2); border-radius:12px; background:var(--dsw-alias-bg-base); cursor:grab; touch-action:none; user-select:none; outline:none; }
+.pw-avatarCropStage:active { cursor:grabbing; }
+.pw-avatarCropStage:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
+.pw-avatarCropCanvas { display:block; width:100%; height:100%; }
+.pw-avatarCropGuide { position:absolute; inset:6%; border:1px dashed rgba(255, 255, 255, .82); border-radius:50%; box-shadow:0 0 0 999px rgba(0, 0, 0, .35); pointer-events:none; }
+.pw-avatarCropControls { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; }
+.pw-avatarCropZoom { flex:none; width:32px; min-width:32px; padding:0; }
+.pw-avatarCropRange { flex:1 1 150px; min-width:120px; max-width:220px; accent-color:var(--dsw-alias-brand-primary); }
+.pw-avatarCropMeta { margin:0; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; text-align:center; }
+.pw-avatarCropActions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 .pw-headerAvatar, .pw-toolbarAvatar { display:block; flex:none; width:22px; height:22px; box-sizing:border-box; object-fit:cover; border:1px solid var(--dsw-alias-border-l1); border-radius:50%; background:var(--dsw-alias-bg-base); }
 .pw-rowAvatarInline { width:18px; height:18px; margin-right:6px; vertical-align:-3px; object-fit:cover; border:1px solid var(--dsw-alias-border-l1); border-radius:50%; }
 .pw-dialogueList { display:flex; flex-direction:column; gap:8px; }
@@ -4883,7 +5316,7 @@ function estimateContextTokens(text) {
     }
 
     function buildEditorFields({
-      draft, setDraft, locked, t, clearFieldMessages, avatarInputRef, handleAvatarFile, voiceCatalog,
+      draft, setDraft, locked, t, clearFieldMessages, avatarInputRef, avatarButtonRef, avatarError, handleAvatarFile, voiceCatalog,
     }) {
       const coreFields = []
       const profileFields = []
@@ -4940,6 +5373,7 @@ function estimateContextTokens(text) {
             : h('div', { className: 'pw-avatarPlaceholder', 'aria-hidden': true }, h(PersonaGlyph, { size: 36 })),
           h('div', { className: 'pw-actions' },
             h('button', {
+              ref: avatarButtonRef,
               type: 'button',
               className: 'pw-btn',
               disabled: locked,
@@ -4965,7 +5399,10 @@ function estimateContextTokens(text) {
           disabled: locked,
           onChange: (event) => { void handleAvatarFile(event) },
         }),
-        h('p', { className: 'pw-hint' }, t('workbench.avatarHint'))))
+        h('p', { className: 'pw-hint' }, t('workbench.avatarHint')),
+        avatarError !== null
+          ? h('div', { className: 'pw-alert', role: 'alert' }, describeError(avatarError, t))
+          : null))
 
       profileFields.push(h('div', { key: 'gender', className: 'pw-field' },
         h('label', { htmlFor: 'pw-gender' },
@@ -5470,11 +5907,14 @@ function estimateContextTokens(text) {
       const [historyRestoreConfirm, setHistoryRestoreConfirm] = useState(false)
       const [aiFilesBusy, setAiFilesBusy] = useState(false)
       const [aiFilesFeedback, setAiFilesFeedback] = useState(null)
+      const [avatarSource, setAvatarSource] = useState(null)
+      const [avatarError, setAvatarError] = useState(null)
       const confirmCancelRef = useRef(null)
       const deleteButtonRef = useRef(null)
       const fileInputRef = useRef(null)
       const profileInputRef = useRef(null)
       const avatarInputRef = useRef(null)
+      const avatarButtonRef = useRef(null)
       const focusDeleteAfterCancelRef = useRef(false)
       const aiAbortRef = useRef(null)
       const aiFileInputRef = useRef(null)
@@ -5494,6 +5934,8 @@ function estimateContextTokens(text) {
       const aiConfirmRef = useRef(null)
       const aiStopRef = useRef(null)
       const aiFocusTriggerRef = useRef(false)
+      const avatarSourceRef = useRef(null)
+      avatarSourceRef.current = avatarSource
 
       const selected = creating || selectedId === null
         ? undefined
@@ -5533,6 +5975,9 @@ function estimateContextTokens(text) {
         const historyController = historyAbortRef.current
         historyAbortRef.current = null
         if (historyController !== null) historyController.abort()
+        const avatarToClose = avatarSourceRef.current
+        avatarSourceRef.current = null
+        if (avatarToClose !== null) closeAvatarSource(avatarToClose)
       }, [])
 
       useEffect(() => {
@@ -5602,6 +6047,18 @@ function estimateContextTokens(text) {
       useEffect(() => {
         setPreviewText(null)
       }, [selectedId, creating, draft])
+
+      useEffect(() => {
+        setAvatarError(null)
+      }, [selectedId, creating])
+
+      useEffect(() => {
+        const source = avatarSourceRef.current
+        if (source === null) return
+        avatarSourceRef.current = null
+        setAvatarSource(null)
+        closeAvatarSource(source)
+      }, [selectedId, creating])
 
       useEffect(() => {
         let cancelled = false
@@ -6002,6 +6459,30 @@ function estimateContextTokens(text) {
         }
       }
 
+      const cancelAvatarCrop = () => {
+        const source = avatarSourceRef.current
+        avatarSourceRef.current = null
+        setAvatarSource(null)
+        if (source !== null) closeAvatarSource(source)
+        window.requestAnimationFrame(() => {
+          if (avatarButtonRef.current !== null) avatarButtonRef.current.focus()
+        })
+      }
+
+      const applyAvatarCrop = (dataUrl) => {
+        const source = avatarSourceRef.current
+        avatarSourceRef.current = null
+        setAvatarSource(null)
+        setAvatarError(null)
+        setActionError(null)
+        setNotice(null)
+        setDraft(current => ({ ...current, avatar: dataUrl }))
+        if (source !== null) closeAvatarSource(source)
+        window.requestAnimationFrame(() => {
+          if (avatarButtonRef.current !== null) avatarButtonRef.current.focus()
+        })
+      }
+
       const handleAvatarFile = async (event) => {
         const input = event.target
         const file = input.files && input.files[0]
@@ -6009,29 +6490,25 @@ function estimateContextTokens(text) {
         if (!file || busy !== null) return
         setNotice(null)
         setActionError(null)
+        setAvatarError(null)
         setLeaveTarget(null)
         if (!/^image\/(?:png|jpeg|webp|gif)$/.test(file.type)) {
-          setActionError(errorWithCode('avatar-invalid'))
+          setAvatarError(errorWithCode('avatar-invalid'))
           return
         }
-        if (file.size > AVATAR_MAX_BYTES) {
-          setActionError(errorWithCode('avatar-too-large'))
+        if (file.size > AVATAR_INPUT_MAX_BYTES) {
+          setAvatarError(errorWithCode('avatar-source-too-large'))
           return
         }
         setBusy('avatar')
         try {
-          const dataUrl = await new Promise((resolve, reject) => {
-            const reader = new FileReader()
-            reader.onload = () => {
-              if (typeof reader.result === 'string' && reader.result.length > 0) resolve(reader.result)
-              else reject(errorWithCode('avatar-invalid'))
-            }
-            reader.onerror = () => { reject(errorWithCode('avatar-invalid')) }
-            reader.readAsDataURL(file)
-          })
-          setDraft(current => ({ ...current, avatar: dataUrl }))
+          const source = await loadAvatarSource(file)
+          const previous = avatarSourceRef.current
+          if (previous !== null) closeAvatarSource(previous)
+          avatarSourceRef.current = source
+          setAvatarSource(source)
         } catch (error) {
-          setActionError(error)
+          setAvatarError(error)
         } finally {
           setBusy(null)
         }
@@ -6100,7 +6577,7 @@ function estimateContextTokens(text) {
             const bytes = new Uint8Array(await file.arrayBuffer())
             const card = await parseCharacterCardPng(bytes)
             const avatarBytes = stripCharacterCardPngChunks(bytes)
-            const avatarDataUrl = avatarBytes.length <= AVATAR_MAX_BYTES ? pngBytesToDataUrl(avatarBytes) : ''
+            const avatarDataUrl = avatarBytes.length <= AVATAR_STORED_MAX_BYTES ? pngBytesToDataUrl(avatarBytes) : ''
             result = characterCardToImport(card, { avatarDataUrl })
             ignoredFields = result.ignoredFields
             cardSpec = result.cardSpec
@@ -7583,6 +8060,8 @@ function estimateContextTokens(text) {
             t,
             clearFieldMessages,
             avatarInputRef,
+            avatarButtonRef,
+            avatarError,
             handleAvatarFile,
             voiceCatalog,
           })
@@ -7838,10 +8317,15 @@ function estimateContextTokens(text) {
           actionError !== null ? h('div', { key: 'pageError', className: 'pw-alert', role: 'alert' }, describeError(actionError, t)) : null,
           notice !== null ? h('div', { key: 'pageNotice', className: 'pw-notice', role: 'status' }, notice) : null)
         : null
-      return h('div', { className: 'pw-page' },
+      const page = h('div', { className: 'pw-page' },
         h('style', null, CSS),
         h('div', { className: 'pw-scroll' },
           h('div', { className: 'pw-content' }, header, pageMessages, body)))
+      return h(React.Fragment, null,
+        page,
+        avatarSource !== null
+          ? h(AvatarCropDialog, { source: avatarSource, t, onCancel: cancelAvatarCrop, onApply: applyAvatarCrop })
+          : null)
     }
 
     function apply(ctx) {
@@ -7993,6 +8477,11 @@ function estimateContextTokens(text) {
         historyDiff,
         personaOptionLabel,
         sessionPersona,
+        clampAvatarView,
+        avatarCropRect,
+        avatarPreviewLayout,
+        avatarDragView,
+        avatarZoomView,
         normalizePayload,
         draftFromImportPreview,
         createWorkbenchStore,

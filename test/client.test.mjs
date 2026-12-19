@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { AVATAR_DATA_MAX } from '../shared/contract.js'
 
 let loaded
 globalThis.window = {
@@ -54,6 +55,11 @@ const {
   historyDiff,
   personaOptionLabel,
   sessionPersona,
+  clampAvatarView,
+  avatarCropRect,
+  avatarPreviewLayout,
+  avatarDragView,
+  avatarZoomView,
   normalizePayload,
   draftFromImportPreview,
   createWorkbenchStore,
@@ -613,6 +619,12 @@ const stringBirthday = parseProfileJson(JSON.stringify({ 角色名字: '简写',
 assert.deepEqual(stringBirthday.draft.birthday, { year: '', month: '04', day: '23' })
 const invalidBirthday = parseProfileJson(JSON.stringify({ 角色名字: '错误日期', 称呼: '你', 生日: { month: '02', day: '30' } }))
 assert.equal(invalidBirthday.filledFields.includes('birthday'), false)
+const largeWebpAvatar = `data:image/webp;base64,${'A'.repeat(500000)}`
+assert.equal(largeWebpAvatar.length < AVATAR_DATA_MAX, true)
+assert.equal(
+  parseProfileJson(JSON.stringify({ name: 'WebP Avatar', userAddress: 'you', prompt: 'x', avatar: largeWebpAvatar })).draft.avatar,
+  largeWebpAvatar,
+)
 
 assert.throws(
   () => parseProfileJson(JSON.stringify({ format: 'dsh-persona-workbench', personas: [{}, {}] })),
@@ -925,6 +937,35 @@ assert.equal(sessionPersona(sessionsWithPersonas, 'session-unselected'), undefin
 assert.equal(sessionPersona({ status: 'loading', personas: [], selections: {} }, 'session-avatar'), undefined)
 assert.equal(sessionPersona(sessionsWithPersonas, undefined), undefined)
 assert.equal(sessionPersona(null, 'session-avatar'), undefined)
+const landscapeAvatar = clampAvatarView({ zoom: 0.2, centerX: -2, centerY: 9 }, 2000, 1000)
+assert.deepEqual(landscapeAvatar, { zoom: 1, centerX: 0.25, centerY: 0.5 })
+assert.deepEqual(
+  clampAvatarView({ zoom: 10, centerX: 0.5, centerY: 0.5 }, 2000, 1000),
+  { zoom: 4, centerX: 0.5, centerY: 0.5 },
+)
+assert.deepEqual(avatarCropRect(landscapeAvatar, 2000, 1000), {
+  x: 0, y: 0, size: 1000, outputSize: 512, zoom: 1, centerX: 0.25, centerY: 0.5,
+})
+assert.deepEqual(avatarCropRect({ zoom: 2, centerX: 0.5, centerY: 0.5 }, 2000, 1000), {
+  x: 750, y: 250, size: 500, outputSize: 500, zoom: 2, centerX: 0.5, centerY: 0.5,
+})
+assert.equal(avatarCropRect({ zoom: 1, centerX: 0.5, centerY: 0.5 }, 1000, 3000).y, 1000)
+assert.equal(avatarCropRect({ zoom: 4, centerX: 0.5, centerY: 0.5 }, 300, 100).outputSize, 25)
+assert.deepEqual(
+  clampAvatarView({ zoom: 1, centerX: 0.99, centerY: 0.01 }, 1000, 1000),
+  { zoom: 1, centerX: 0.5, centerY: 0.5 },
+)
+const previewLayout = avatarPreviewLayout({ zoom: 1, centerX: 0.5, centerY: 0.5 }, 2000, 1000, 320)
+assert.equal(previewLayout.displayWidth, 640)
+assert.equal(previewLayout.displayHeight, 320)
+assert.equal(previewLayout.left, -160)
+assert.equal(previewLayout.top, 0)
+assert.equal(avatarDragView({ zoom: 1, centerX: 0.5, centerY: 0.5 }, 2000, 1000, 320, 64, 0).centerX, 0.4)
+assert.equal(avatarDragView({ zoom: 1, centerX: 0.5, centerY: 0.5 }, 2000, 1000, 320, 1000, 0).centerX, 0.25)
+assert.equal(avatarDragView({ zoom: 1, centerX: 0.5, centerY: 0.5 }, 2000, 1000, 320, -1000, -1000).centerX, 0.75)
+assert.equal(avatarDragView({ zoom: 1, centerX: 0.5, centerY: 0.5 }, 2000, 1000, 320, -1000, -1000).centerY, 0.5)
+assert.equal(avatarZoomView({ zoom: 1, centerX: 0.5, centerY: 0.5 }, 2, 2000, 1000).zoom, 2)
+assert.equal(avatarZoomView({ zoom: 2, centerX: 0.5, centerY: 0.25 }, 1, 2000, 1000).centerY, 0.5)
 const currentHistoryDraft = {
   ...template.draft,
   origin: 'New Work',

@@ -106,6 +106,21 @@
 .pw-avatarRow { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
 .pw-avatarImage { width:72px; height:72px; object-fit:cover; border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-base); }
 .pw-avatarPlaceholder { display:flex; align-items:center; justify-content:center; width:72px; height:72px; color:var(--dsw-alias-label-secondary); border:1px dashed var(--dsw-alias-border-l2); border-radius:12px; background:var(--dsw-alias-bg-base); }
+.pw-avatarDialog { width:min(520px, calc(100vw - 32px)); max-width:none; max-height:calc(100vh - 32px); margin:auto; padding:0; box-sizing:border-box; overflow:auto; border:1px solid var(--dsw-alias-border-l1); border-radius:14px; background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); font:inherit; }
+.pw-avatarDialog::backdrop { background:rgba(4, 8, 18, .62); }
+.pw-avatarDialogBody { display:flex; flex-direction:column; gap:14px; padding:18px; }
+.pw-avatarDialogHead { display:flex; flex-direction:column; gap:6px; }
+.pw-avatarDialogTitle { margin:0; font-size:16px; line-height:24px; font-weight:600; }
+.pw-avatarCropStage { position:relative; flex:none; align-self:center; width:min(320px, 100%); aspect-ratio:1 / 1; overflow:hidden; border:1px solid var(--dsw-alias-border-l2); border-radius:12px; background:var(--dsw-alias-bg-base); cursor:grab; touch-action:none; user-select:none; outline:none; }
+.pw-avatarCropStage:active { cursor:grabbing; }
+.pw-avatarCropStage:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
+.pw-avatarCropCanvas { display:block; width:100%; height:100%; }
+.pw-avatarCropGuide { position:absolute; inset:6%; border:1px dashed rgba(255, 255, 255, .82); border-radius:50%; box-shadow:0 0 0 999px rgba(0, 0, 0, .35); pointer-events:none; }
+.pw-avatarCropControls { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; }
+.pw-avatarCropZoom { flex:none; width:32px; min-width:32px; padding:0; }
+.pw-avatarCropRange { flex:1 1 150px; min-width:120px; max-width:220px; accent-color:var(--dsw-alias-brand-primary); }
+.pw-avatarCropMeta { margin:0; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; text-align:center; }
+.pw-avatarCropActions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 .pw-headerAvatar, .pw-toolbarAvatar { display:block; flex:none; width:22px; height:22px; box-sizing:border-box; object-fit:cover; border:1px solid var(--dsw-alias-border-l1); border-radius:50%; background:var(--dsw-alias-bg-base); }
 .pw-rowAvatarInline { width:18px; height:18px; margin-right:6px; vertical-align:-3px; object-fit:cover; border:1px solid var(--dsw-alias-border-l1); border-radius:50%; }
 .pw-dialogueList { display:flex; flex-direction:column; gap:8px; }

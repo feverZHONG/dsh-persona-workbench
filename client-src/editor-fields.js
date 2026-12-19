@@ -29,7 +29,7 @@
     }
 
     function buildEditorFields({
-      draft, setDraft, locked, t, clearFieldMessages, avatarInputRef, handleAvatarFile, voiceCatalog,
+      draft, setDraft, locked, t, clearFieldMessages, avatarInputRef, avatarButtonRef, avatarError, handleAvatarFile, voiceCatalog,
     }) {
       const coreFields = []
       const profileFields = []
@@ -86,6 +86,7 @@
             : h('div', { className: 'pw-avatarPlaceholder', 'aria-hidden': true }, h(PersonaGlyph, { size: 36 })),
           h('div', { className: 'pw-actions' },
             h('button', {
+              ref: avatarButtonRef,
               type: 'button',
               className: 'pw-btn',
               disabled: locked,
@@ -111,7 +112,10 @@
           disabled: locked,
           onChange: (event) => { void handleAvatarFile(event) },
         }),
-        h('p', { className: 'pw-hint' }, t('workbench.avatarHint'))))
+        h('p', { className: 'pw-hint' }, t('workbench.avatarHint')),
+        avatarError !== null
+          ? h('div', { className: 'pw-alert', role: 'alert' }, describeError(avatarError, t))
+          : null))
 
       profileFields.push(h('div', { key: 'gender', className: 'pw-field' },
         h('label', { htmlFor: 'pw-gender' },
