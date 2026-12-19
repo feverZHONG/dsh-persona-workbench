@@ -8,6 +8,12 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台代码插件：在左侧�
 >
 > 备份格式 v11 · 角色卡扩展 v3 · 版本历史保留最近 10 个快照
 
+## 效果图
+
+![角色人设工作台功能示意：原创演示角色林岚的头像裁剪选框、启用的上下文分组，以及注入模型系统提示并在压缩后保持生效的流程](https://raw.githubusercontent.com/feverZHONG/dsh-plugin-persona-workbench/main/docs/images/feature-overview.png)
+
+*功能示意图，非实际界面截图；演示角色与图像为原创占位内容，实际界面和配色以安装后的 DSH 为准。*
+
 ## 功能特性
 
 - **分组人设编辑**：核心设定与高级设置分区；覆盖形象、身份、性格、能力、偏好、背景、关系、对话、情绪反馈、声音、屏蔽规则、标签和收藏。
