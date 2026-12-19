@@ -4,7 +4,9 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台代码插件：在左侧�
 
 > **分类：代码插件（Host + Web Client）· 身份与人设（`identity`）**
 >
-> **v2.2.0（2026-12-19）适配 DSH 0.3.0-rc.4**：头像原文件上限提升到 20 MiB，新增可拖动、缩放的裁剪窗口；新头像成品默认转为最大 512 px、1 MiB 的 WebP 并保留透明通道。
+> **v2.2.1（2026-12-20）适配 DSH 0.3.0-rc.4**：token 估算改为按 DeepSeek 官方经验比例加权，中文/全角字符约 0.6 token、ASCII 字符约 0.3 token，实际值以模型返回的 usage 为准。
+>
+> v2.2.0：头像原文件上限提升到 20 MiB，新增可拖动、缩放的裁剪窗口；新头像成品默认转为最大 512 px、1 MiB 的 WebP 并保留透明通道。
 >
 > 备份格式 v11 · 角色卡扩展 v3 · 版本历史保留最近 10 个快照
 
@@ -49,7 +51,7 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台代码插件：在左侧�
 
 基本信息、外观特征、性格、能力与弱点、喜欢与讨厌、关系、背景、说话方式、情绪反馈、对话示例、详细设定、称呼与自称、屏蔽规则。昵称和固定安全边界始终保留；关闭的分组不会进入上下文或预览，`{{...}}` 不做模板变量解析。
 
-字符数按 DSH 的 4 字符≈1 token 估算（不含消息框架开销）；字段达到上限 80% 时会提示。`contextGroups` 随人设保存并进入备份 v11 和角色卡扩展 v3；旧数据缺少该对象时默认全部启用。
+字符数按实际字符串统计；token 是按 [DeepSeek 官方经验比例](https://api-docs.deepseek.com/zh-cn/quick_start/token_usage/) 做的客户端估算：中文/全角字符约 0.6 token、ASCII 可视字符约 0.3 token，忽略空白，向上取整，不含消息框架开销。不同模型分词可能不同，实际用量以模型返回的 `usage` 为准。字段达到上限 80% 时会提示。`contextGroups` 随人设保存并进入备份 v11 和角色卡扩展 v3；旧数据缺少该对象时默认全部启用。
 
 ## 头像裁剪与 WebP
 
@@ -132,6 +134,9 @@ node test/host.test.mjs
 
 - [liya-persona-authoring](https://github.com/feverZHONG/liya-persona-authoring)
 - [角色设定模板 v1.2](https://www.bilibili.com/read/cv47543229/)
+- [DeepSeek · Token 用量计算](https://api-docs.deepseek.com/zh-cn/quick_start/token_usage/)
+- [Character Card Specification V2](https://github.com/malfoyslastname/character-card-spec-v2)
+- [SillyTavern](https://github.com/SillyTavern/SillyTavern)
 
 ## 许可
 

@@ -96,7 +96,6 @@ export const CONTEXT_GROUP_FIELDS = {
   guards: ['blockEmoji', 'blockTime'],
 }
 export const CONTEXT_GROUPS = Object.keys(CONTEXT_GROUP_FIELDS)
-const CONTEXT_CHARS_PER_TOKEN = 4
 
 export function defaultContextGroups() {
   const groups = {}
@@ -115,5 +114,13 @@ export function normalizeContextGroups(value) {
 }
 
 export function estimateContextTokens(text) {
-  return Math.ceil(String(text).length / CONTEXT_CHARS_PER_TOKEN)
+  // DeepSeek's published rule of thumb: about 0.6 token per Chinese/full-width
+  // character and 0.3 token per English/ASCII character. Keep integer tenths
+  // to avoid floating-point accumulation errors; actual usage comes from the model.
+  let tenths = 0
+  for (const char of String(text)) {
+    if (/\s/.test(char)) continue
+    tenths += char.codePointAt(0) > 0x7f ? 6 : 3
+  }
+  return Math.ceil(tenths / 10)
 }

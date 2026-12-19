@@ -109,7 +109,6 @@ const CONTEXT_GROUP_FIELDS = {
   guards: ['blockEmoji', 'blockTime'],
 }
 const CONTEXT_GROUPS = Object.keys(CONTEXT_GROUP_FIELDS)
-const CONTEXT_CHARS_PER_TOKEN = 4
 
 function defaultContextGroups() {
   const groups = {}
@@ -128,7 +127,15 @@ function normalizeContextGroups(value) {
 }
 
 function estimateContextTokens(text) {
-  return Math.ceil(String(text).length / CONTEXT_CHARS_PER_TOKEN)
+  // DeepSeek's published rule of thumb: about 0.6 token per Chinese/full-width
+  // character and 0.3 token per English/ASCII character. Keep integer tenths
+  // to avoid floating-point accumulation errors; actual usage comes from the model.
+  let tenths = 0
+  for (const char of String(text)) {
+    if (/\s/.test(char)) continue
+    tenths += char.codePointAt(0) > 0x7f ? 6 : 3
+  }
+  return Math.ceil(tenths / 10)
 }
 
     const GENDER_OPTIONS = [
@@ -2888,7 +2895,7 @@ function estimateContextTokens(text) {
       'workbench.previewClose': '关闭预览',
       'workbench.previewHint': '这是当前表单保存后，会话下一次请求时收到的动态上下文（包含固定安全边界），已按当前注入分组过滤。',
       'workbench.previewUsage': '字符 {characters} · 估算 {tokens} tokens · 分组 {groups}/{totalGroups}',
-      'workbench.previewTokenHint': 'token 按 DSH 的 4 字符≈1 token 估算，不含消息框架开销。',
+      'workbench.previewTokenHint': '估算：中文/全角字符约 0.6 token，ASCII 字符约 0.3 token；空白与消息框架不计，实际以模型返回的 usage 为准。',
       'workbench.previewLargestFields': '占用最多的字段：{fields}',
       'workbench.previewNearLimit': '接近或超过字段上限：{fields}',
       'workbench.import': '导入备份',
@@ -3343,7 +3350,7 @@ function estimateContextTokens(text) {
       'workbench.previewClose': 'Close preview',
       'workbench.previewHint': 'This is the dynamic context the session receives on its next request after the current form is saved, including the fixed safety boundary, filtered by the current injection groups.',
       'workbench.previewUsage': '{characters} chars · est. {tokens} tokens · groups {groups}/{totalGroups}',
-      'workbench.previewTokenHint': 'Tokens are estimated with DSH\'s 4 chars ≈ 1 token heuristic, excluding message framing.',
+      'workbench.previewTokenHint': 'Estimate: ~0.6 token per CJK/full-width character and ~0.3 per ASCII character; whitespace and message framing excluded. Actual usage comes from the model response.',
       'workbench.previewLargestFields': 'Largest fields: {fields}',
       'workbench.previewNearLimit': 'Near or over field limits: {fields}',
       'workbench.import': 'Import backup',

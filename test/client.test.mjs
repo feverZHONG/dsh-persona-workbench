@@ -324,7 +324,11 @@ assert.deepEqual(normalizeContextGroups({ appearance: false, identity: false, un
   appearance: false,
   identity: false,
 })
-assert.equal(estimateContextTokens('12345678'), 2)
+assert.equal(estimateContextTokens('12345678'), 3)
+assert.equal(estimateContextTokens('你好'), 2)
+assert.equal(estimateContextTokens('你好，世界'), 3)
+assert.equal(estimateContextTokens('你好 world'), 3)
+assert.equal(estimateContextTokens('  \n\t '), 0)
 assert.equal(estimateContextTokens(''), 0)
 const groupedPersona = parseProfileJson(JSON.stringify({
   name: 'Grouped',
@@ -357,7 +361,7 @@ const usageDraft = {
 }
 const contextUsage = contextUsageSummary(usageDraft, '12345678', key => key)
 assert.equal(contextUsage.characters, 8)
-assert.equal(contextUsage.tokens, 2)
+assert.equal(contextUsage.tokens, 3)
 assert.equal(contextUsage.activeGroups, 12)
 assert.equal(contextUsage.totalGroups, 13)
 assert.equal(contextUsage.nearLimit.some(row => row.field === 'background'), true)
