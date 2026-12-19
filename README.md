@@ -2,7 +2,7 @@
 
 DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维护人设，在会话输入框上方快速切换；每个会话同一时间只应用一个人设，上下文压缩后仍然生效。
 
-> **v1.22.3（2026-12-19）适配 DSH 0.3.0-rc.4**：跟进 DSH 0.3.0-rc.4 更新兼容声明；功能与数据格式不变。
+> **v1.22.4（2026-12-19）适配 DSH 0.3.0-rc.4**：包标识统一为 `@feverZHONG/dsh-persona-workbench`，与仓库和插件目录同名；功能、存储格式与人设数据不变。
 >
 > 备份格式 v11 · 角色卡扩展 v3 · 版本历史保留最近 10 个快照
 
@@ -77,10 +77,11 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维�
 
 ## 安装与兼容
 
-> 在 DSH Desktop 的 **Plugins** 页面选择 **Add plugin**，指向本插件目录；侧栏入口未出现时刷新页面。
+> 在 DSH Desktop 的 **Plugins** 页面选择 **Add plugin**，指向本插件目录；从 `@local/persona-workbench` 旧标识升级时，先在 **Plugins** 页面移除旧 bundle，再重新添加本目录。侧栏入口未出现时刷新页面。
 
 | 项目 | 说明 |
 |:-----|:-----|
+| 包标识 | `@feverZHONG/dsh-persona-workbench`（Loader 与客户端模块 id 相同） |
 | 运行版本 | DSH 0.3.0-rc.4 |
 | `engines.dsh` | `^0.3.0-rc.4` |
 | Host | ESM |

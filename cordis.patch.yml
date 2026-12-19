@@ -1,4 +1,4 @@
 - insert:
     - id: persona-workbench
-      name: '@local/persona-workbench'
+      name: '@feverZHONG/dsh-persona-workbench'
       config: {}

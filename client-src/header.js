@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/persona-workbench',
+  id: '@feverZHONG/dsh-persona-workbench',
   factory(require) {
     const React = require('react')
     const h = React.createElement

@@ -1,6 +1,6 @@
 {
-  "name": "@local/persona-workbench",
-  "version": "1.22.3",
+  "name": "@feverZHONG/dsh-persona-workbench",
+  "version": "1.22.4",
   "private": true,
   "type": "module",
   "description": "Role persona workbench for DSH: grouped editing and context injection, AI import and assist, character cards, TTS read-aloud, and local revision history.",
