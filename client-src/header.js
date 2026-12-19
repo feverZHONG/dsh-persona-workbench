@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@feverZHONG/dsh-persona-workbench',
+  id: '@feverZHONG/dsh-plugin-persona-workbench',
   factory(require) {
     const React = require('react')
     const h = React.createElement

@@ -1,9 +1,17 @@
 {
-  "name": "@feverZHONG/dsh-persona-workbench",
-  "version": "1.22.4",
+  "name": "@feverZHONG/dsh-plugin-persona-workbench",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Role persona workbench for DSH: grouped editing and context injection, AI import and assist, character cards, TTS read-aloud, and local revision history.",
+  "description": "DSH code plugin: a role persona workbench with grouped editing and context injection, AI import and assist, character cards, TTS read-aloud, and local revision history.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "persona",
+    "roleplay",
+    "character-card",
+    "tts"
+  ],
   "license": "MIT",
   "scripts": {
     "build": "node scripts/build-client.mjs"

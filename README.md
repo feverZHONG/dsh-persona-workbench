@@ -1,8 +1,10 @@
-# dsh-persona-workbench
+# dsh-plugin-persona-workbench
 
-DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维护人设，在会话输入框上方快速切换；每个会话同一时间只应用一个人设，上下文压缩后仍然生效。
+DeepSeek Harness（DSH）WebUI 的角色人设工作台代码插件：在左侧栏维护人设，在会话输入框上方快速切换；每个会话同一时间只应用一个人设，上下文压缩后仍然生效。
 
-> **v1.22.4（2026-12-19）适配 DSH 0.3.0-rc.4**：包标识统一为 `@feverZHONG/dsh-persona-workbench`，与仓库和插件目录同名；功能、存储格式与人设数据不变。
+> **分类：代码插件（Host + Web Client）· 身份与人设（`identity`）**
+>
+> **v2.0.0（2026-12-19）适配 DSH 0.3.0-rc.4**：按包类型统一命名为 `@feverZHONG/dsh-plugin-persona-workbench`，仓库与插件目录同名，Loader 和客户端模块 id 同步更新；功能、存储域与人设数据不变，旧安装需移除后按新标识重装。
 >
 > 备份格式 v11 · 角色卡扩展 v3 · 版本历史保留最近 10 个快照
 
@@ -70,18 +72,18 @@ DeepSeek Harness（DSH）WebUI 的角色人设工作台插件：在左侧栏维�
 | 导入兼容 | v1–v11 | 旧备份缺字段按默认值读取；缺少 `origin` 的旧角色卡读为空值 |
 | 版本历史 | 本地 | 最近 10 个快照；头像不参与；不随备份导出 |
 
-- 导出格式为 `dsh-persona-workbench` v11，不含 id、草稿、版本历史或会话选择；单文件上限 10 MB，导入整批校验后写入，只跳过内容完全相同的人设。
+- 导出格式为 `dsh-persona-workbench` v11，不含 id、草稿、版本历史或会话选择；单文件上限 10 MB，导入整批校验后写入，只跳过内容完全相同的人设。这里的格式标识与存储域 `persona_workbench` 是持久数据契约，不随包名变化。
 - 文件导入先进入预览，可修改或忽略字段；不会修改已保存人设。JSON 支持单个人设或单人人设信封；`birthday` 可为 `{year, month, day}` 或日期字符串（年份可省略）。
 - Markdown/TXT 支持 `#` 标题及 `字段：值` 行，识别不出的文本进入详细设定；字段名支持常见中文别名。已移除字段在导入时忽略。
 - **JSON 模板**：中文界面输出全中文示例与 `_说明`，英文界面输出全英文示例与 `_Notes`；包含全部 32 个字段、13 个注入开关、6×3 情绪反馈和合法占位头像。说明块导入时忽略；数组和对象保持示例结构，其余字段可留空、删除或使用空数组。
 
 ## 安装与兼容
 
-> 在 DSH Desktop 的 **Plugins** 页面选择 **Add plugin**，指向本插件目录；从 `@local/persona-workbench` 旧标识升级时，先在 **Plugins** 页面移除旧 bundle，再重新添加本目录。侧栏入口未出现时刷新页面。
+> 在 DSH Desktop 的 **Plugins** 页面选择 **Add plugin**，指向本插件目录；从 `@local/persona-workbench` 或 `@feverZHONG/dsh-persona-workbench` 旧标识升级时，先在 **Plugins** 页面移除旧 bundle，再重新添加本目录。侧栏入口未出现时刷新页面。
 
 | 项目 | 说明 |
 |:-----|:-----|
-| 包标识 | `@feverZHONG/dsh-persona-workbench`（Loader 与客户端模块 id 相同） |
+| 包标识 | `@feverZHONG/dsh-plugin-persona-workbench`（Loader 与客户端模块 id 相同） |
 | 运行版本 | DSH 0.3.0-rc.4 |
 | `engines.dsh` | `^0.3.0-rc.4` |
 | Host | ESM |

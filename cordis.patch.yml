@@ -1,4 +1,4 @@
 - insert:
     - id: persona-workbench
-      name: '@feverZHONG/dsh-persona-workbench'
+      name: '@feverZHONG/dsh-plugin-persona-workbench'
       config: {}
