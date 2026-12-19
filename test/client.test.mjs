@@ -53,6 +53,7 @@ const {
   historyDraftFromEntry,
   historyDiff,
   personaOptionLabel,
+  sessionPersona,
   normalizePayload,
   draftFromImportPreview,
   createWorkbenchStore,
@@ -909,6 +910,21 @@ assert.equal(
   ),
   'Echo · Work A',
 )
+const sessionPersonas = [
+  { id: 'persona-avatar', name: 'Echo', avatar: 'data:image/png;base64,AAAA' },
+  { id: 'persona-plain', name: 'Plain Echo', avatar: '' },
+]
+const sessionsWithPersonas = {
+  personas: sessionPersonas,
+  selections: { 'session-avatar': 'persona-avatar', 'session-plain': 'persona-plain', 'session-missing': 'removed-persona' },
+}
+assert.equal(sessionPersona(sessionsWithPersonas, 'session-avatar'), sessionPersonas[0])
+assert.equal(sessionPersona(sessionsWithPersonas, 'session-plain').avatar, '')
+assert.equal(sessionPersona(sessionsWithPersonas, 'session-missing'), undefined)
+assert.equal(sessionPersona(sessionsWithPersonas, 'session-unselected'), undefined)
+assert.equal(sessionPersona({ status: 'loading', personas: [], selections: {} }, 'session-avatar'), undefined)
+assert.equal(sessionPersona(sessionsWithPersonas, undefined), undefined)
+assert.equal(sessionPersona(null, 'session-avatar'), undefined)
 const currentHistoryDraft = {
   ...template.draft,
   origin: 'New Work',

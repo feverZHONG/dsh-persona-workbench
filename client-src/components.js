@@ -67,6 +67,32 @@
       return h('textarea', { rows: 1, ...props, ref })
     }
 
+    function PersonaAvatar(props) {
+      const { src, className, label, decorative = false } = props
+      const [failedSrc, setFailedSrc] = useState(null)
+      if (typeof src !== 'string' || src.length === 0 || failedSrc === src) return null
+      return h('img', {
+        className,
+        src,
+        alt: decorative ? '' : label,
+        title: label,
+        draggable: false,
+        'aria-hidden': decorative ? true : undefined,
+        onError: () => { setFailedSrc(src) },
+      })
+    }
+
+    function PersonaSessionHeaderAvatar(props) {
+      const { usePersonaWorkbench, sessionId, t } = props
+      const state = usePersonaWorkbench(snapshot => snapshot)
+      const persona = sessionPersona(state, sessionId)
+      if (persona === undefined || typeof persona.avatar !== 'string' || persona.avatar.length === 0) return null
+      const label = t('header.personaAvatar', { name: personaOptionLabel(persona, state.personas) })
+      return h(React.Fragment, null,
+        h('style', null, CSS),
+        h(PersonaAvatar, { src: persona.avatar, className: 'pw-headerAvatar', label, decorative: false }))
+    }
+
     function PersonaToolbar(props) {
       const { usePersonaWorkbench, selectPersona, retryLoad, openWorkbench, t, sessionId } = props
       const state = usePersonaWorkbench(snapshot => snapshot)
@@ -114,6 +140,15 @@
         }, t('toolbar.open')))
       } else {
         children.push(h('label', { key: 'label', className: 'pw-toolbarLabel', htmlFor: 'pw-toolbar-select' }, t('toolbar.label')))
+        if (active !== undefined && typeof active.avatar === 'string' && active.avatar.length > 0) {
+          children.push(h(PersonaAvatar, {
+            key: 'avatar',
+            src: active.avatar,
+            className: 'pw-toolbarAvatar',
+            label: personaOptionLabel(active, state.personas),
+            decorative: true,
+          }))
+        }
         children.push(h('select', {
           key: 'select',
           id: 'pw-toolbar-select',

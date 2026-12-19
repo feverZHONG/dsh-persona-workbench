@@ -83,6 +83,16 @@
         }),
       }, PersonaToolbar))
 
+      ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
+        name: 'conversation.session.header.actions',
+        id: 'persona-workbench-avatar',
+        order: -20,
+        locale: NS,
+        inject: () => ({
+          hooks: { personaWorkbench: store.source },
+        }),
+      }, PersonaSessionHeaderAvatar))
+
       ctx.slots.inject('conversation.chat.assistant-actions', () => ctx.slots.register({
         name: 'conversation.chat.assistant-actions',
         id: 'persona-voice-read',
@@ -136,6 +146,7 @@
         historyDraftFromEntry,
         historyDiff,
         personaOptionLabel,
+        sessionPersona,
         normalizePayload,
         draftFromImportPreview,
         createWorkbenchStore,

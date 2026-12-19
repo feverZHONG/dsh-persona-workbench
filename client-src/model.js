@@ -297,6 +297,18 @@
       const id = typeof persona.id === 'string' ? persona.id : ''
       return id.length > 0 ? `${base} · #${id.slice(0, 8)}` : `${base} · #`
     }
+    function sessionPersona(state, sessionId) {
+      if (state === null || typeof state !== 'object' || typeof sessionId !== 'string') return undefined
+      const selections = state.selections
+      if (selections === null || typeof selections !== 'object') return undefined
+      const personaId = selections[sessionId]
+      if (typeof personaId !== 'string' || personaId.length === 0) return undefined
+      const personas = state.personas
+      if (!Array.isArray(personas)) return undefined
+      return personas.find(persona => (
+        persona !== null && typeof persona === 'object' && persona.id === personaId
+      ))
+    }
     function uniqueCopyName(baseName, personas, suffix) {
       const taken = new Set(personas.map(persona => persona.name.toLowerCase()))
       for (let index = 1; index < 10000; index += 1) {

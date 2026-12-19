@@ -449,6 +449,18 @@ function estimateContextTokens(text) {
       const id = typeof persona.id === 'string' ? persona.id : ''
       return id.length > 0 ? `${base} · #${id.slice(0, 8)}` : `${base} · #`
     }
+    function sessionPersona(state, sessionId) {
+      if (state === null || typeof state !== 'object' || typeof sessionId !== 'string') return undefined
+      const selections = state.selections
+      if (selections === null || typeof selections !== 'object') return undefined
+      const personaId = selections[sessionId]
+      if (typeof personaId !== 'string' || personaId.length === 0) return undefined
+      const personas = state.personas
+      if (!Array.isArray(personas)) return undefined
+      return personas.find(persona => (
+        persona !== null && typeof persona === 'object' && persona.id === personaId
+      ))
+    }
     function uniqueCopyName(baseName, personas, suffix) {
       const taken = new Set(personas.map(persona => persona.name.toLowerCase()))
       for (let index = 1; index < 10000; index += 1) {
@@ -2996,6 +3008,7 @@ function estimateContextTokens(text) {
       'toolbar.loading': '正在加载人设…',
       'toolbar.retry': '重试',
       'toolbar.switching': '正在切换…',
+      'header.personaAvatar': '角色人设：{name}',
       'error.nameRequired': '请填写名字。',
       'error.promptRequired': '请填写人设内容。',
       'error.nameTooLong': '名字过长。',
@@ -3435,6 +3448,7 @@ function estimateContextTokens(text) {
       'toolbar.loading': 'Loading personas…',
       'toolbar.retry': 'Retry',
       'toolbar.switching': 'Switching…',
+      'header.personaAvatar': 'Role persona: {name}',
       'error.nameRequired': 'Enter a name.',
       'error.promptRequired': 'Enter persona instructions.',
       'error.nameTooLong': 'The name is too long.',
@@ -3890,6 +3904,7 @@ function estimateContextTokens(text) {
 .pw-avatarRow { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
 .pw-avatarImage { width:72px; height:72px; object-fit:cover; border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-base); }
 .pw-avatarPlaceholder { display:flex; align-items:center; justify-content:center; width:72px; height:72px; color:var(--dsw-alias-label-secondary); border:1px dashed var(--dsw-alias-border-l2); border-radius:12px; background:var(--dsw-alias-bg-base); }
+.pw-headerAvatar, .pw-toolbarAvatar { display:block; flex:none; width:22px; height:22px; box-sizing:border-box; object-fit:cover; border:1px solid var(--dsw-alias-border-l1); border-radius:50%; background:var(--dsw-alias-bg-base); }
 .pw-rowAvatarInline { width:18px; height:18px; margin-right:6px; vertical-align:-3px; object-fit:cover; border:1px solid var(--dsw-alias-border-l1); border-radius:50%; }
 .pw-dialogueList { display:flex; flex-direction:column; gap:8px; }
 .pw-dialogueRow { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px; padding:10px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-base); }
@@ -4038,6 +4053,32 @@ function estimateContextTokens(text) {
       return h('textarea', { rows: 1, ...props, ref })
     }
 
+    function PersonaAvatar(props) {
+      const { src, className, label, decorative = false } = props
+      const [failedSrc, setFailedSrc] = useState(null)
+      if (typeof src !== 'string' || src.length === 0 || failedSrc === src) return null
+      return h('img', {
+        className,
+        src,
+        alt: decorative ? '' : label,
+        title: label,
+        draggable: false,
+        'aria-hidden': decorative ? true : undefined,
+        onError: () => { setFailedSrc(src) },
+      })
+    }
+
+    function PersonaSessionHeaderAvatar(props) {
+      const { usePersonaWorkbench, sessionId, t } = props
+      const state = usePersonaWorkbench(snapshot => snapshot)
+      const persona = sessionPersona(state, sessionId)
+      if (persona === undefined || typeof persona.avatar !== 'string' || persona.avatar.length === 0) return null
+      const label = t('header.personaAvatar', { name: personaOptionLabel(persona, state.personas) })
+      return h(React.Fragment, null,
+        h('style', null, CSS),
+        h(PersonaAvatar, { src: persona.avatar, className: 'pw-headerAvatar', label, decorative: false }))
+    }
+
     function PersonaToolbar(props) {
       const { usePersonaWorkbench, selectPersona, retryLoad, openWorkbench, t, sessionId } = props
       const state = usePersonaWorkbench(snapshot => snapshot)
@@ -4085,6 +4126,15 @@ function estimateContextTokens(text) {
         }, t('toolbar.open')))
       } else {
         children.push(h('label', { key: 'label', className: 'pw-toolbarLabel', htmlFor: 'pw-toolbar-select' }, t('toolbar.label')))
+        if (active !== undefined && typeof active.avatar === 'string' && active.avatar.length > 0) {
+          children.push(h(PersonaAvatar, {
+            key: 'avatar',
+            src: active.avatar,
+            className: 'pw-toolbarAvatar',
+            label: personaOptionLabel(active, state.personas),
+            decorative: true,
+          }))
+        }
         children.push(h('select', {
           key: 'select',
           id: 'pw-toolbar-select',
@@ -7879,6 +7929,16 @@ function estimateContextTokens(text) {
         }),
       }, PersonaToolbar))
 
+      ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
+        name: 'conversation.session.header.actions',
+        id: 'persona-workbench-avatar',
+        order: -20,
+        locale: NS,
+        inject: () => ({
+          hooks: { personaWorkbench: store.source },
+        }),
+      }, PersonaSessionHeaderAvatar))
+
       ctx.slots.inject('conversation.chat.assistant-actions', () => ctx.slots.register({
         name: 'conversation.chat.assistant-actions',
         id: 'persona-voice-read',
@@ -7932,6 +7992,7 @@ function estimateContextTokens(text) {
         historyDraftFromEntry,
         historyDiff,
         personaOptionLabel,
+        sessionPersona,
         normalizePayload,
         draftFromImportPreview,
         createWorkbenchStore,
